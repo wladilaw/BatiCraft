@@ -1,0 +1,453 @@
+'use strict';
+// Le dossier persiste les pièces et les imputations en centimes décimaux.
+// Un rejeu complet construit les soldes. Aucun solde importé n'est utilisé.
+const SalesBook = (() => {
+  const MAX = 9007199254740991n;
+  const labels = {
+    invoice: 'Facture directe',
+    progress: 'Situation de travaux',
+    deposit: 'Facture d’acompte',
+    credit: 'Avoir client',
+    reversal: 'Avoir sur acompte',
+  };
+  const modes = ['Virement', 'Chèque', 'Carte bancaire', 'Espèces', 'Prélèvement'];
+  const check = (v, m = 'Dossier de ventes invalide.') => {
+    if (!v) throw new Error(m);
+  };
+  const sum = (xs, f = (x) => x) => xs.reduce((s, x) => s + f(x), 0n);
+  const isDate = (s) =>
+    typeof s === 'string' &&
+    /^[1-9]\d{3}-\d\d-\d\d$/.test(s) &&
+    Number.isFinite(Date.parse(s)) &&
+    new Date(s).toISOString().slice(0, 10) === s;
+  const note = (s) => typeof s === 'string' && s.length <= 240;
+  const code = (s) => typeof s === 'string' && /^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(s);
+  const cents = (s) => {
+    check(
+      typeof s === 'string' && /^[1-9]\d{0,15}$/.test(s) && BigInt(s) <= MAX,
+      'Saisissez un montant positif avec deux décimales au maximum.',
+    );
+    return BigInt(s);
+  };
+  function month(first, i) {
+    const d = new Date(first),
+      n = d.getUTCDate();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() + i + 1);
+    d.setUTCDate(0);
+    d.setUTCDate(Math.min(n, d.getUTCDate()));
+    const date = d.toISOString().slice(0, 10);
+    check(isDate(date), 'Échéance hors limites.');
+    return date;
+  }
+  function splitTaxes(w, base, from, to) {
+    // Découpage par cumuls. La part de TVA et la base HT restent additives
+    // même pour plusieurs acomptes de quelques centimes.
+    const gross = sum(base, (t) => t.ttc);
+    check(from >= 0n && to <= gross && to > from, 'Montant supérieur au solde disponible.');
+    let left = gross,
+      low = from,
+      high = to;
+    return base
+      .filter((t) => t.ttc > 0n)
+      .map((t) => {
+        const at = (n) => w.prorata(n, 0n, t.ttc, left);
+        const a = at(low),
+          b = at(high);
+        low -= a;
+        high -= b;
+        left -= t.ttc;
+        const ht = w.prorata(t.ht, a, b, t.ttc);
+        check(a >= 0n && b >= a && ht >= 0n && ht <= b - a, 'Ventilation impossible.');
+        return { rate: t.rate, ht, vat: b - a - ht, ttc: b - a };
+      })
+      .filter((t) => t.ttc > 0n);
+  }
+  function quotation(w, q) {
+    check(
+      q && q.client.trim() && q.business.trim(),
+      'Complétez le client et l’entreprise dans l’en-tête du devis.',
+    );
+    w.reset();
+    const rows = [];
+    for (const g of q.groups) {
+      if (g.option) continue;
+      for (const r of g.rows) {
+        if (r.option) continue;
+        const net = w.add(
+          scaled(r.q, 3),
+          scaled(r.price, 2),
+          scaled(r.disc, 2),
+          scaled(r.tax, 2),
+          0,
+        );
+        check(net >= 0n && r.name.trim(), 'Vérifiez les lignes retenues du devis.');
+        rows.push({
+          name: r.hidden ? 'Prestation incluse' : r.name,
+          group: r.hidden ? 'Travaux' : g.name,
+          ref: r.hidden ? '' : r.ref,
+          unit: r.hidden ? '' : r.unit,
+          q: r.hidden ? '' : r.q,
+          price: r.hidden ? '' : r.price,
+          disc: r.hidden ? '' : r.disc,
+          tax: r.tax,
+          net,
+        });
+      }
+    }
+    const gross = w.total(0, 2);
+    check(gross > 0n, 'Le total TTC doit être positif, hors options.');
+    const taxes = period(rows, 0, 10000).taxes;
+    check(sum(taxes, (t) => t.ttc) === gross, 'Les montants du devis ne concordent pas.');
+    return { rows, gross, taxes };
+  }
+  function period(rows, from, to) {
+    const at = (n, p) => (n * BigInt(p) + 5000n) / 10000n;
+    const bases = new Map();
+    const lines = rows.map((r) => {
+      const a = at(r.net, from),
+        b = at(r.net, to);
+      const x = bases.get(r.tax) || [0n, 0n];
+      x[0] += a;
+      x[1] += b;
+      bases.set(r.tax, x);
+      return { ...r, net: b - a };
+    });
+    const taxes = vat
+      .filter((rate) => bases.has(rate))
+      .map((rate) => {
+        const [a, b] = bases.get(rate),
+          rateBps = scaled(rate, 2);
+        const ht = b - a,
+          tax = at(b, rateBps) - at(a, rateBps);
+        return { rate, ht, vat: tax, ttc: ht + tax };
+      });
+    return { rows: lines, taxes };
+  }
+  function replay(w, docs, events) {
+    check(Array.isArray(events) && events.length <= 10000, 'Journal illisible ou trop volumineux.');
+    const quotes = new Map(docs.map((q) => [q.ref, q])),
+      papers = new Map(),
+      receipts = new Map(),
+      accounts = new Map(),
+      dues = new Map(),
+      chains = new Map(),
+      refs = new Set(),
+      remittances = [];
+    check(quotes.size === docs.length);
+    let company = '';
+    const tx = (e, party, amount, parts) => {
+      check(modes.includes(e.mode) || e.mode === 'Avoir', 'Mode de paiement inconnu.');
+      check(
+        isDate(e.cashed) && e.cashed >= e.date,
+        'La date d’encaissement doit suivre ou égaler la date de règlement.',
+      );
+      check(note(e.memo), 'Référence du paiement trop longue.');
+      receipts.set(e.ref, { ...e, party, amount, parts, bank: '', voided: '' });
+    };
+    for (const e of events) {
+      check(
+        e && typeof e === 'object' && code(e.ref) && !refs.has(e.ref),
+        'Référence absente, invalide ou déjà utilisée.',
+      );
+      check(isDate(e.date), 'Date de pièce incorrecte.');
+      refs.add(e.ref);
+      if (e.op === 'payment') {
+        check(
+          Array.isArray(e.parts) && e.parts.length && e.parts.length <= 10000,
+          'Choisissez au moins une échéance.',
+        );
+        const amount = cents(e.amount),
+          seen = new Set();
+        const parts = e.parts.map((p) => {
+          const d = dues.get(p.id),
+            n = cents(p.amount);
+          check(
+            d && !seen.has(p.id) && d.party === e.party,
+            'Échéance absente, répétée ou rattachée à un autre client.',
+          );
+          check(
+            e.date >= (d.last || d.issued),
+            'Date antérieure à la facture ou au dernier mouvement sur cette échéance.',
+          );
+          d.last = e.date;
+          check(
+            w.allocation(n, d.balance) === n,
+            'Une affectation dépasse le solde de son échéance.',
+          );
+          seen.add(p.id);
+          d.balance -= n;
+          return { id: d.id, amount: n, invoice: d.invoice };
+        });
+        check(
+          sum(parts, (p) => p.amount) === amount,
+          'Le montant doit être intégralement affecté.',
+        );
+        if (e.mode === 'Avoir') {
+          const av = papers.get(e.credit);
+          check(
+            av?.kind === 'credit' &&
+              av.party === e.party &&
+              av.balance >= amount &&
+              e.date >= (av.last || av.date),
+            'Cet avoir n’est pas disponible pour ce client ou ce montant.',
+          );
+          av.last = e.date;
+          av.balance -= amount;
+          av.paid += amount;
+        } else check(!e.credit);
+        tx(e, e.party, amount, parts);
+        continue;
+      }
+      if (e.op === 'void') {
+        const r = receipts.get(e.source);
+        check(
+          r?.op === 'payment' &&
+            !r.voided &&
+            !r.bank &&
+            e.date >= r.date &&
+            note(e.reason) &&
+            e.reason.trim(),
+          'Indiquez le motif d’annulation d’un règlement non remis en banque.',
+        );
+        for (const p of r.parts) {
+          const d = dues.get(p.id);
+          check(e.date >= d.last, 'Annulation antérieure au dernier mouvement.');
+          d.balance += p.amount;
+          d.last = e.date;
+        }
+        if (r.credit) {
+          const av = papers.get(r.credit);
+          check(e.date >= av.last, 'Annulation antérieure au dernier mouvement de cet avoir.');
+          av.last = e.date;
+          av.balance += r.amount;
+          av.paid -= r.amount;
+        }
+        r.voided = e.ref;
+        r.reason = e.reason;
+        r.cancelDate = e.date;
+        continue;
+      }
+      if (e.op === 'bank') {
+        check(
+          Array.isArray(e.refs) && e.refs.length && note(e.bank) && e.bank.trim(),
+          'Indiquez la banque et les chèques à remettre.',
+        );
+        let amount = 0n;
+        for (const ref of e.refs) {
+          const r = receipts.get(ref);
+          check(
+            r && r.mode === 'Chèque' && !r.bank && !r.voided && r.cashed <= e.date,
+            'Chèque indisponible pour cette remise.',
+          );
+          r.bank = e.ref;
+          amount += r.amount;
+        }
+        check(amount <= MAX);
+        remittances.push({ ...e, amount });
+        continue;
+      }
+      check(
+        Object.hasOwn(labels, e.op) && code(e.party),
+        'Vérifiez le code tiers et le type de pièce.',
+      );
+      const q = quotes.get(e.quote);
+      check(
+        q && isDate(q.date) && q.date <= e.date,
+        'La pièce doit être datée au plus tôt le jour du devis.',
+      );
+      check(
+        !company || company === q.business.trim(),
+        'Un dossier de ventes ne peut contenir qu’une entreprise. Entreprise active : ' + company,
+      );
+      company = q.business.trim();
+      let chain = chains.get(q.ref);
+      if (!chain) {
+        chain = {
+          quote: q,
+          party: e.party,
+          base: quotation(w, q),
+          advances: [],
+          progress: 0,
+          last: q.date,
+          final: false,
+        };
+        chains.set(q.ref, chain);
+      }
+      check(chain.party === e.party, 'Le code tiers doit rester identique sur le même devis.');
+      const owner = accounts.get(e.party);
+      check(
+        !owner || owner === q.client.trim(),
+        'Ce code tiers est déjà associé à un autre client.',
+      );
+      accounts.set(e.party, q.client.trim());
+      const inv = {
+        ref: e.ref,
+        kind: e.op,
+        label: labels[e.op],
+        party: e.party,
+        quote: q,
+        date: e.date,
+        rows: [],
+        taxes: [],
+        source: '',
+        reason: '',
+        percent: '',
+        advances: [],
+        dues: [],
+        paid: 0n,
+        deposit: 0n,
+        credited: 0n,
+        voided: '',
+      };
+      const active = chain.advances.filter((a) => !a.voided);
+      const deposits = sum(active, (a) => a.gross);
+      const base = chain.base;
+      if (e.op === 'credit') {
+        const src = papers.get(e.source);
+        check(
+          src &&
+            ['invoice', 'progress'].includes(src.kind) &&
+            src.quote === q &&
+            src.date <= e.date,
+          'Facture d’origine invalide.',
+        );
+        check(note(e.reason) && e.reason.trim(), 'Précisez le motif de l’avoir.');
+        const n = cents(e.amount);
+        check(
+          src.credited + n <= src.due,
+          'Cet avoir dépasse le montant facturable hors acomptes et avoirs antérieurs.',
+        );
+        inv.source = src.ref;
+        inv.reason = e.reason;
+        inv.taxes = splitTaxes(
+          w,
+          src.taxes,
+          src.deposit + src.credited,
+          src.deposit + src.credited + n,
+        );
+        src.credited += n;
+      } else {
+        check(
+          !chain.final && e.date >= chain.last,
+          'Devis déjà facturé ou date antérieure à la pièce précédente.',
+        );
+        chain.last = e.date;
+        if (e.op === 'deposit') {
+          check(
+            chain.progress === 0 && e.mode !== 'Avoir',
+            'Acompte impossible après une situation.',
+          );
+          const n = cents(e.amount);
+          check(n + deposits <= base.gross, 'Les acomptes dépassent le TTC du devis.');
+          inv.taxes = splitTaxes(w, base.taxes, deposits, deposits + n);
+          chain.advances.push(inv);
+          inv.paid = n;
+          tx(e, e.party, n, [{ invoice: inv.ref, amount: n }]);
+        } else if (e.op === 'reversal') {
+          const src = papers.get(e.source),
+            r = receipts.get(e.source);
+          check(
+            !chain.progress &&
+              src?.kind === 'deposit' &&
+              src.quote === q &&
+              !src.voided &&
+              !r.bank &&
+              active.at(-1) === src,
+            'Annulez d’abord le dernier acompte disponible, avant facturation et remise en banque.',
+          );
+          check(note(e.reason) && e.reason.trim(), 'Précisez le motif.');
+          inv.taxes = src.taxes;
+          inv.source = src.ref;
+          inv.reason = e.reason;
+          src.voided = e.ref;
+          r.voided = e.ref;
+          r.reason = e.reason;
+          r.cancelDate = e.date;
+        } else {
+          let to = 10000;
+          if (e.op === 'progress') {
+            if (deposits) {
+              check(
+                ['first', 'proportional'].includes(e.policy) &&
+                  (!chain.policy || chain.policy === e.policy),
+                'Le mode d’imputation des acomptes est fixé à la première situation.',
+              );
+              chain.policy = e.policy;
+            }
+            to = e.bps;
+            check(
+              Number.isInteger(to) && to > chain.progress && to <= 10000,
+              'L’avancement cumulé doit augmenter sans dépasser 100 %.',
+            );
+            inv.percent = String(to / 100).replace('.', ',');
+            inv.previous = String(chain.progress / 100).replace('.', ',');
+          } else check(!chain.progress, 'Poursuivez la chaîne de situations jusqu’à 100 %.');
+          Object.assign(inv, period(base.rows, chain.progress, to));
+          const forStage = (n, p) =>
+            chain.policy === 'proportional' ? (n * BigInt(p) + 5000n) / 10000n : p ? n : 0n;
+          inv.advances = active
+            .map((a) => ({
+              ref: a.ref,
+              amount: forStage(a.gross, to) - forStage(a.gross, chain.progress),
+            }))
+            .filter((a) => a.amount > 0n);
+          inv.deposit = sum(inv.advances, (a) => a.amount);
+          check(
+            inv.deposit <= sum(inv.taxes, (t) => t.ttc),
+            'Les acomptes dépassent cette situation. Vérifiez le cumul ou le mode de déduction.',
+          );
+          chain.progress = to;
+          chain.final = to === 10000;
+        }
+      }
+      inv.ht = sum(inv.taxes, (t) => t.ht);
+      inv.vat = sum(inv.taxes, (t) => t.vat);
+      inv.gross = inv.ht + inv.vat;
+      inv.due = w.invoice_due(inv.gross, inv.deposit, 0n);
+      check(inv.due >= 0n, 'Montant de période nul ou hors limites.');
+      inv.balance = inv.due - inv.paid;
+      if (e.op === 'reversal') {
+        inv.balance = 0n;
+        inv.due = 0n;
+      }
+      if ((e.op === 'invoice' || e.op === 'progress') && inv.due) {
+        check(
+          Number.isInteger(e.count) &&
+            e.count >= 1 &&
+            e.count <= 12 &&
+            isDate(e.first) &&
+            e.first >= e.date,
+          'Vérifiez le nombre et la première date d’échéance.',
+        );
+        for (let i = 0; i < e.count; i++) {
+          const amount = w.installment(inv.due, e.count, i);
+          check(amount > 0n, 'Le montant est trop faible pour cet échéancier.');
+          const d = {
+            id: inv.ref + '#' + (i + 1),
+            invoice: inv.ref,
+            party: e.party,
+            issued: e.date,
+            date: month(e.first, i),
+            amount,
+            balance: amount,
+          };
+          inv.dues.push(d);
+          dues.set(d.id, d);
+        }
+      }
+      papers.set(inv.ref, inv);
+    }
+    for (const inv of papers.values())
+      if (inv.dues.length) {
+        inv.paid = sum(inv.dues, (d) => d.amount - d.balance);
+        inv.balance = w.invoice_due(inv.gross, inv.deposit, inv.paid);
+        check(
+          inv.balance >= 0n && inv.balance === sum(inv.dues, (d) => d.balance),
+          'Solde incohérent.',
+        );
+      }
+    return { papers, receipts, dues, accounts, chains, refs, remittances, company };
+  }
+  return { replay, labels, modes, check, sum, isDate, month };
+})();

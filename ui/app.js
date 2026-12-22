@@ -76,7 +76,7 @@ const items = [
   ['ELE-01', 'Remplacement de prise murale', 'u', '62'],
   ['MO-01', 'Main-d’œuvre qualifiée', 'h', '52'],
 ];
-const storageKey = 'baticraft.devis.1';
+const storageKey = 'baticraft.dossier.2';
 const clone = (obj) => JSON.parse(JSON.stringify(obj));
 const day = () => {
   let d = new Date();
@@ -237,7 +237,7 @@ function storeDoc() {
       tell('Des devis ont changé dans un autre onglet. Exportez vos modifications puis rechargez.');
       throw Error();
     }
-    const next = JSON.stringify(docs);
+    const next = Sales.serialize();
     if (next !== previousSave) localStorage.setItem(storageKey, next);
     previousSave = next;
     storageOK = true;
@@ -251,6 +251,7 @@ function storeDoc() {
     : 'Stockage indisponible. Exportez votre devis.';
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
+  return storageOK;
 }
 function remember() {
   past.push(clone(doc));
@@ -267,6 +268,7 @@ function rewind(redo) {
   render();
 }
 function useDoc(d) {
+  Sales.leave();
   view = 'lines';
   foldedRoot = false;
   docs = [d, ...docs.filter((x) => x !== d)];
@@ -318,6 +320,7 @@ function changeView(key) {
     .forEach((el) => el.setAttribute('aria-pressed', el.dataset.view === key));
   if (key === 'head') headerForm();
   if (key === 'foot') $('statement').innerHTML = recapHTML();
+  Sales.refreshLock();
 }
 function headerForm() {
   $('head').innerHTML =
@@ -337,7 +340,7 @@ function headerForm() {
   };
 }
 function commitHeader() {
-  if (view !== 'head') return true;
+  if (view !== 'head' || Sales.locked()) return true;
   const vals = [
     'reference',
     'issued',
@@ -1184,7 +1187,7 @@ function list() {
   const filter = () => {
     const q = $('filterDoc').value.trim().toLowerCase();
     $('results').innerHTML = grid(
-      ['N° de devis', 'Date', 'Client', 'Chantier', 'Lieu'],
+      ['N° de devis', 'Date', 'Client', 'Chantier', 'Lieu', 'État', ''],
       docs.flatMap((d, i) =>
         [d.ref, d.title, d.client, d.site].join(' ').toLowerCase().includes(q)
           ? [
@@ -1194,6 +1197,14 @@ function list() {
                 esc(d.client),
                 esc(d.title),
                 esc(d.site),
+                Sales.locked(d) ? 'Verrouillé' : 'Brouillon',
+                btn(
+                  'transferIndex',
+                  Sales.locked(d) ? 'Pièces' : 'Transférer',
+                  '',
+                  '',
+                  'data-key="' + i + '"',
+                ),
               ],
             ]
           : [],
@@ -1275,6 +1286,8 @@ function act(k, el) {
     g = doc.groups[a],
     r = g.rows[b];
   if (k !== 'nav') $('side').classList.remove('open');
+  if (Sales.handle(k, el)) return;
+  if (Sales.protect(k)) return tell('Ce devis est verrouillé. Dupliquez-le pour le modifier.');
   switch (k) {
     case 'tab':
       return changeView(el.dataset.view);
@@ -1563,7 +1576,7 @@ function act(k, el) {
     case 'help':
       show(
         'Travailler avec BatiCraft',
-        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p><p>Le navigateur tente une sauvegarde locale. Exportez régulièrement un fichier JSON pour conserver le devis. Les données restent sur votre appareil, en clair. Cette version est réservée aux essais sur données fictives.</p>',
+        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Le bouton Dossier sauvegarde les devis et le journal complet. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p><p>Le navigateur tente une sauvegarde locale. Exportez régulièrement un fichier JSON pour conserver le devis. Les données restent sur votre appareil, en clair. Cette version est réservée aux essais sur données fictives.</p>',
       );
       return;
     default:
@@ -1654,6 +1667,23 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (!wasm || modal.open) return;
+  if (Sales.active()) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      act('backup');
+    }
+    return;
+  }
+  if (e.key === 'F6' || (e.altKey && e.code === 'KeyT')) {
+    e.preventDefault();
+    if (!e.repeat) act('transferQuote');
+    return;
+  }
+  if (e.key === 'F11' && view === 'foot') {
+    e.preventDefault();
+    act('deposit');
+    return;
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
     if (commitHeader()) save();
@@ -1707,14 +1737,20 @@ $('loadfile').onchange = async (e) => {
   e.target.value = '';
   if (!file) return;
   try {
-    if (file.size > 6000000) throw Error();
+    if (file.size > 30000000) throw Error('Dossier limité à 30 Mo.');
     const data = JSON.parse(await file.text());
-    if (data.format !== 'BatiCraft/1' || !valid(data.doc)) throw Error();
+    if (Sales.inspectArchive(data)) return;
+    if (file.size > 6000000 || data.format !== 'BatiCraft/1' || !valid(data.doc)) throw Error();
     if (docs.some((x) => x.ref === data.doc.ref)) data.doc.ref = nextRef();
     useDoc(data.doc);
     tell('Devis importé · ' + doc.ref);
-  } catch {
-    tell('Fichier invalide. Choisissez un export JSON BatiCraft de 6 Mo maximum.');
+  } catch (error) {
+    tell(
+      'Fichier invalide. ' +
+        (error instanceof SyntaxError
+          ? 'JSON illisible.'
+          : error.message || 'Sélectionnez un export BatiCraft.'),
+    );
   }
 };
 $('loadimage').onchange = async (e) => {
@@ -1733,7 +1769,7 @@ $('loadimage').onchange = async (e) => {
     const img = new Image();
     img.src = data;
     await img.decode();
-    if (target !== doc || !valid({ ...doc, image: data })) throw Error();
+    if (target !== doc || Sales.locked() || !valid({ ...doc, image: data })) throw Error();
     remember();
     doc.image = data;
     render();
@@ -1743,6 +1779,10 @@ $('loadimage').onchange = async (e) => {
   }
 };
 window.addEventListener('beforeprint', () => {
+  if (Sales.active()) {
+    $('paper').innerHTML = Sales.printContent();
+    return;
+  }
   const pending = document.querySelector('[data-pending]');
   if (pending) commitReference(pending);
   $('paper').innerHTML = commitHeader()
@@ -1761,21 +1801,14 @@ async function start() {
       'Le moteur Rust ne peut pas démarrer. Ouvrez le fichier HTML complet dans une version récente de Safari, Firefox ou Chrome.';
     return;
   }
+  Sales.load(docs);
   try {
-    const raw = localStorage.getItem(storageKey);
-    previousSave = raw;
+    previousSave = localStorage.getItem(storageKey);
+    const raw = previousSave ?? localStorage.getItem('baticraft.devis.1');
     if (raw) {
       const data = JSON.parse(raw);
-      if (
-        !Array.isArray(data) ||
-        !data.length ||
-        !data.every(valid) ||
-        new Set(data.map((d) => d.ref)).size !== data.length
-      )
-        throw Error();
-      docs = data;
-      // Seul le jeu de démo d'origine reçoit des exemples de coûts.
-      if (docs.length === 1) {
+      docs = Sales.load(data);
+      if (Array.isArray(data) && docs.length === 1) {
         const orig = demo();
         const plain = clone(orig);
         for (const g of plain.groups) for (const r of g.rows) for (const k of costKeys) delete r[k];

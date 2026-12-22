@@ -195,6 +195,60 @@ def check(browser):
     phone = start(390)
     phone.locator('#hamburger').click()
     assert phone.locator('#side').is_visible()
+    # Facturation et règlements sur le devis réimporté, sans données réelles.
+    loc('[data-view=head]').click()
+    loc('#f-customer').fill('Client Fictif')
+    loc('#f-firm').fill('Entreprise Démo')
+    loc('[data-view=lines]').click()
+    click('transferQuote')
+    assert loc('#saleKind').input_value() == 'invoice'
+    for field in ('saleDate', 'firstDue', 'dueCount', 'partyCode'):
+        assert loc('#' + field).input_value().strip(), field
+    reference = loc('#saleRef').input_value().strip()
+    assert reference
+    click('confirmSale', '#modal')
+
+    def balance(expected):
+        value = ''.join(loc('#sales #invoiceBalance').inner_text().split())
+        assert value == expected + '€', value
+
+    def pay(amount, *, refused=False):
+        click('settle', '#sales')
+        loc('#payMode').select_option(value='Virement')
+        field = loc('#payAmount')
+        field.fill(amount.replace(',', '.') if field.get_attribute('type') == 'number' else amount)
+        confirm = loc('#modal [data-act=confirmPay]')
+        if not refused or confirm.is_enabled():
+            click('confirmPay', '#modal')
+        if refused:
+            assert loc('#modal #payAmount').is_visible()
+            click('close', '#modal')
+        else:
+            assert not loc('#modal').is_visible()
+
+    balance('207,35')
+    pay('207,36', refused=True)
+    balance('207,35')
+    pay('100')
+    balance('107,35')
+    pay('107,35')
+    balance('0,00')
+    page.reload()
+    loc('#summary .grand').wait_for()
+    click('invoices', '#side')
+    click('invoiceRow', '#sales')
+    balance('0,00')
+    click('invoicePreview', '#sales')
+    preview = loc('#modal .page').first.inner_text()
+    assert 'Simulation' in preview and reference in preview
+    assert 'Déboursé' not in loc('#modal').inner_text()
+    click('close', '#modal')
+    with page.expect_download() as exported:
+        click('backup', '#side')
+    dossier = json.loads(exported.value.path().read_text(encoding='utf-8'))
+    assert dossier['format'] == 'BatiCraft/Dossier-2'
+    assert dossier['docs'] and dossier['events']
+
     assert not errors, errors
     assert not requests, requests
     context.close()
