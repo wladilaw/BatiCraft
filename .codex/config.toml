@@ -1,0 +1,9 @@
+[agents]
+max_threads = 4
+
+[mcp_servers.baticraft_rea]
+command = "npx"
+args = ["--yes", "--package=node@24.24.0", "--package=rea-agents@7.2.0", "--", "rea", "mcp"]
+startup_timeout_sec = 150
+tool_timeout_sec = 60
+enabled_tools = ["inspect_artifact", "inspect_binary_layout", "inventory_artifact"]

@@ -1,0 +1,51 @@
+{
+  "reference": "synthetique",
+  "version": "1.0",
+  "cases": [
+    {
+      "id": "DEV-001",
+      "lines": [[2500, 8000, 500, 2000]],
+      "expected": {"HT": 19000, "TVA": 3800, "TTC": 22800}
+    },
+    {
+      "id": "DEV-002",
+      "lines": [[1000, 3, 0, 2000], [1000, 3, 0, 2000], [1000, 100, 0, 1000]],
+      "expected": {"HT": 106, "TVA": 11, "TTC": 117}
+    },
+    {
+      "id": "ARRONDI-REMISE",
+      "lines": [[500, 1, 5000, 0], [500, 1, 0, 0]],
+      "expected": {"HT": 1, "TVA": 0, "TTC": 1}
+    },
+    {
+      "id": "REMISE-INTEGRALE",
+      "lines": [[1000, 1600, 10000, 2000]],
+      "expected": {"HT": 0, "TVA": 0, "TTC": 0}
+    },
+    {
+      "id": "TVA-DEMI-CENTIME",
+      "lines": [[1000, 100, 0, 550]],
+      "expected": {"HT": 100, "TVA": 6, "TTC": 106}
+    },
+    {
+      "id": "DEVIS-VIDE",
+      "lines": [],
+      "error": "aucune ligne"
+    },
+    {
+      "id": "QUANTITE-NULLE",
+      "lines": [[1000, 40, 0, 0], [0, 50, 0, 550]],
+      "error": "ligne 2 — la quantité doit être positive"
+    },
+    {
+      "id": "TVA-INVALIDE",
+      "lines": [[1000, 10, 0, 10001]],
+      "error": "TVA hors limites"
+    },
+    {
+      "id": "TTC-HORS-LIMITES",
+      "lines": [[1000, 18446744073709551615, 0, 2000]],
+      "error": "montant trop élevé"
+    }
+  ]
+}

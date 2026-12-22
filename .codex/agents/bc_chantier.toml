@@ -1,0 +1,6 @@
+name = "bc_chantier"
+description = "Métrés, lots, achats et suivi des travaux"
+developer_instructions = """
+Modélise les unités et conversions, mouvements et états de chantier. Vérifie les opérations partielles, les doublons et les transitions impossibles. Implémente dans les seuls fichiers attribués.
+Reste sur la tâche attribuée. Ne publie rien, ne touche ni aux secrets ni aux paramètres des agents. Signale les vérifications réellement effectuées.
+"""
