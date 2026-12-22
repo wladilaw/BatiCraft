@@ -4,7 +4,24 @@
 
 BatiCraft est un projet libre de gestion pour le bâtiment. L’objectif est de couvrir le parcours du devis au règlement et au suivi de chantier sur macOS, Windows et Linux. Le catalogue initial prend Batigest Connect comme référence fonctionnelle. Le projet est indépendant de Sage.
 
-**Prototype en ligne de commande.** Le moteur Rust calcule des montants de devis et des surfaces nettes. Les résultats sont testés sur des exemples fictifs. L’interface graphique, le stockage, la migration et l’émission de factures restent à développer. Ne pas utiliser en production.
+**Prototype de devis hors ligne.** Les données et les prix de démonstration sont fictifs. La compatibilité avec une version précise de Batigest reste à mesurer. La migration, la tenue comptable et l’émission de factures ne sont pas disponibles. Ne pas utiliser en production.
+
+## Ouvrir l’atelier
+
+Avec Rust stable, rustup et Python 3.11 ou supérieur, exécuter ces commandes une fois depuis la racine du dépôt.
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 scripts/build_ui.py
+open target/BatiCraft.html
+```
+
+Sous Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient le moteur Rust compilé en WebAssembly et une interface HTML, CSS et JavaScript. Aucun serveur à lancer. Une version récente du navigateur avec WebAssembly et BigInt est nécessaire.
+
+1. Essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.
+2. Créer un devis, ajouter des lots et des postes ou insérer un article depuis la bibliothèque. Le métré soustrait une ouverture rectangulaire. La TVA par défaut de 10 % est un exemple à adapter.
+3. Utiliser le menu de la ligne pour la passer en option ou la masquer à l’impression. Une ligne masquée reste comptée si elle est retenue. L’aperçu permet d’imprimer un brouillon ou de choisir une sortie PDF dans le navigateur.
+4. **Exporter** en JSON puis utiliser **Ouvrir un fichier** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
 
 ## Essayer un devis
 

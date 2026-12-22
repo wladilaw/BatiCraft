@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>BatiCraft · Atelier de devis</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<div class="layout">
+<aside id="side">
+<div class="brand"><svg viewBox="0 0 34 36" width="32" height="34" aria-hidden="true"><path fill="#ff8453" d="M1 11 17 2l16 9-6 3.5L17 9 7 14.5Z"/><path fill="#fff" d="M1 15l6 3.5v6L17 30l10-5.5v-6l6-3.5v13L17 37 1 28Z"/><path fill="#ff8453" d="m10 17 7-4 7 4v6l-7 4-7-4Z"/></svg>BatiCraft</div>
+<button class="primary new" data-act="new"><i data-icon="plus"></i>Nouveau devis</button>
+<nav aria-label="Espace de travail">
+<button data-act="documents" class="selected"><i data-icon="file"></i>Mes devis<span id="count"></span></button>
+<button data-act="catalog"><i data-icon="book"></i>Bibliothèque</button>
+<button data-act="measure"><i data-icon="ruler"></i>Métré</button>
+<button data-act="open"><i data-icon="folder"></i>Ouvrir un fichier</button>
+</nav>
+<div class="caps">Devis récents</div><div id="recent"></div>
+<div class="sidebottom">
+<button data-act="help"><i data-icon="help"></i>Aide et raccourcis</button>
+<div class="mode"><span></span>Mode local · Prototype</div></div>
+</aside>
+<main>
+<header><button id="hamburger" data-act="nav" title="Menu"><i data-icon="menu"></i></button>
+<button class="crumb" data-act="documents">Mes devis</button>
+<i data-icon="right"></i><b id="ref"></b>
+<div class="spacer"></div><span id="saved" role="status"></span>
+<button class="btn" data-act="save" aria-label="Exporter" title="Exporter le fichier modifiable"><i data-icon="download"></i><span>Exporter</span></button>
+<button class="btn ink" data-act="preview"><i data-icon="print"></i>Aperçu PDF</button></header>
+<div id="workspace">
+<div class="titlebar"><h1 id="title"></h1><span class="badge">Brouillon</span><button class="edit" data-act="info" aria-label="Modifier les informations du devis"><i data-icon="edit"></i></button></div>
+<div class="meta" id="meta"></div>
+<div class="sheet">
+<div class="tools"><h2>Détail du devis</h2><span id="linecount"></span><div class="spacer"></div>
+<button class="mini" id="undo" data-act="undo" aria-label="Annuler la modification" title="Annuler"><i data-icon="undo"></i></button>
+<button class="mini" id="redo" data-act="redo" aria-label="Rétablir" title="Rétablir"><i data-icon="redo"></i></button>
+<span class="divider"></span>
+<button class="btn" data-act="section"><i data-icon="layers"></i>Ajouter un lot</button>
+<button class="btn primary" data-act="add"><i data-icon="plus"></i>Ajouter une ligne</button></div>
+<div class="tablewrap"><div class="table">
+<div class="row heading"><div>N°</div><div>Désignation</div><div>Qté</div><div>Unité</div><div>P.U. HT</div><div>Rem. %</div><div>TVA</div><div>Total HT</div><div></div></div>
+<div id="rows"></div></div></div>
+<div class="under"><button data-act="catalog"><i data-icon="book"></i>Insérer depuis la bibliothèque</button><button data-act="measure"><i data-icon="ruler"></i>Calculer un métré</button></div>
+</div>
+<div class="bottom">
+<section class="notes"><label for="notes"><i data-icon="note"></i>Notes du devis</label><textarea rows="3" maxlength="1600" id="notes" placeholder="Conditions, précisions sur les travaux…"></textarea>
+<div class="attach"><button data-act="image"><i data-icon="image"></i>Joindre une image</button><span id="imageState"></span></div></section>
+<div class="summary" id="summary" aria-live="polite"></div></div>
+</div>
+</main></div>
+<input hidden id="loadfile" type="file" accept=".json,application/json">
+<input hidden id="loadimage" type="file" accept="image/png,image/jpeg">
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="pop" hidden></div>
+<div id="toast" role="status" hidden></div>
+<div id="paper"></div>
+<noscript>Activez JavaScript dans votre navigateur pour démarrer BatiCraft.</noscript>
+<script>const WASM="{{WASM}}";</script><script>{{SCRIPT}}</script>
+</body></html>
