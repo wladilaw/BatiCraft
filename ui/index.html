@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>BatiCraft · Devis clients</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<div class="layout">
+<header>
+<button id="hamburger" data-act="nav" title="Menu"><i data-icon="menu"></i></button>
+<button class="brand" data-act="documents" title="Liste des devis"><svg viewBox="0 0 32 32" width="25" height="25" aria-hidden="true"><path fill="#087950" d="M2 9 16 1l14 8v14l-14 8L2 23z"/><path stroke="white" fill="none" stroke-width="2.2" d="m8 13 8-5 8 5m-16 0 8 5 8-5m-8 5v8M8 13v7l5 3m11-10v7l-5 3"/></svg>BatiCraft</button>
+<h1><span>Devis</span> <b id="ref"></b> <span id="client"></span> <span class="sep">/</span> <span id="title"></span></h1>
+<span id="saved" role="status"></span>
+<button class="mini" data-act="help" title="Aide et raccourcis" aria-label="Aide"><i data-icon="help"></i></button>
+</header>
+<nav id="side" aria-label="Ventes">
+<button data-act="documents"><i data-icon="folder"></i>Devis clients <span id="count"></span></button>
+<button data-act="new"><i data-icon="plus"></i>Nouveau devis</button>
+<button data-act="copyQuote"><i data-icon="copy"></i>Dupliquer</button>
+<div class="spacer"></div><span id="meta"></span>
+</nav>
+<main id="workspace">
+<div id="tabs" aria-label="Parties du devis">
+<button data-act="tab" data-view="head">En-tête</button>
+<button data-act="tab" data-view="lines" aria-pressed="true">Lignes</button>
+<button data-act="tab" data-view="foot">Pied</button>
+<button data-act="tab" data-view="attachments">Documents externes</button>
+<div class="spacer"></div><span id="linecount"></span>
+</div>
+<section id="lines" class="view">
+<div class="tools under">
+<button data-act="undo" id="undo" class="mini" title="Annuler" aria-label="Annuler la modification"><i data-icon="undo"></i></button>
+<button data-act="redo" id="redo" class="mini" title="Rétablir" aria-label="Rétablir"><i data-icon="redo"></i></button>
+<span class="divider"></span>
+<button data-act="section"><i data-icon="folder"></i>Tranche</button>
+<button data-act="add"><i data-icon="plus"></i>Ligne</button>
+<button data-act="catalog" title="Bibliothèque des ouvrages"><i data-icon="book"></i>Bibliothèque</button>
+<button data-act="measure"><i data-icon="ruler"></i>Métré</button>
+<button data-act="price" title="Prix de la ligne sélectionnée (Alt + P)"><i data-icon="edit"></i>Prix</button>
+<span class="divider"></span>
+<button data-act="details" id="details" aria-pressed="true"><i data-icon="layers"></i>Composants</button>
+<button data-act="columns" id="columns" aria-pressed="true"><i data-icon="menu"></i>Remise et TVA</button>
+<div class="spacer"></div><label class="find"><i data-icon="search"></i><input id="find" type="search" aria-label="Rechercher dans le devis" placeholder="Rechercher dans le devis"></label>
+<button class="mini" data-act="findNext" aria-label="Trouver le suivant" title="Trouver le suivant"><i data-icon="down"></i></button>
+</div>
+<div class="tablewrap"><div class="table">
+<div class="row heading"><div></div><div>N°</div><div>Référence</div><div>Désignation</div><div>Déboursé</div><div>Quantité</div><div>Unité</div><div>Prix vente</div><div class="taxcol">Rem. %</div><div class="taxcol">TVA</div><div>Montant net</div><div></div></div>
+<div id="rows"></div></div></div>
+</section>
+<section class="view pane" id="head" hidden></section>
+<section class="view pane" id="foot" hidden>
+<div class="formpage"><h2>Pied du devis</h2><div id="statement"></div>
+<label for="notes">Texte imprimé après les totaux</label><textarea rows="4" maxlength="1600" id="notes" placeholder="Conditions et précisions sur les travaux…"></textarea></div>
+</section>
+<section class="view pane" id="attachments" hidden><div class="formpage">
+<h2>Documents externes</h2><p>Une illustration PNG ou JPEG de 650 Ko maximum peut accompagner ce devis. Elle figure dans le PDF et l’export JSON.</p>
+<div class="attach"><button class="btn" data-act="image"><i data-icon="image"></i>Joindre une image</button><span id="imageState"></span></div><div id="photo"></div>
+</div></section>
+<div id="summary" aria-live="polite"></div>
+</main>
+<footer class="commands">
+<button class="btn primary" data-act="validate"><i data-icon="ok"></i>Valider</button>
+<button class="btn" data-act="save" title="Enregistrer une copie JSON"><i data-icon="download"></i>Enregistrer</button>
+<button class="btn" data-act="preview"><i data-icon="print"></i>Imprimer</button>
+<button class="btn" data-act="info">Propriétés</button>
+<button class="btn" data-act="sections">Tranches</button>
+<button class="btn" data-act="study">Étude de prix</button>
+<button class="btn" data-act="recap">Récapitulatif</button>
+<button class="btn" data-act="open">Import JSON</button>
+<button class="btn" data-act="revise">MàJ des prix</button>
+<div class="spacer"></div><small>Mode local · Prototype</small>
+</footer></div>
+<input hidden id="loadfile" type="file" accept=".json,application/json">
+<input hidden id="loadimage" type="file" accept="image/png,image/jpeg">
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<div id="pop" hidden></div>
+<div id="toast" role="status" hidden></div>
+<div id="paper"></div>
+<noscript>Activez JavaScript dans votre navigateur pour démarrer BatiCraft.</noscript>
+<script>const WASM="{{WASM}}";</script><script>{{SCRIPT}}</script>
+</body></html>

@@ -4,7 +4,37 @@
 
 BatiCraft est un projet libre de gestion pour le bâtiment. L’objectif est de couvrir le parcours du devis au règlement et au suivi de chantier sur macOS, Windows et Linux. Le catalogue initial prend Batigest Connect comme référence fonctionnelle. Le projet est indépendant de Sage.
 
-**Prototype en ligne de commande.** Le moteur Rust calcule des montants de devis et des surfaces nettes. Les résultats sont testés sur des exemples fictifs. L’interface graphique, le stockage, la migration et l’émission de factures restent à développer. Ne pas utiliser en production.
+**Prototype de devis hors ligne.** Les données et les prix de démonstration sont fictifs. La compatibilité avec une version précise de Batigest reste à mesurer. La migration, la tenue comptable et l’émission de factures ne sont pas disponibles. Ne pas utiliser en production.
+
+## Ouvrir l’atelier
+
+Avec Rust stable, rustup et Python 3.11 ou supérieur, exécuter ces commandes une fois depuis la racine du dépôt.
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 scripts/build_ui.py
+open target/BatiCraft.html
+```
+
+Sous Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient le moteur Rust compilé en WebAssembly et une interface HTML, CSS et JavaScript. Aucun serveur à lancer. Une version récente du navigateur avec WebAssembly et BigInt est nécessaire.
+
+1. Essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.
+2. Créer un devis, ajouter des lots et des postes ou insérer un article depuis la bibliothèque. Le métré soustrait une ouverture rectangulaire. La TVA par défaut de 10 % est un exemple à adapter.
+3. Utiliser le menu de la ligne pour la passer en option ou la masquer à l’impression. Une ligne masquée reste comptée si elle est retenue. L’aperçu permet d’imprimer un brouillon ou de choisir une sortie PDF dans le navigateur.
+4. **Enregistrer** en JSON puis utiliser **Import JSON** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
+
+## Chiffrer un chantier
+
+Le poste de travail s’inspire de la [capture publique de Batigest Connect](https://www.ciel.com/cielwebressources/sections/products/media/captures/BatigestConnect/Sage-Batigest-Connect_Sage_Devis-min.png), de la [fenêtre Prix](https://sagebatigest.online-help.sage.fr/wp-static-content/static-pages/fr_FR/pe/ventes/devis/mise_a_jour_des_devis/corps_du_devis/fenetre_prix.htm) et du [pied de devis](https://sagebatigest.online-help.sage.fr/wp-static-content/static-pages/fr_FR/pe/ventes/devis/mise_a_jour_des_devis/pied_du_devis/pied_du_devis.htm). Le code, les pictogrammes et les exemples sont propres à BatiCraft.
+
+- **En-tête** permet de saisir le client, le chantier, la validité et les modalités de règlement. Le changement d’onglet applique les valeurs valides.
+- **Lignes** affiche le chantier, ses tranches et les postes numérotés. La grille propose actuellement ces niveaux fixes. Saisir une référence comme PNT-02 et appuyer sur Entrée, ou ouvrir la bibliothèque avec F4. F9 insère une ligne et F10 la retire. Certains raccourcis sont réservés au système.
+- **Prix** ou Alt + P ouvre la décomposition du poste en fournitures, pose et frais unitaires. Les lignes bleues représentent les composantes d’une unité de l’ouvrage. Le déboursé unitaire exclut les frais. Le moteur multiplie chaque composante par la quantité, arrondit chaque résultat au centime puis additionne les trois montants pour obtenir le revient. Modifier les coûts laisse le prix de vente fixe. Le sous-total des tranches affiche la vente nette après remise.
+- **Étude de prix** permet de sélectionner un poste et de modifier ses coûts. Pour DEV-006, avec une unité vendue 200 € HT sans remise, 100 € de fournitures et 60 € de pose, ajouter 15 € de frais fait passer le revient de 160 à 175 € et la marge nette de 20 à 12,5 %. Une donnée manquante laisse la marge inconnue. Les taux sont des conventions du prototype.
+- **Pied** regroupe les résultats par tranche, la ventilation de TVA et les notes. **Valider** mène au pied puis à l’aperçu. Le document reste un brouillon. **Documents externes** gère une illustration. **Imprimer** exclut les coûts internes. Le JSON les contient et doit rester en interne.
+- **MàJ des prix** compare le devis actif à la bibliothèque fictive. Seuls les postes sélectionnés reprennent le prix de vente correspondant à leur référence et unité. Cette commande ne contacte aucun fournisseur.
+
+Les JSON de la première version restent lisibles. Un ancien devis sans coûts nécessite une saisie pour calculer sa marge. Le jeu de démonstration d’origine inchangé peut recevoir les coûts fictifs de l’exemple.
 
 ## Essayer un devis
 
@@ -61,3 +91,13 @@ Le dernier appel nécessite Codex CLI connecté, npm avec npx et un accès rése
 [REA](https://github.com/morluto/rea) est raccordé à Codex par [MCP](.codex/config.toml). Le pilote transmet explicitement cette configuration au client. Les versions de Node et REA sont fixées dans la commande npx. Le premier lancement télécharge les paquets. Pour tester la connexion sans lancer de modèle, exécuter `python3 scripts/rea_smoke.py`. Le test ouvre une session MCP, vérifie les outils autorisés et inspecte une archive temporaire des exemples fictifs. Il tourne aussi sur GitHub après un envoi sur main.
 
 Utiliser uniquement les artefacts du projet et des exemples fictifs autorisés. Garder les données d’entreprise, captures, logiciels, sauvegardes et résultats bruts hors du dépôt et des conversations d’agents. La licence MIT concerne le code original du projet.
+
+## Tester l’interface
+
+La CI reconstruit le fichier, lance les tests WebAssembly et utilise Chrome hors ligne pour vérifier la saisie, le métré, les options, le PDF, les conflits entre onglets et la réouverture JSON. Elle fournit une archive BatiCraft-atelier avec la page et une capture de démonstration. Pour reproduire ces vérifications après compilation, utiliser Node.js récent, Google Chrome et un environnement virtuel Python.
+
+```sh
+node --test tests/wasm.mjs
+python3 -m pip install playwright==1.58.0
+python3 tests/atelier.py
+```
