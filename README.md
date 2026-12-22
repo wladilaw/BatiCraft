@@ -1,6 +1,6 @@
 # BatiCraft
 
-[![Tests et REA](https://github.com/wladilaw/BatiCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/wladilaw/BatiCraft/actions/workflows/ci.yml) · [Catalogue](docs/parite.csv) · [Méthode](docs/perimetre.md) · [Agents](AGENTS.md) · [MIT](LICENSE)
+[![Tests et REA](https://github.com/wladilaw/BatiCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/wladilaw/BatiCraft/actions/workflows/ci.yml) · [Recherche Batigest](docs/recherche-batigest.md) · [Catalogue](docs/parite.csv) · [Méthode](docs/perimetre.md) · [Agents](AGENTS.md) · [MIT](LICENSE)
 
 BatiCraft est un projet libre de gestion pour le bâtiment. L’objectif est de couvrir le parcours du devis au règlement et au suivi de chantier sur macOS, Windows et Linux. Le catalogue initial prend Batigest Connect comme référence fonctionnelle. Le projet est indépendant de Sage.
 
