@@ -1,2 +1,63 @@
 # BatiCraft
-Gestion de chantier, devis et facturation pour le bâtiment. Projet indépendant en Rust, en cours de développement.
+
+[![Tests et REA](https://github.com/wladilaw/BatiCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/wladilaw/BatiCraft/actions/workflows/ci.yml) · [Catalogue](docs/parite.csv) · [Méthode](docs/perimetre.md) · [Agents](AGENTS.md) · [MIT](LICENSE)
+
+BatiCraft est un projet libre de gestion pour le bâtiment. L’objectif est de couvrir le parcours du devis au règlement et au suivi de chantier sur macOS, Windows et Linux. Le catalogue initial prend Batigest Connect comme référence fonctionnelle. Le projet est indépendant de Sage.
+
+**Prototype en ligne de commande.** Le moteur Rust calcule des montants de devis et des surfaces nettes. Les résultats sont testés sur des exemples fictifs. L’interface graphique, le stockage, la migration et l’émission de factures restent à développer. Ne pas utiliser en production.
+
+## Essayer un devis
+
+Rust stable avec Cargo, édition 2024. Le moteur fonctionne sans dépendance externe.
+
+```sh
+cargo run --locked -- demo
+printf '2500;8000;500;2000\n' | cargo run --quiet --locked -- quote
+```
+
+La deuxième commande simule 2,5 m² à 80 € HT avec 5 % de remise et 20 % de TVA. Elle renvoie `HT=19000 TVA=3800 TTC=22800`, soit 228 € TTC.
+
+Chaque ligne de l’entrée standard comporte quatre entiers séparés par un point-virgule, dans cet ordre.
+
+| Champ | Unité | Exemple |
+| --- | --- | --- |
+| Quantité | millièmes | 2500 pour 2,5 m² |
+| Prix unitaire HT | centimes | 8000 pour 80 € |
+| Remise | points de base | 500 pour 5 % |
+| TVA | points de base | 2000 pour 20 % |
+
+Le moteur arrondit le HT net après remise par ligne puis la TVA par taux. Les demi-centimes sont arrondis vers le haut. Les règles restent à confronter à un dossier de démonstration versionné. Le module Rust [measure](src/measure.rs) calcule aussi la surface d’un mur après déduction des ouvertures. [Un test complet](tests/measure.rs) relie le métré au devis.
+
+## Contrôler et comparer
+
+Installer Python 3.11 ou supérieur, Git, rustfmt et Clippy. Sous Windows, remplacer `python3` par `py -3` si nécessaire.
+
+```sh
+python3 scripts/pilot.py check
+python3 scripts/pilot.py report
+python3 scripts/compare.py
+```
+
+Le contrôle exécute les tests du pilote, le formatage, Clippy, les tests Rust et le comparateur. Le rapport regroupe les scénarios par module et statut. Les [cas de référence](tests/fixtures/devis.json) sont synthétiques. Pour comparer une version précise, recopier ce format hors du dépôt, saisir uniquement des résultats de test fictifs, renseigner la référence et sa version, puis passer le chemin à `scripts/compare.py`. Un écart d’un centime suffit à faire échouer le contrôle.
+
+## Lancer un lot Codex
+
+Le pilote lit [le catalogue](docs/parite.csv) et huit profils de spécialité. La préparation est gratuite et locale. Seule la commande `run` lance les agents et consomme le quota du compte Codex connecté. Utiliser une copie de confiance avec Git propre et les droits d’écriture dans le dossier parent.
+
+```sh
+python3 scripts/pilot.py status
+python3 scripts/pilot.py plan DEV-003
+python3 scripts/pilot.py run DEV-003
+```
+
+Le dernier appel nécessite Codex CLI connecté, npm avec npx et un accès réseau. Le pilote crée une branche et un répertoire de travail adjacent, demande une spécification, confie l’implémentation et les tests à des rôles distincts et sollicite une revue. Il contrôle ensuite le périmètre, le catalogue et les tests. Les profils sont dans [ce dossier](.codex/agents). Les consignes sont reprises dans la demande si les profils personnalisés ne sont pas chargés.
+
+- Sans identifiant, `run` prend le premier scénario à faire. Un lot peut contenir jusqu’à trois identifiants. Le délai maximal de l’appel Codex est d’une heure.
+- En fin de lot, examiner le répertoire indiqué, y compris les nouveaux fichiers avec `git status`. Les changements y restent disponibles même sur échec. La branche principale reste inchangée. Aucun envoi ni fusion automatiques.
+- Les contrôles [GitHub Actions](.github/workflows/ci.yml) tournent à chaque proposition de changement et à chaque mise à jour de main. Le rapport de couverture figure dans le résumé des tâches. Aucune clé de modèle n’est requise en CI.
+
+## REA et confidentialité
+
+[REA](https://github.com/morluto/rea) est raccordé à Codex par [MCP](.codex/config.toml). Le pilote transmet explicitement cette configuration au client. Les versions de Node et REA sont fixées dans la commande npx. Le premier lancement télécharge les paquets. Pour tester la connexion sans lancer de modèle, exécuter `python3 scripts/rea_smoke.py`. Le test ouvre une session MCP, vérifie les outils autorisés et inspecte une archive temporaire des exemples fictifs. Il tourne aussi sur GitHub après un envoi sur main.
+
+Utiliser uniquement les artefacts du projet et des exemples fictifs autorisés. Garder les données d’entreprise, captures, logiciels, sauvegardes et résultats bruts hors du dépôt et des conversations d’agents. La licence MIT concerne le code original du projet.

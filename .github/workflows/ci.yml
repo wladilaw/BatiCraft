@@ -31,6 +31,11 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: python scripts/compare.py
+      - run: python scripts/pilot.py status
+      - run: python -m unittest discover -s scripts -p 'test_*.py'
+      - name: Résumé de couverture
+        shell: bash
+        run: python scripts/pilot.py report >> "$GITHUB_STEP_SUMMARY"
   rea:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
