@@ -94,6 +94,20 @@ def check(browser):
     click('move', '#modal')
     total('207,35')
     assert 'Option' in loc('.line').last.inner_text()
+    # DEV-004. Inverser les deux finitions sans modifier la surface.
+    cell('Prix HT 1.2').fill('100')
+    total('288,75')
+    cell('Quantité 1.2').press('Control+n')
+    cell('Quantité 1.3').press('Control+n')
+    total('332,75')
+    assert '110,00' in loc('#summary .extra').inner_text()
+    click('preview')
+    assert '(option)' in loc('#modal table').inner_text()
+    assert '110,00' in loc('#modal .extra').inner_text()
+    click('close', '#modal')
+    for _ in range(3):
+        click('undo')
+    total('207,35')
     loc('#notes').fill('Une\nDeux\nTrois')
     loc('#loadimage').set_input_files({
         'name': 'pixel.png', 'mimeType': 'image/png',
