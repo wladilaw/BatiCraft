@@ -78,3 +78,13 @@ Le dernier appel nécessite Codex CLI connecté, npm avec npx et un accès rése
 [REA](https://github.com/morluto/rea) est raccordé à Codex par [MCP](.codex/config.toml). Le pilote transmet explicitement cette configuration au client. Les versions de Node et REA sont fixées dans la commande npx. Le premier lancement télécharge les paquets. Pour tester la connexion sans lancer de modèle, exécuter `python3 scripts/rea_smoke.py`. Le test ouvre une session MCP, vérifie les outils autorisés et inspecte une archive temporaire des exemples fictifs. Il tourne aussi sur GitHub après un envoi sur main.
 
 Utiliser uniquement les artefacts du projet et des exemples fictifs autorisés. Garder les données d’entreprise, captures, logiciels, sauvegardes et résultats bruts hors du dépôt et des conversations d’agents. La licence MIT concerne le code original du projet.
+
+## Tester l’interface
+
+La CI reconstruit le fichier, lance les tests WebAssembly et utilise Chrome hors ligne pour vérifier la saisie, le métré, les options, le PDF, les conflits entre onglets et la réouverture JSON. Elle fournit une archive BatiCraft-atelier avec la page et une capture de démonstration. Pour reproduire ces vérifications après compilation, utiliser Node.js récent, Google Chrome et un environnement virtuel Python.
+
+```sh
+node --test tests/wasm.mjs
+python3 -m pip install playwright==1.58.0
+python3 tests/atelier.py
+```
