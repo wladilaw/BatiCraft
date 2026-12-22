@@ -40,17 +40,25 @@ def check():
                                           "clientInfo": {"name": "baticraft-check", "version": "1"}})
             print(server["serverInfo"], flush=True)
             rpc(None, "notifications/initialized", {})
-            names, params = set(), {}
+            names, params = {}, {}
             for i in range(2, 52):
                 page = rpc(i, "tools/list", params)
-                names.update(tool["name"] for tool in page["tools"])
+                names.update({tool["name"]: tool for tool in page["tools"]})
                 if not page.get("nextCursor"):
                     break
                 params = {"cursor": page["nextCursor"]}
-            missing = set(CONFIG["enabled_tools"]) - names
+            missing = set(CONFIG["enabled_tools"]) - names.keys()
             if missing:
                 raise RuntimeError(f"Outils absents du serveur REA {missing}")
             print("Outils MCP disponibles", *CONFIG["enabled_tools"])
+            schema = names["inspect_artifact"]["inputSchema"]
+            props = schema.get("properties", {})
+            field = next((f for f in ("path", "file_path", "artifact_path", "target") if f in props), None)
+            if not field:
+                raise RuntimeError(f"Schéma d’inspection inconnu {list(props)}")
+            result = rpc(52, "tools/call", {"name": "inspect_artifact", "arguments": {field: str(bundle)}})
+            if result.get("isError") or "devis.json" not in json.dumps(result):
+                raise RuntimeError(f"Inspection de test incorrecte {str(result)[:800]}")
         finally:
             proc.stdin.close()
             try:
@@ -58,11 +66,6 @@ def check():
             except subprocess.TimeoutExpired:
                 proc.terminate()
                 proc.wait(timeout=5)
-        inspected = subprocess.run([*cmd[:-1], "inspect-artifact", str(bundle), "--json"], cwd=work,
-                       timeout=120, check=True, stdout=subprocess.PIPE, text=True,
-                       encoding="utf-8")
-        if "devis.json" not in json.dumps(json.loads(inspected.stdout)):
-            raise RuntimeError("Membre de test absent du résultat REA")
 
 
 if __name__ == "__main__":
