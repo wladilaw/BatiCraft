@@ -2,6 +2,7 @@
 //! Number. Deux devis indépendants, prestations retenues (0) et options (1).
 
 use baticraft::measure::{wall_area, Opening};
+use baticraft::study::Price;
 use baticraft::{Line, Quote, QuoteError};
 use std::cell::RefCell;
 
@@ -98,4 +99,61 @@ pub extern "C" fn wall(wmm: i64, hmm: i64, opening_wmm: i64, opening_hmm: i64) -
     });
     wall_area(wmm as u64, hmm as u64, opening.as_slice())
         .map_or(ERROR, |area| output(area.quantity_milli))
+}
+
+/// 0 fournitures, 1 pose, 2 frais, 3 prix de revient (somme des arrondis).
+/// Les montants en entrée sont unitaires, les résultats portent sur la ligne.
+#[no_mangle]
+pub extern "C" fn cost_line(
+    qty_milli: i64,
+    supplies_cents: i64,
+    labour_cents: i64,
+    fees_cents: i64,
+    field: i32,
+) -> i64 {
+    let prices = [supplies_cents, labour_cents, fees_cents];
+    if !valid(qty_milli) || !prices.into_iter().all(valid) {
+        return ERROR;
+    }
+    let selected = match field {
+        0..=2 => std::slice::from_ref(&prices[field as usize]),
+        3 => &prices[..],
+        _ => return ERROR,
+    };
+    // Le moteur arrondit chaque poste indépendamment avant de les additionner.
+    let mut costs = Quote::default();
+    for &price in selected {
+        let line = Line {
+            quantity_milli: qty_milli as u64,
+            unit_price_cents: price as u64,
+            discount_bps: 0,
+            vat_bps: 0,
+        };
+        if costs.add_line(line).is_err() {
+            return ERROR;
+        }
+    }
+    costs.totals().map_or(ERROR, |t| output(t.net_cents))
+}
+
+/// Résultat signé en points de base. -1 est valable, i64::MIN signale une erreur.
+#[no_mangle]
+pub extern "C" fn ratio(cost_cents: i64, net_cents: i64, field: i32) -> i64 {
+    if !valid(cost_cents) || !valid(net_cents) {
+        return i64::MIN;
+    }
+    let price = Price {
+        cost: cost_cents as u64,
+        sale: net_cents as u64,
+    };
+    let bps = match field {
+        0 => price.margin_bps(),
+        1 => price.markup_bps(),
+        _ => None,
+    };
+    let limit = i128::from(MAX_SAFE_INTEGER);
+    match bps {
+        Some(value) if (-limit..=limit).contains(&value) => value as i64,
+        _ => i64::MIN,
+    }
 }

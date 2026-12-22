@@ -1,6 +1,7 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const paths = {
+  search: 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',
   plus: 'M12 5v14M5 12h14',
   file: 'M5 3h10l4 4v14H5zM14 3v5h5M9 12h6M9 16h4',
   book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
@@ -92,9 +93,45 @@ function scaled(value, places) {
   const n = BigInt(a + b.padEnd(places, '0'));
   return n > 9007199254740991n ? -1n : n;
 }
+const costKeys = ['supplies', 'labour', 'fees'];
+const descriptions = [
+  ['Bâche de protection et ruban adhésif', 'Mise en protection du mobilier'],
+  ['Sacs et consommables de dépose', 'Dépose et manutention'],
+  ['Traitement des déchets', 'Chargement et évacuation'],
+  ['Enduit de lissage et abrasifs', 'Rebouchage, ponçage et dépoussiérage'],
+  ['Peinture acrylique blanc mat', 'Application de la finition mate'],
+  ['Peinture satinée lessivable', 'Application de la finition satinée'],
+  ['Peinture acrylique et consommables', 'Application au rouleau, deux passes'],
+  ['Parquet contrecollé et sous-couche', 'Découpe et pose du parquet'],
+  ['Plinthes et colle de fixation', 'Découpe des angles et fixation'],
+  ['Mortier de ragréage et primaire', 'Préparation et coulage'],
+  ['Prise murale et boîte', 'Dépose et raccordement'],
+  ['Consommables', 'Main-d’œuvre qualifiée'],
+];
+const captions = ['Fournitures', 'Main-d’œuvre', 'Frais'];
+// Déboursés unitaires fictifs de la bibliothèque de démonstration.
+const examples = [
+  ['48', '52', '10'],
+  ['1', '7,50', '0,80'],
+  ['60', '72', '6'],
+  ['3', '7,20', '0,70'],
+  ['5', '10', '0,80'],
+  ['7', '11', '1'],
+  ['6,40', '11,20', '1,50'],
+  ['35', '14', '3'],
+  ['6', '4', '1'],
+  ['5', '8', '1'],
+  ['18', '24', '3'],
+  ['0', '32', '4'],
+];
+function seedStudy(i) {
+  const [supplies, labour, fees] = examples[i] || ['', '', ''];
+  return { supplies, labour, fees };
+}
 const line = (index = -1, q = '1', disc = '0', option = false) => {
   const [ref = '', name = '', unit = 'u', price = '0', extra = ''] = items[index] || [];
   return {
+    ...seedStudy(index),
     ref,
     name: name + (extra ? ' · ' + extra : ''),
     unit,
@@ -143,6 +180,7 @@ function valid(d) {
     /^\d{4}-\d\d-\d\d$/.test(d.date) &&
     Number.isFinite(Date.parse(d.date)) &&
     new Date(d.date).toISOString().slice(0, 10) === d.date &&
+    ['terms', 'validity'].every((k) => d[k] === undefined || text(d[k])) &&
     text(d.notes, 1600) &&
     text(d.image, 900000) &&
     (!d.image || /^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(d.image)) &&
@@ -161,6 +199,7 @@ function valid(d) {
             r &&
             text(r.name, 220) &&
             text(r.ref) &&
+            costKeys.every((k) => r[k] === undefined || text(r[k], 17)) &&
             units.includes(r.unit) &&
             vat.includes(r.tax) &&
             typeof r.option === 'boolean' &&
@@ -228,6 +267,8 @@ function rewind(redo) {
   render();
 }
 function useDoc(d) {
+  view = 'lines';
+  foldedRoot = false;
   docs = [d, ...docs.filter((x) => x !== d)];
   doc = d;
   past = [];
@@ -252,136 +293,264 @@ function options(list, selected, suffix = '') {
     )
     .join('');
 }
+let view = 'lines',
+  showParts = true,
+  foldedRoot = false,
+  matchCursor = -1;
+const hiddenParts = new WeakSet();
+function monetary(n) {
+  return n == null ? '—' : (n < 0n ? '−' : '') + priceText(n < 0n ? -n : n);
+}
+const amt = (n) => monetary(n).replace(' €', '');
+const formatRate = (n) => (n === -(2n ** 63n) ? '—' : amt(n) + ' %');
+function costOf(r) {
+  if (costKeys.some((k) => !r[k])) return null;
+  const inputs = [scaled(r.q, 3), ...costKeys.map((k) => scaled(r[k], 2))];
+  const totals = [0, 1, 2, 3].map((i) => wasm.cost_line(...inputs, i));
+  if (totals.some((n) => n < 0n)) return null;
+  return totals;
+}
+function changeView(key) {
+  view = key;
+  document.querySelectorAll('.view').forEach((el) => (el.hidden = el.id !== key));
+  document
+    .querySelectorAll('[data-view]')
+    .forEach((el) => el.setAttribute('aria-pressed', el.dataset.view === key));
+  if (key === 'head') headerForm();
+  if (key === 'foot') $('statement').innerHTML = recapHTML();
+}
+function headerForm() {
+  $('head').innerHTML =
+    '<form class="formpage" id="headerForm"><h2>En-tête du devis</h2><div class="fields">' +
+    field('reference', 'Numéro de devis', doc.ref, 'text', false, 'required') +
+    field('issued', 'Date du devis', doc.date, 'date', false, 'required') +
+    field('subject', 'Intitulé du chantier', doc.title, 'text', true, 'required') +
+    field('customer', 'Client', doc.client) +
+    field('address', 'Lieu des travaux', doc.site) +
+    field('firm', 'Entreprise', doc.business) +
+    field('validity', 'Durée de validité', doc.validity || '') +
+    field('terms', 'Conditions de règlement', doc.terms || '', 'text', true) +
+    '</div><div class="topline"><button class="btn primary" type="submit">Appliquer et ouvrir les lignes</button><span class="error" id="headerror"></span></div></form>';
+  $('headerForm').onsubmit = (e) => {
+    e.preventDefault();
+    if (commitHeader()) changeView('lines');
+  };
+}
+function commitHeader() {
+  if (view !== 'head') return true;
+  const vals = [
+    'reference',
+    'issued',
+    'subject',
+    'customer',
+    'address',
+    'firm',
+    'validity',
+    'terms',
+  ].map((k) => $('f-' + k).value.trim());
+  const keys = ['ref', 'date', 'title', 'client', 'site', 'business', 'validity', 'terms'];
+  const patch = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
+  if (!valid({ ...doc, ...patch }) || docs.some((d) => d !== doc && d.ref === patch.ref)) {
+    $('headerror').textContent = 'Vérifiez la date, le titre et le numéro unique du devis.';
+    return false;
+  }
+  if (keys.some((k) => (doc[k] || '') !== patch[k])) {
+    remember();
+    Object.assign(doc, patch);
+    render();
+  } else storeDoc();
+  return true;
+}
+function rowBlock(r, a, b, g) {
+  const n = a + 1 + '.' + (b + 1),
+    number = '1.' + n;
+  const attrs = ' data-a="' + a + '" data-b="' + b + '"';
+  const attr = (k, label) => 'data-field="' + k + '" aria-label="' + label + ' ' + number + '"';
+  const input = (k, label, cls = '') =>
+    '<input class="' +
+    cls +
+    '" ' +
+    attr(k, label) +
+    ' value="' +
+    esc(r[k]) +
+    '" maxlength="' +
+    (k === 'name' ? 220 : k === 'ref' ? 140 : 17) +
+    '" ' +
+    (k === 'name'
+      ? 'placeholder="Désignation" title="' + esc(r.name) + '"'
+      : k === 'ref'
+        ? 'placeholder="Code" title="Saisir une référence puis Entrée, ou F4"'
+        : 'inputmode="decimal"') +
+    '>';
+  const opt = r.option || g.option;
+  const attrsForPrice = 'aria-label="Prix ' + number + '" title="Modifier le déboursé et le prix"';
+  const part = showParts && !hiddenParts.has(r);
+  const hasDetails =
+    r.supplies && r.labour && [r.supplies, r.labour].some((v) => scaled(v, 2) > 0n);
+  const partButton = !hasDetails
+    ? btn('price', '', 'edit', 'mini', 'aria-label="Chiffrer ' + number + '"')
+    : btn(
+        'partToggle',
+        '',
+        part ? 'down' : 'right',
+        'mini',
+        'aria-label="Composants ' + number + '" aria-expanded="' + part + '"',
+      );
+  const amountId = a + '-' + b;
+  let html =
+    '<div class="line row' +
+    (opt ? ' option' : '') +
+    '"' +
+    attrs +
+    '>' +
+    partButton +
+    '<div class="number">' +
+    number +
+    '</div>' +
+    input('ref', 'Référence') +
+    '<div class="name">' +
+    input('name', 'Désignation') +
+    (r.hidden ? '<span class="tag">Masqué</span>' : '') +
+    (opt ? '<span class="tag">Option</span>' : '') +
+    '</div>' +
+    btn('price', '—', '', 'cost', attrsForPrice + ' id="cost' + amountId + '"') +
+    input('q', 'Quantité') +
+    '<select ' +
+    attr('unit', 'Unité') +
+    '>' +
+    options(units, r.unit) +
+    '</select>' +
+    input('price', 'Prix HT') +
+    input('disc', 'Remise en %', 'taxcol') +
+    '<select class="taxcol" ' +
+    attr('tax', 'TVA') +
+    '>' +
+    options(vat, r.tax, ' %') +
+    '</select><div class="amount" id="amount' +
+    amountId +
+    '"></div>' +
+    btn('menu', '', 'more', 'mini', 'aria-label="Actions ligne ' + number + '"') +
+    '</div>';
+  if (part && r.supplies && r.labour) {
+    const components = costKeys.slice(0, 2).map((k, i) => {
+      const unitCost = scaled(r[k], 2);
+      const ix = items.findIndex((it) => it[0] === r.ref && it[2] === r.unit);
+      const label = descriptions[ix]?.[i] || captions[i] + ' par ' + r.unit;
+      if (unitCost <= 0n) return '';
+      return (
+        '<div class="row component"' +
+        attrs +
+        '><div></div><div></div><div>' +
+        ((i ? 'MO' : 'FOU') + (ix < 0 ? '' : '-' + String(ix + 1).padStart(2, '0'))) +
+        '</div>' +
+        btn('price', label, '', 'part') +
+        '<div class="cost">' +
+        amt(unitCost) +
+        '</div><div class="cost">1,00</div><div>' +
+        r.unit +
+        '</div><div></div><div class="taxcol"></div><div class="taxcol"></div><div></div><div></div></div>'
+      );
+    });
+    html += components.join('');
+  }
+  return html;
+}
 function render() {
   editing = false;
   $('title').textContent = doc.title;
   $('ref').textContent = doc.ref;
+  $('client').textContent = doc.client ? ' · ' + doc.client : '';
+  $('meta').textContent = [doc.business, doc.site, dateText(doc.date), 'Brouillon']
+    .filter(Boolean)
+    .join('     ·     ');
   $('count').textContent = docs.length;
-  $('recent').innerHTML = docs
-    .slice(0, 5)
-    .map(
-      (d, i) =>
-        '<button data-act="switch" data-idx="' +
-        i +
-        '" class="' +
-        (i ? '' : 'current') +
-        '">' +
-        esc(d.title) +
-        '<small>' +
-        esc(d.ref) +
-        '</small></button>',
-    )
-    .join('');
-  $('meta').innerHTML =
-    btn('info', doc.client || 'Ajouter un client', 'user') +
-    btn('info', doc.site || 'Lieu du chantier', 'pin') +
-    btn('info', dateText(doc.date), 'calendar');
   $('notes').value = doc.notes;
   $('imageState').innerHTML = doc.image
     ? btn('removeImage', 'Retirer l’image', 'close', 'danger')
     : '';
+  $('photo').innerHTML = doc.image
+    ? '<img alt="Illustration du chantier" src="' + esc(doc.image) + '">'
+    : '';
   active[0] = Math.max(0, Math.min(active[0], doc.groups.length - 1));
   active[1] = Math.min(active[1], doc.groups[active[0]].rows.length - 1);
   let n = 0;
-  $('rows').innerHTML = doc.groups
-    .map((g, a) => {
-      const attrs = 'data-a="' + a + '"';
-      let html =
-        '<div class="group" ' +
-        attrs +
-        '>' +
-        btn(
-          'fold',
-          '',
-          collapsed.has(a) ? 'right' : 'down',
-          'mini',
-          'aria-label="Déplier ou replier le lot" aria-expanded="' + !collapsed.has(a) + '"',
-        ) +
-        '<span class="index">' +
-        String(a + 1).padStart(2, '0') +
-        '</span><strong>' +
-        esc(g.name) +
-        '</strong>' +
-        (g.option ? '<span class="tag">Variante</span>' : '') +
-        '<span class="amount" id="group' +
-        a +
-        '"></span><span class="iconend">' +
-        btn('gmenu', '', 'more', 'mini', 'aria-label="Actions du lot ' + (a + 1) + '"') +
-        '</span></div>';
-      n += g.rows.length;
-      if (collapsed.has(a)) return html;
-      if (!g.rows.length)
-        return (
-          html +
-          '<div class="empty">' +
-          btn('add', 'Ajouter un poste dans ce lot', 'plus').replace(
-            '<button',
-            '<button ' + attrs,
-          ) +
-          '</div>'
-        );
-      return (
-        html +
-        g.rows
-          .map((r, b) => {
-            const no = a + 1 + '.' + (b + 1);
-            const attr = (k, label) =>
-              'data-field="' + k + '" aria-label="' + label + ' ' + no + '"';
-            const field = (k, label) =>
-              '<input ' +
-              attr(k, label) +
-              ' value="' +
-              esc(r[k]) +
-              '" maxlength="' +
-              (k === 'name' ? 220 : 17) +
-              '" ' +
-              (k === 'name'
-                ? 'placeholder="Désignation" title="' + esc(r.ref + ' ' + r[k]) + '"'
-                : 'inputmode="decimal"') +
-              '>';
-            const opt = r.option || g.option;
-            return (
-              '<div class="line row' +
-              (opt ? ' option' : '') +
-              '" ' +
-              attrs +
-              ' data-b="' +
-              b +
-              '"><div>' +
-              no +
-              '</div><div class="name">' +
-              field('name', 'Désignation') +
-              (r.hidden ? '<span class="tag">Masqué</span>' : '') +
-              (opt ? '<span class="tag">Option</span>' : '') +
-              '</div>' +
-              field('q', 'Quantité') +
-              '<select ' +
-              attr('unit', 'Unité') +
-              '>' +
-              options(units, r.unit) +
-              '</select>' +
-              field('price', 'Prix HT') +
-              field('disc', 'Remise en %') +
-              '<select ' +
-              attr('tax', 'TVA') +
-              '>' +
-              options(vat, r.tax, ' %') +
-              '</select><div class="amount" id="amount' +
-              a +
-              '-' +
-              b +
-              '"></div>' +
-              btn('menu', '', 'more', 'mini', 'aria-label="Actions ligne ' + no + '"') +
-              '</div>'
-            );
-          })
-          .join('')
-      );
-    })
-    .join('');
-  $('linecount').textContent = n + (n === 1 ? ' ligne' : ' lignes');
+  const tranche = (a, g) => {
+    const root = a === -1,
+      num = root ? '1' : '1.' + (a + 1),
+      fold = root ? foldedRoot : collapsed.has(a);
+    return (
+      '<div class="row group' +
+      (root ? ' root' : '') +
+      '" ' +
+      (root ? '' : 'data-a="' + a + '"') +
+      '>' +
+      btn(
+        root ? 'foldRoot' : 'fold',
+        '',
+        fold ? 'right' : 'down',
+        'mini',
+        'aria-label="Déplier ou replier ' + num + '" aria-expanded="' + !fold + '"',
+      ) +
+      '<div>' +
+      num +
+      '</div><div>' +
+      icon('folder') +
+      '</div>' +
+      btn(
+        root ? 'info' : 'rename',
+        root ? doc.title.toUpperCase() : g.name + (g.option ? ' · Variante' : ''),
+        '',
+        'label',
+      ) +
+      '<div class="cost" id="gc' +
+      a +
+      '"></div><div class="amount">1,00</div><div></div><div class="amount" id="gp' +
+      a +
+      '"></div><div class="taxcol"></div><div class="taxcol"></div><div class="amount" id="group' +
+      a +
+      '"></div>' +
+      (root
+        ? btn('sections', '', 'more', 'mini', 'aria-label="Toutes les tranches"')
+        : btn('gmenu', '', 'more', 'mini', 'aria-label="Actions du lot ' + (a + 1) + '"')) +
+      '</div>'
+    );
+  };
+  $('rows').innerHTML =
+    tranche(-1) +
+    doc.groups
+      .map((g, a) => {
+        n += g.rows.length;
+        if (foldedRoot) return '';
+        let html = tranche(a, g);
+        if (collapsed.has(a)) return html;
+        if (!g.rows.length)
+          return (
+            html +
+            '<div class="empty">' +
+            btn('add', 'Ajouter un poste dans cette tranche', 'plus', '', 'data-a="' + a + '"') +
+            '</div>'
+          );
+        return html + g.rows.map((r, b) => rowBlock(r, a, b, g)).join('');
+      })
+      .join('');
+  $('linecount').textContent =
+    doc.groups.length +
+    ' tranche' +
+    (doc.groups.length > 1 ? 's' : '') +
+    ' · ' +
+    n +
+    ' ligne' +
+    (n > 1 ? 's' : '');
+  markSelection();
   calculate();
   storeDoc();
+  changeView(view);
+}
+function markSelection() {
+  document.querySelector('.line.selected')?.classList.remove('selected');
+  document
+    .querySelector('.line[data-a="' + active[0] + '"][data-b="' + active[1] + '"]')
+    ?.classList.add('selected');
 }
 function calculate() {
   wasm.reset();
@@ -389,8 +558,6 @@ function calculate() {
     anyOptions = false,
     priceRows = [];
   doc.groups.forEach((g, a) => {
-    let sub = 0n,
-      bad = false;
     priceRows[a] = [];
     g.rows.forEach((r, b) => {
       const q = scaled(r.q, 3),
@@ -402,7 +569,7 @@ function calculate() {
       const net = wasm.add(q, p, disc, tax, Number(opt));
       const el = $('amount' + a + '-' + b);
       if (el) {
-        el.textContent = net < 0n ? '—' : priceText(net);
+        el.textContent = net < 0n ? '—' : amt(net);
         for (const [k, v] of Object.entries({
           q: q <= 0n,
           price: p < 0n,
@@ -414,18 +581,16 @@ function calculate() {
         }
       }
       if (net < 0n) {
-        bad = true;
         issue ||=
-          'Ligne ' +
+          'Ligne 1.' +
           (a + 1) +
           '.' +
           (b + 1) +
           ' incorrecte. Quantité positive, prix HT ≥ 0 et remise de 0 à 100 %.';
       }
-      if (!r.option || g.option) sub += net;
+
       priceRows[a][b] = net;
     });
-    $('group' + a).textContent = bad ? '—' : priceText(sub);
   });
   const totals = [0, 1].map((o) => [0, 1, 2].map((field) => wasm.total(o, field)));
   if (totals.flat().some((t) => t < 0n)) issue ||= 'Le montant dépasse la capacité de calcul.';
@@ -438,7 +603,275 @@ function calculate() {
       pair('Total TTC', totals[0][2], 'grand') +
       (anyOptions ? pair('Options hors total TTC', totals[1][2], 'extra') : '');
   $('summary').innerHTML = html;
-  lastResult = { issue, html, priceRows };
+  lastResult = { issue, html, priceRows, totals };
+  summaryCosts();
+}
+function summaryCosts() {
+  const groups = [];
+  const zero = () => ({ s: 0n, l: 0n, f: 0n, net: 0n, unknown: 0 });
+  const all = zero();
+  const update = (x, c, net) => {
+    if (c) {
+      x.s += c[0];
+      x.l += c[1];
+      x.f += c[2];
+    } else x.unknown++;
+    x.net += net;
+  };
+  const fill = (a, x) => {
+    if (!$('gc' + a)) return;
+    $('gc' + a).textContent = x.unknown ? '—' : amt(x.s + x.l);
+    const val = lastResult.issue ? '—' : amt(x.net);
+    $('gp' + a).textContent = val;
+    $('group' + a).textContent = val;
+  };
+  doc.groups.forEach((g, a) => {
+    const group = zero();
+    groups.push(group);
+    g.rows.forEach((r, b) => {
+      const c = costOf(r);
+      const cell = $('cost' + a + '-' + b);
+      if (cell) cell.textContent = c ? amt(scaled(r.supplies, 2) + scaled(r.labour, 2)) : '—';
+      const net = lastResult.priceRows[a][b];
+      if (!r.option || g.option) update(group, c, net);
+      if (!r.option && !g.option) update(all, c, net);
+    });
+    fill(a, group);
+  });
+  fill(-1, all);
+  lastResult.groups = groups;
+  lastResult.all = all;
+}
+const grid = (titles, rows, totals = []) => {
+  const cells = (row, tag = 'td') =>
+    '<tr>' + row.map((v) => '<' + tag + '>' + v + '</' + tag + '>').join('') + '</tr>';
+  return (
+    '<div class="scroll"><table class="data"><thead>' +
+    cells(titles, 'th') +
+    '</thead><tbody>' +
+    rows.map((r) => cells(r)).join('') +
+    '</tbody>' +
+    (totals.length ? '<tfoot>' + cells(totals) + '</tfoot>' : '') +
+    '</table></div>'
+  );
+};
+function financials(x) {
+  const cost = x.s + x.l + x.f;
+  const known = !x.unknown && cost <= 9007199254740991n;
+  return [x.s + x.l, x.f, cost, x.net, x.net - cost]
+    .map((n, i) => (i === 3 || known ? monetary(n) : '—'))
+    .concat(known ? formatRate(wasm.ratio(cost, x.net, 0)) : '—');
+}
+function recapHTML() {
+  const { issue, groups, all, totals } = lastResult;
+  if (issue) return '<p class="error">' + esc(issue) + '</p>';
+  const fees = all.unknown
+    ? 'Coûts incomplets pour ' +
+      all.unknown +
+      ' ligne(s). Renseignez les prix pour connaître la marge.'
+    : 'Marge nette calculée sur la vente HT après remises. Les frais sont inclus dans le revient.';
+  return (
+    grid(
+      ['Tranche', 'Déboursé', 'Frais', 'Revient', 'Vente HT', 'Marge', 'Marge nette'],
+      groups.map((x, a) => [
+        esc(doc.groups[a].name) + (doc.groups[a].option ? ' (option)' : ''),
+        ...financials(x),
+      ]),
+      ['Retenu', ...financials(all)],
+    ) +
+    '<small>' +
+    fees +
+    '</small><h3>TVA et règlement</h3>' +
+    vatBreakdown() +
+    '<p>Options hors total TTC <strong>' +
+    monetary(totals[1][2]) +
+    '</strong></p>'
+  );
+}
+function vatBreakdown() {
+  // Même agrégation par taux que le moteur, à partir des nets de ligne arrondis.
+  const bases = new Map();
+  doc.groups.forEach((g, a) =>
+    g.rows.forEach((r, b) => {
+      if (!g.option && !r.option)
+        bases.set(r.tax, (bases.get(r.tax) || 0n) + lastResult.priceRows[a][b]);
+    }),
+  );
+  return grid(
+    ['Taux', 'Base HT', 'TVA', 'TTC'],
+    vat
+      .filter((t) => bases.has(t))
+      .map((t) => {
+        const base = bases.get(t),
+          tax = (base * scaled(t, 2) + 5000n) / 10000n;
+        return [esc(t) + ' %', monetary(base), monetary(tax), monetary(base + tax)];
+      }),
+    ['Total', ...lastResult.totals[0].map(monetary)],
+  );
+}
+function pricing(a, b) {
+  const r = doc.groups[a]?.rows[b];
+  if (!r) return tell('Sélectionnez une ligne à chiffrer.');
+  const values = [...costKeys, 'price'];
+  const names = [...captions, 'Prix de vente HT'];
+  show(
+    'Prix de la ligne 1.' + (a + 1) + '.' + (b + 1),
+    '<p><b>' +
+      esc(r.name || r.ref || 'Nouvelle ligne') +
+      '</b></p><p>Montants unitaires HT en euros par ' +
+      esc(r.unit) +
+      '. Le prix de vente reste fixe quand les coûts changent.</p><div class="fields">' +
+      values
+        .map((k, i) => field(k, names[i], r[k] ?? '', 'text', false, 'inputmode="decimal"'))
+        .join('') +
+      '</div><div id="priceStudy"></div>',
+    'applyPrice',
+    'Appliquer',
+  );
+  const calc = () => {
+    const patch = Object.fromEntries(values.map((k) => [k, $('f-' + k).value.trim()]));
+    const c = costOf({ ...r, ...patch });
+    wasm.reset();
+    const net = wasm.add(
+      scaled(r.q, 3),
+      scaled(patch.price, 2),
+      scaled(r.disc, 2),
+      scaled(r.tax, 2),
+      0,
+    );
+    const partial = costKeys.some((k) => !patch[k]);
+    const ok =
+      net >= 0n &&
+      (c || (partial && costKeys.every((k) => !patch[k] || scaled(patch[k], 2) >= 0n)));
+    modal.querySelector('[data-act=applyPrice]').disabled = !ok;
+    $('priceStudy').innerHTML =
+      ok && partial
+        ? '<p>Coût incomplet. Indiquez chaque coût, y compris les zéros, pour calculer la marge.</p>'
+        : ok
+          ? '<h3>Pour ' +
+            esc(r.q) +
+            ' ' +
+            r.unit +
+            ' après remise de ' +
+            esc(r.disc) +
+            ' %</h3>' +
+            grid(
+              ['Poste', 'Montant HT'],
+              [
+                ['Déboursé', monetary(c[0] + c[1])],
+                ['Prix de revient', monetary(c[3])],
+                ['Vente nette', monetary(net)],
+                ['Marge en euros', monetary(net - c[3])],
+                ['Marge nette sur vente', formatRate(wasm.ratio(c[3], net, 0))],
+                ['Bénéfice sur revient', formatRate(wasm.ratio(c[3], net, 1))],
+              ],
+            )
+          : '<p class="error">Vérifiez les coûts, le prix, la quantité et la remise. Deux décimales au maximum pour les montants.</p>';
+  };
+  // La simulation est isolée des totaux mémorisés. Le prochain calcul repart de zéro.
+  modal.querySelectorAll('input').forEach((el) => {
+    el.oninput = calc;
+    el.maxLength = 17;
+  });
+  calc();
+}
+function study() {
+  if (lastResult.issue) return tell(lastResult.issue);
+  const rows = [];
+  doc.groups.forEach((g, a) =>
+    g.rows.forEach((r, b) => {
+      const c = costOf(r),
+        net = lastResult.priceRows[a][b];
+      rows.push([
+        btn(
+          'priceRow',
+          '1.' +
+            (a + 1) +
+            '.' +
+            (b + 1) +
+            ' ' +
+            (r.name || 'Ligne') +
+            (r.option || g.option ? ' (option)' : ''),
+          '',
+          '',
+          'data-pos="' + a + ',' + b + '"',
+        ),
+        ...[0, 1, 2, 3].map((i) => monetary(c?.[i])),
+        monetary(net),
+        c ? monetary(net - c[3]) : '—',
+      ]);
+    }),
+  );
+  const x = lastResult.all,
+    c = x.s + x.l + x.f;
+  show(
+    'Étude de prix',
+    '<p>Ouvrez une désignation pour chiffrer le poste. Les coûts internes restent exclus de l’impression client.</p>' +
+      grid(['Ouvrage', 'Fournitures', 'Pose', 'Frais', 'Revient', 'Vente HT', 'Marge'], rows, [
+        'Retenu',
+        ...[x.s, x.l, x.f, c, x.net, x.net - c].map((v, i) =>
+          x.unknown && i !== 4 ? '—' : monetary(v),
+        ),
+      ]) +
+      '<small>Les options sont exclues du total. Un tiret indique un coût incomplet.</small>',
+    '',
+    '',
+    true,
+  );
+}
+function revise() {
+  const updates = [];
+  doc.groups.forEach((g, a) =>
+    g.rows.forEach((r, b) => {
+      const item = items.find((it) => it[0] === r.ref);
+      if (item && r.unit === item[2] && scaled(item[3], 2) !== scaled(r.price, 2))
+        updates.push([a, b, item]);
+    }),
+  );
+  if (!updates.length)
+    return show(
+      'Mise à jour des prix',
+      'Tous les prix de vente liés à la bibliothèque sont à jour. Les références libres ou d’une autre unité sont ignorées.',
+    );
+  show(
+    'Mise à jour des prix',
+    '<p>Sélectionnez les prix de vente à reprendre de la bibliothèque de démonstration. Les autres devis et les coûts restent inchangés.</p>' +
+      grid(
+        ['Poste', 'Actuel', 'Catalogue'],
+        updates.map(([a, b, it]) => [
+          '<label><input type="checkbox" data-price="' +
+            a +
+            ',' +
+            b +
+            '"> ' +
+            esc(it[0]) +
+            ' · ' +
+            esc(doc.groups[a].rows[b].name) +
+            '</label>',
+          esc(doc.groups[a].rows[b].price),
+          esc(it[3]),
+        ]),
+      ),
+    'applyRevision',
+    'Appliquer',
+    true,
+  );
+}
+function findLine() {
+  const q = $('find').value.trim().toLowerCase();
+  const found = [];
+  doc.groups.forEach((g, a) =>
+    g.rows.forEach((r, b) => {
+      if ((r.ref + ' ' + r.name).toLowerCase().includes(q)) found.push([a, b]);
+    }),
+  );
+  if (!found.length) return tell('Aucune ligne trouvée.');
+  matchCursor = (matchCursor + 1) % found.length;
+  active = found[matchCursor];
+  foldedRoot = false;
+  collapsed.delete(active[0]);
+  render();
+  focusField(...active);
 }
 function closePanel() {
   modal.close();
@@ -530,6 +963,8 @@ function add(r, a = active[0], pos, focus = 'name') {
   if (g.rows.length >= 500 || doc.groups.reduce((n, x) => n + x.rows.length, 0) >= 1500)
     return tell('Limite de lignes atteinte.');
   remember();
+  view = 'lines';
+  foldedRoot = false;
   collapsed.delete(a);
   const b = pos ?? g.rows.length;
   g.rows.splice(b, 0, r);
@@ -547,7 +982,7 @@ function focusField(a, b, k = 'name') {
 }
 function chooseLot() {
   return (
-    '<label class="full">Lot de destination<select id="dest">' +
+    '<label class="full">Tranche de destination<select id="dest">' +
     doc.groups
       .map(
         (g, a) =>
@@ -563,11 +998,11 @@ function chooseLot() {
     '</select></label>'
   );
 }
-function catalog() {
+function catalog(replace = false) {
   show(
     'Bibliothèque de prix',
     '<div class="fields">' +
-      chooseLot() +
+      (replace ? '<b>Remplacer la référence de la ligne sélectionnée</b>' : chooseLot()) +
       '<input class="full" id="search" type="search" placeholder="Référence ou désignation…" aria-label="Rechercher un article"></div><div id="found"></div>',
   );
   const norm = (s) =>
@@ -580,7 +1015,9 @@ function catalog() {
       items
         .map((item, i) =>
           norm(item.join(' ')).includes(norm($('search').value.trim()))
-            ? '<button class="choose" data-act="insert" data-idx="' +
+            ? '<button class="choose" data-act="' +
+              (replace ? 'replaceCode' : 'insert') +
+              '" data-idx="' +
               i +
               '"><span>' +
               esc(item[1]) +
@@ -702,6 +1139,8 @@ function sheet() {
     (doc.groups.some((g) => g.rows.some((r) => r.hidden))
       ? '<p><small>Certaines lignes sont masquées. Les totaux tiennent compte de tous les postes retenus.</small></p>'
       : '') +
+    (doc.terms ? '<p>Règlement · ' + esc(doc.terms) + '</p>' : '') +
+    (doc.validity ? '<p>Validité · ' + esc(doc.validity) + '</p>' : '') +
     '<div class="printTotals">' +
     html +
     '</div><section class="breaks">' +
@@ -736,35 +1175,208 @@ function save() {
 }
 function list() {
   show(
-    'Mes devis',
-    docs
-      .map(
-        (d, i) =>
-          '<button data-act="switch" class="choose" data-idx="' +
-          i +
-          '"><span>' +
-          esc(d.title) +
-          '<br><small>' +
-          esc(d.ref) +
-          ' · ' +
-          dateText(d.date) +
-          '</small></span><span class="spacer"></span>' +
-          icon('right') +
-          '</button>',
-      )
-      .join('') +
-      '<br>' +
-      btn('open', 'Ouvrir un fichier JSON', 'folder', 'btn'),
+    'Devis clients',
+    '<input type="search" id="filterDoc" placeholder="Numéro, chantier ou client" aria-label="Filtrer les devis"><div id="results"></div>',
     'new',
     'Nouveau devis',
+    true,
   );
+  const filter = () => {
+    const q = $('filterDoc').value.trim().toLowerCase();
+    $('results').innerHTML = grid(
+      ['N° de devis', 'Date', 'Client', 'Chantier', 'Lieu'],
+      docs.flatMap((d, i) =>
+        [d.ref, d.title, d.client, d.site].join(' ').toLowerCase().includes(q)
+          ? [
+              [
+                btn('switch', d.ref, '', '', 'data-idx="' + i + '"'),
+                dateText(d.date),
+                esc(d.client),
+                esc(d.title),
+                esc(d.site),
+              ],
+            ]
+          : [],
+      ),
+    );
+  };
+  $('filterDoc').oninput = filter;
+  filter();
+  $('filterDoc').focus();
+}
+// Modifier en place pour conserver le focus et ne pas perdre le prochain clic.
+function refreshLine(a, b) {
+  const g = doc.groups[a],
+    r = g.rows[b];
+  const selector = '[data-a="' + a + '"][data-b="' + b + '"]';
+  const row = document.querySelector('.line' + selector);
+  if (!row) return;
+  const temporary = document.createElement('div');
+  temporary.innerHTML = rowBlock(r, a, b, g);
+  document.querySelectorAll('.component' + selector).forEach((n) => n.remove());
+  row.querySelector('.mini').replaceWith(temporary.querySelector('.line .mini'));
+  row.after(...temporary.querySelectorAll('.component'));
+  for (const input of row.querySelectorAll('[data-field]')) {
+    const key = input.dataset.field;
+    if (input.value !== r[key]) input.value = r[key];
+    if (key === 'name') input.title = r.name;
+  }
+}
+function commitReference(el) {
+  if (!el?.dataset.pending) return;
+  delete el.dataset.pending;
+  const area = el.closest('.line'),
+    a = +area.dataset.a,
+    b = +area.dataset.b,
+    r = doc.groups[a].rows[b];
+  const ref = el.value.trim();
+  if (ref !== r.ref) {
+    remember();
+    const i = items.findIndex((it) => it[0] === ref.toUpperCase());
+    if (i >= 0)
+      Object.assign(r, {
+        ...line(i),
+        q: r.q,
+        disc: r.disc,
+        tax: r.tax,
+        hidden: r.hidden,
+        option: r.option,
+      });
+    else {
+      r.ref = ref;
+      if (ref) tell('Référence libre. F4 ouvre la bibliothèque.');
+    }
+    refreshLine(a, b);
+    calculate();
+  }
+  el.value = r.ref;
+  storeDoc();
+}
+document.addEventListener('focusout', (e) => commitReference(e.target));
+function applyCode(a, b, index) {
+  const r = doc.groups[a].rows[b],
+    item = line(index);
+  remember();
+  Object.assign(r, {
+    ...item,
+    q: r.q,
+    disc: r.disc,
+    tax: r.tax,
+    hidden: r.hidden,
+    option: r.option,
+  });
+  closePanel();
+  render();
+  focusField(a, b, 'q');
 }
 function act(k, el) {
+  if (!modal.open && k !== 'nav' && !commitHeader()) return;
   const [a, b] = active,
     g = doc.groups[a],
     r = g.rows[b];
   if (k !== 'nav') $('side').classList.remove('open');
   switch (k) {
+    case 'tab':
+      return changeView(el.dataset.view);
+    case 'copyQuote':
+      return useDoc({ ...clone(doc), ref: nextRef(), date: day() });
+    case 'findNext':
+      return findLine();
+    case 'validate': {
+      if (view === 'head') return changeView('lines');
+      const e = printError();
+      if (e) return tell(e);
+      if (view === 'lines') {
+        changeView('foot');
+        return;
+      }
+      if (view === 'foot') return preview();
+      changeView('lines');
+      return;
+    }
+    case 'study':
+      return study();
+    case 'recap':
+      return show('Récapitulatif des tranches', recapHTML(), '', '', true);
+    case 'revise':
+      return revise();
+    case 'applyRevision': {
+      const boxes = [...modal.querySelectorAll('[data-price]:checked')];
+      if (boxes.length) {
+        remember();
+        for (const box of boxes) {
+          const [x, y] = box.dataset.price.split(',').map(Number),
+            row = doc.groups[x].rows[y];
+          row.price = items.find((it) => it[0] === row.ref)[3];
+        }
+      }
+      closePanel();
+      break;
+    }
+    case 'priceRow':
+      active = el.dataset.pos.split(',').map(Number);
+      return pricing(...active);
+    case 'price':
+      return pricing(a, b);
+    case 'applyPrice': {
+      remember();
+      for (const key of [...costKeys, 'price']) r[key] = $('f-' + key).value.trim();
+      closePanel();
+      break;
+    }
+    case 'sections':
+      return show(
+        'Tranches du devis',
+        doc.groups
+          .map((g, i) =>
+            btn(
+              'jump',
+              '1.' + (i + 1) + '   ' + g.name,
+              'folder',
+              'choose',
+              'data-idx="' + i + '"',
+            ),
+          )
+          .join(''),
+        'section',
+        'Ajouter une tranche',
+      );
+    case 'jump': {
+      const x = +el.dataset.idx;
+      foldedRoot = false;
+      collapsed.delete(x);
+      active = [x, 0];
+      closePanel();
+      changeView('lines');
+      render();
+      $('group' + x).scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    case 'details':
+      showParts = !showParts;
+      if (showParts) doc.groups.forEach((g) => g.rows.forEach((r) => hiddenParts.delete(r)));
+      $('details').setAttribute('aria-pressed', showParts);
+      break;
+    case 'columns':
+      $('columns').setAttribute(
+        'aria-pressed',
+        !document.querySelector('.table').classList.toggle('simple'),
+      );
+      return;
+    case 'foldRoot':
+      foldedRoot = !foldedRoot;
+      break;
+    case 'partToggle':
+      if (!r?.supplies || !r?.labour) return pricing(a, b);
+      if (!showParts) {
+        showParts = true;
+        $('details').setAttribute('aria-pressed', 'true');
+        hiddenParts.delete(r);
+      } else if (hiddenParts.has(r)) hiddenParts.delete(r);
+      else hiddenParts.add(r);
+      break;
+    case 'replaceCode':
+      return applyCode(a, b, +el.dataset.idx);
     case 'nav':
       $('side').classList.toggle('open');
       return;
@@ -828,9 +1440,16 @@ function act(k, el) {
     case 'rename': {
       if (k === 'section' && doc.groups.length >= 100) return tell('Limite de 100 lots atteinte.');
       show(
-        k === 'section' ? 'Ajouter un lot' : 'Renommer le lot',
+        k === 'section' ? 'Ajouter une tranche' : 'Renommer le lot',
         '<form id="form">' +
-          field('lot', 'Nom du lot', k === 'section' ? '' : g.name, 'text', true, 'required') +
+          field(
+            'lot',
+            'Nom de la tranche',
+            k === 'section' ? '' : g.name,
+            'text',
+            true,
+            'required',
+          ) +
           '</form>',
         'submit',
         'Valider',
@@ -841,6 +1460,8 @@ function act(k, el) {
         if (!title) return;
         remember();
         if (k === 'section') {
+          view = 'lines';
+          foldedRoot = false;
           doc.groups.push(group(title));
           active = [doc.groups.length - 1, -1];
         } else g.name = title;
@@ -942,7 +1563,7 @@ function act(k, el) {
     case 'help':
       show(
         'Travailler avec BatiCraft',
-        '<p>Modifiez les cellules directement. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p><p>Le navigateur tente une sauvegarde locale. Exportez régulièrement un fichier JSON pour conserver le devis. Les données restent sur votre appareil, en clair. Cette version est réservée aux essais sur données fictives.</p>',
+        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p><p>Le navigateur tente une sauvegarde locale. Exportez régulièrement un fichier JSON pour conserver le devis. Les données restent sur votre appareil, en clair. Cette version est réservée aux essais sur données fictives.</p>',
       );
       return;
     default:
@@ -959,6 +1580,7 @@ function selectRow(el) {
     a,
     area.dataset.b !== undefined ? Number(area.dataset.b) : doc.groups[a].rows.length - 1,
   ];
+  markSelection();
 }
 document.addEventListener('focusin', (e) => {
   selectRow(e.target);
@@ -976,6 +1598,17 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('input', (e) => {
   const el = e.target;
+  if (el === $('find')) matchCursor = -1;
+  if (el.closest('#headerForm')) {
+    $('saved').className = 'warn';
+    $('saved').textContent = 'En-tête modifié';
+    return;
+  }
+  if (el.dataset.field === 'ref') {
+    el.dataset.pending = 'true';
+    $('saved').textContent = 'Référence modifiée';
+    return;
+  }
   if (!wasm || (!el.dataset.field && el !== $('notes'))) return;
   if (!editing) {
     remember();
@@ -986,15 +1619,35 @@ document.addEventListener('input', (e) => {
     const area = el.closest('.line'),
       r = doc.groups[+area.dataset.a].rows[+area.dataset.b];
     r[el.dataset.field] = el.value;
+    if (el.dataset.field === 'unit') {
+      refreshLine(+area.dataset.a, +area.dataset.b);
+      tell('Unité modifiée. Vérifiez les prix et les coûts unitaires.');
+    }
     if (el.dataset.field === 'name') {
       r.ref = '';
+      area.querySelector('[data-field=ref]').value = '';
       el.title = r.name;
+      refreshLine(+area.dataset.a, +area.dataset.b);
     }
     calculate();
   }
   storeDoc();
 });
 document.addEventListener('keydown', (e) => {
+  if (e.target.dataset.field === 'ref' && e.target.dataset.pending) {
+    if (e.key === 'Escape') {
+      e.target.value = doc.groups[active[0]].rows[active[1]].ref;
+      delete e.target.dataset.pending;
+      storeDoc();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === 'Tab' || e.ctrlKey || e.metaKey || e.key === 'F4')
+      commitReference(e.target);
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      return focusField(...active, 'q');
+    }
+  }
   if (e.key === 'Escape') {
     pop.hidden = true;
     $('side').classList.remove('open');
@@ -1003,10 +1656,44 @@ document.addEventListener('keydown', (e) => {
   if (!wasm || modal.open) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
-    save();
+    if (commitHeader()) save();
     return;
   }
+  if (e.target === $('find') && e.key === 'Enter') {
+    e.preventDefault();
+    return findLine();
+  }
+  if (e.ctrlKey && e.key === 'F5') {
+    e.preventDefault();
+    return act('preview');
+  }
   if (!e.target.closest('.line')) return;
+  const [a, b] = active;
+  if (e.altKey && e.code === 'KeyP') {
+    e.preventDefault();
+    return pricing(a, b);
+  }
+  if (e.key === 'F4') {
+    e.preventDefault();
+    return catalog(true);
+  }
+  if (e.key === 'Enter' && e.target.dataset.field === 'ref') {
+    e.preventDefault();
+    if (items.some((x) => x[0] === e.target.value.trim().toUpperCase()))
+      return focusField(a, b, 'q');
+    if (e.target.value.trim()) tell('Référence libre. F4 ouvre la bibliothèque.');
+    return focusField(a, b);
+  }
+  if (e.key === 'Enter' && e.target.dataset.field) {
+    e.preventDefault();
+    const fields = [...document.querySelectorAll('.line [data-field]')].filter(
+      (el) => el.offsetWidth > 0,
+    );
+    const next = fields[fields.indexOf(e.target) + (e.shiftKey ? -1 : 1)];
+    next?.focus();
+    next?.select?.();
+    return;
+  }
   const command =
     { F9: 'after', F10: 'delete' }[e.key] ||
     (e.ctrlKey && { e: 'hide', n: 'toggle' }[e.key.toLowerCase()]);
@@ -1056,7 +1743,11 @@ $('loadimage').onchange = async (e) => {
   }
 };
 window.addEventListener('beforeprint', () => {
-  $('paper').innerHTML = esc(printError()) || sheet();
+  const pending = document.querySelector('[data-pending]');
+  if (pending) commitReference(pending);
+  $('paper').innerHTML = commitHeader()
+    ? esc(printError()) || sheet()
+    : 'En-tête incomplet ou référence déjà utilisée.';
 });
 async function start() {
   try {
@@ -1083,6 +1774,15 @@ async function start() {
       )
         throw Error();
       docs = data;
+      // Seul le jeu de démo d'origine reçoit des exemples de coûts.
+      if (docs.length === 1) {
+        const orig = demo();
+        const plain = clone(orig);
+        for (const g of plain.groups) for (const r of g.rows) for (const k of costKeys) delete r[k];
+        plain.date = docs[0].date;
+        if (JSON.stringify(docs[0]) === JSON.stringify(plain))
+          docs[0] = { ...orig, date: plain.date };
+      }
       doc = docs[0];
     }
   } catch {

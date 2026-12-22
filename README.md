@@ -21,7 +21,20 @@ Sous Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient
 1. Essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.
 2. Créer un devis, ajouter des lots et des postes ou insérer un article depuis la bibliothèque. Le métré soustrait une ouverture rectangulaire. La TVA par défaut de 10 % est un exemple à adapter.
 3. Utiliser le menu de la ligne pour la passer en option ou la masquer à l’impression. Une ligne masquée reste comptée si elle est retenue. L’aperçu permet d’imprimer un brouillon ou de choisir une sortie PDF dans le navigateur.
-4. **Exporter** en JSON puis utiliser **Ouvrir un fichier** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
+4. **Enregistrer** en JSON puis utiliser **Import JSON** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
+
+## Chiffrer un chantier
+
+Le poste de travail s’inspire de la [capture publique de Batigest Connect](https://www.ciel.com/cielwebressources/sections/products/media/captures/BatigestConnect/Sage-Batigest-Connect_Sage_Devis-min.png), de la [fenêtre Prix](https://sagebatigest.online-help.sage.fr/wp-static-content/static-pages/fr_FR/pe/ventes/devis/mise_a_jour_des_devis/corps_du_devis/fenetre_prix.htm) et du [pied de devis](https://sagebatigest.online-help.sage.fr/wp-static-content/static-pages/fr_FR/pe/ventes/devis/mise_a_jour_des_devis/pied_du_devis/pied_du_devis.htm). Le code, les pictogrammes et les exemples sont propres à BatiCraft.
+
+- **En-tête** permet de saisir le client, le chantier, la validité et les modalités de règlement. Le changement d’onglet applique les valeurs valides.
+- **Lignes** affiche le chantier, ses tranches et les postes numérotés. La grille propose actuellement ces niveaux fixes. Saisir une référence comme PNT-02 et appuyer sur Entrée, ou ouvrir la bibliothèque avec F4. F9 insère une ligne et F10 la retire. Certains raccourcis sont réservés au système.
+- **Prix** ou Alt + P ouvre la décomposition du poste en fournitures, pose et frais unitaires. Les lignes bleues représentent les composantes d’une unité de l’ouvrage. Le déboursé unitaire exclut les frais. Le moteur multiplie chaque composante par la quantité, arrondit chaque résultat au centime puis additionne les trois montants pour obtenir le revient. Modifier les coûts laisse le prix de vente fixe. Le sous-total des tranches affiche la vente nette après remise.
+- **Étude de prix** permet de sélectionner un poste et de modifier ses coûts. Pour DEV-006, avec une unité vendue 200 € HT sans remise, 100 € de fournitures et 60 € de pose, ajouter 15 € de frais fait passer le revient de 160 à 175 € et la marge nette de 20 à 12,5 %. Une donnée manquante laisse la marge inconnue. Les taux sont des conventions du prototype.
+- **Pied** regroupe les résultats par tranche, la ventilation de TVA et les notes. **Valider** mène au pied puis à l’aperçu. Le document reste un brouillon. **Documents externes** gère une illustration. **Imprimer** exclut les coûts internes. Le JSON les contient et doit rester en interne.
+- **MàJ des prix** compare le devis actif à la bibliothèque fictive. Seuls les postes sélectionnés reprennent le prix de vente correspondant à leur référence et unité. Cette commande ne contacte aucun fournisseur.
+
+Les JSON de la première version restent lisibles. Un ancien devis sans coûts nécessite une saisie pour calculer sa marge. Le jeu de démonstration d’origine inchangé peut recevoir les coûts fictifs de l’exemple.
 
 ## Essayer un devis
 

@@ -6,7 +6,8 @@ import { beforeEach, test } from "node:test";
 
 const bytes = await readFile(new URL("../target/bridge.wasm", import.meta.url));
 const { instance } = await WebAssembly.instantiate(bytes, {});
-const { reset, add, total, wall } = instance.exports;
+const { reset, add, total, wall, cost_line, ratio } = instance.exports;
+const INVALID_RATIO = -(1n << 63n);
 const MAX = BigInt(Number.MAX_SAFE_INTEGER);
 const totals = (optional = 0) => [0, 1, 2].map(field => total(optional, field));
 
@@ -87,4 +88,63 @@ test("Dépassement du TTC isolé sans perte du HT ni du devis retenu", () => {
   assert.equal(add(1000n, MAX, 0n, 10000n, 1), MAX);
   assert.deepEqual(totals(1), [MAX, MAX, -1n]);
   assert.deepEqual(totals(), [100n, 10n, 110n]);
+});
+
+test("DEV-006 · frais ajoutés à prix de vente fixe, sans modifier le devis ni ses options", () => {
+  const net = add(1000n, 20000n, 0n, 2000n, 0);
+  assert.equal(net, 20000n);
+  assert.equal(add(1000n, 5000n, 0n, 1000n, 1), 5000n);
+  for (const [fees, cost, margin, markup] of [
+    [0n, 16000n, 2000n, 2500n],
+    [1500n, 17500n, 1250n, 1429n],
+  ]) {
+    const parts = [0, 1, 2, 3].map(field => cost_line(1000n, 10000n, 6000n, fees, field));
+    assert.deepEqual(parts, [10000n, 6000n, fees, cost]);
+    assert.equal(ratio(parts[3], net, 0), margin);
+    assert.equal(ratio(parts[3], net, 1), markup);
+    assert.deepEqual(totals(), [20000n, 4000n, 24000n]);
+    assert.deepEqual(totals(1), [5000n, 500n, 5500n]);
+  }
+});
+
+test("DEV-006 · arrondir chaque catégorie avant de calculer le revient", () => {
+  // 0,5 + 1,5 + 2,5 centimes deviennent 1 + 2 + 3, et non 5 centimes.
+  const parts = [0, 1, 2, 3].map(field => cost_line(500n, 1n, 3n, 5n, field));
+  assert.deepEqual(parts, [1n, 2n, 3n, 6n]);
+  assert.equal(cost_line(2500n, 10000n, 6000n, 1500n, 3), 43750n);
+});
+
+test("DEV-006 · perte et arrondi signé au demi-point de base", () => {
+  assert.equal(ratio(12000n, 11500n, 0), -435n);
+  assert.equal(ratio(12000n, 11500n, 1), -417n);
+  assert.equal(ratio(20001n, 20000n, 0), -1n);
+  assert.equal(ratio(20000n, 19999n, 1), -1n);
+  assert.equal(ratio(0n, 20000n, 0), 10000n);
+  assert.equal(ratio(20000n, 0n, 1), -10000n);
+  assert.equal(ratio(MAX, MAX, 1), 0n);
+});
+
+test("DEV-006 · coûts invalides ou supérieurs à la précision disponible", () => {
+  assert.equal(cost_line(1000n, MAX, 0n, 0n, 3), MAX);
+  assert.equal(cost_line(1000n, MAX, 1n, 0n, 3), -1n);
+  assert.equal(cost_line(2000n, MAX, 0n, 0n, 0), -1n);
+  assert.equal(cost_line(0n, 1n, 1n, 1n, 3), -1n);
+  assert.equal(cost_line(1000n, 1n, 1n, 1n, 4), -1n);
+  for (const invalid of [-1n, MAX + 1n]) {
+    for (let index = 0; index < 4; index++) {
+      const row = [1n, 1n, 1n, 1n];
+      row[index] = invalid;
+      assert.equal(cost_line(...row, 3), -1n, row.join(";"));
+    }
+  }
+});
+
+test("DEV-006 · distinguer un taux indéfini ou hors limites d’une perte", () => {
+  for (const args of [
+    [500n, 0n, 0], [0n, 500n, 1], [1n, 1n, 2],
+    [-1n, 500n, 0], [500n, -1n, 1], [MAX + 1n, MAX, 0], [MAX, MAX + 1n, 1],
+    [MAX, 1n, 0], [1n, MAX, 1],
+  ]) {
+    assert.equal(ratio(...args), INVALID_RATIO, args.join(";"));
+  }
 });
