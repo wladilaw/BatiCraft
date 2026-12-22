@@ -4,6 +4,7 @@
 //! vers le haut. Un arrondi après remise par ligne, puis un par taux de TVA
 //! appliqué à la somme des montants HT nets correspondants.
 
+pub mod lots;
 pub mod measure;
 
 use std::{collections::BTreeMap, fmt};
