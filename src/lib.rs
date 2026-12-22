@@ -5,6 +5,8 @@
 //! appliqué à la somme des montants HT nets correspondants.
 
 pub mod measure;
+pub mod sections;
+pub mod study;
 
 use std::{collections::BTreeMap, fmt};
 
