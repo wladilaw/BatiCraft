@@ -613,6 +613,13 @@ def check_consumer(browser, errors, requests):
         away.click()
         assert loc('#fr-notice').input_value() == ''
         assert loc('#fr-advance').input_value() == 'unknown'
+        loc('#fr-sellerVat').fill('FR31 000 123 455')
+        loc('[data-macro=siren]').click()
+        assert loc('#fr-sellerId').input_value() == '000123455'
+        loc('[data-macro=undo]').click()
+        assert loc('#fr-sellerId').input_value() == ''
+        assert loc('#fr-sellerVat').input_value() == 'FR31 000 123 455'
+        loc('[data-macro=siren]').click()
         loc('#fr-signed').fill('2026-12-14')
         loc('#fr-notice').fill('Remise fictive ABC')
         loc('#fr-advance').select_option(value='deposit')

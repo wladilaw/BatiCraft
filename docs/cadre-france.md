@@ -30,6 +30,10 @@ Les [mentions générales et particulières](https://entreprendre.service-public
 
 Une [correction](https://entreprendre.service-public.gouv.fr/vosdroits/F23208) doit préserver la trace de la pièce initiale et la relier à la nouvelle pièce ou à l’avoir. Prévoir la [conservation des justificatifs comptables pendant dix ans à compter de la clôture](https://entreprendre.service-public.gouv.fr/vosdroits/F10029). Une exportation JSON modifiable ou le stockage local du navigateur ne prouvent ni l’intégrité ni la conservation.
 
+### Aide à la saisie des identifiants
+
+Le raccourci lit uniquement un numéro de TVA français numérique fourni par l’utilisateur. Il prend les neuf derniers chiffres après vérification de la forme et du [contrôle de parité du SIREN décrit par l’Insee](https://xml.insee.fr/schema/siret.html). Un SIREN déjà saisi reste inchangé. Le logiciel ne calcule aucun numéro de TVA et ne vérifie pas la clé TVA. Une correspondance de forme ne prouve ni l’attribution d’un numéro par l’administration ni son activation. Consulter les [indications de l’administration](https://entreprendre.service-public.gouv.fr/vosdroits/F23570).
+
 ## Choisir la TVA sur des faits vérifiables
 
 **Franchise de droit commun.** Confirmer le régime du prestataire à la date de l’opération. La [doctrine fiscale](https://bofip.impots.gouv.fr/bofip/1079-PGP.html/identifiant=BOI-TVA-DECLA-40-10-20-20260701) demande de ne pas faire apparaître de TVA facturée. En 2026, utiliser « TVA non applicable, article 293 B du CGI ». La [DGFiP](https://www.impots.gouv.fr/professionnel/questions/je-suis-micro-entrepreneur-ou-la-tete-dune-micro-entreprise-ai-je-des) indique l’article L. 223-3 du code des impositions sur les biens et services pour la nouvelle codification. Le [transfert est prévu le 1er janvier 2027](https://bofip.impots.gouv.fr/bofip/15140-PGP.html/ACTU-2026-00126). Le [rescrit du 7 octobre 2026](https://bofip.impots.gouv.fr/bofip/14901-PGP.html/identifiant=BOI-RES-TVA-000253-20261007) permet les renvois au CGI sur les factures jusqu’au 30 juin 2028 inclus. Ne pas réécrire les anciennes pièces.

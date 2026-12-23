@@ -364,7 +364,16 @@ const Sales = (() => {
       .forEach((el) => el.classList.toggle('currentModule', el.dataset.act === key));
   }
   function dialog(title, content, act, label) {
-    show(title, content + '<p class="error" role="alert" id="salesError"></p>', act, label, true);
+    const warning = ['confirmPay', 'confirmSale', 'confirmBank'].includes(act)
+      ? '<small class="trialPayment">Simulation uniquement · Le journal local est modifiable. Aucun justificatif de conformité de caisse.</small>'
+      : '';
+    show(
+      title,
+      content + '<p class="error" role="alert" id="salesError"></p>' + warning,
+      act,
+      label,
+      true,
+    );
     modal.className = 'financeDialog';
     const cancel = modal.querySelector('.actions [data-act=close]');
     if (cancel) cancel.textContent = 'Quitter';

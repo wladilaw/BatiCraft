@@ -71,6 +71,21 @@ const France = (() => {
   Object.assign(choices, Consumer.choices);
   const format = (q) =>
     q.france?.contract ? 'BatiCraft/3' : q.france ? 'BatiCraft/2' : 'BatiCraft/1';
+  // Contrôle de saisie de l'Insee. Ne valide ni l'attribution ni l'activité.
+  function validSiren(id) {
+    if (typeof id !== 'string' || !/^\d{9}$/.test(id) || id === '000000000') return false;
+    let sum = 0;
+    for (let i = 0; i < id.length; i++) {
+      const n = Number(id[i]) * (i % 2 === 1 ? 2 : 1);
+      sum += n > 9 ? n - 9 : n;
+    }
+    return sum % 10 === 0;
+  }
+  function fromVat(value) {
+    const compact = value.replace(/\s/g, '').toUpperCase();
+    const id = compact.slice(4);
+    return /^FR\d{11}$/.test(compact) && validSiren(id) ? id : '';
+  }
   const issuer = [
     'form',
     'size',
@@ -91,7 +106,7 @@ const France = (() => {
         (!id || id === d.france.sellerId),
     );
     if (new Set(matches.map((d) => d.france.sellerId)).size !== 1) return null;
-    return matches[0];
+    return validSiren(matches[0].france.sellerId) ? matches[0] : null;
   }
   function resetTerms(f) {
     Consumer.reset(f);
@@ -136,6 +151,7 @@ const France = (() => {
     ['free', 'Devis gratuit'],
     ['travel', 'Déplacement inclus'],
     ['issuer', 'Reprendre l’entreprise'],
+    ['siren', 'Extraire les SIREN des n° de TVA'],
     ['undo', 'Annuler le raccourci'],
   ];
   function macroBar() {
@@ -153,6 +169,18 @@ const France = (() => {
     const button = (k) => $('frForm').querySelector('[data-macro="' + k + '"]');
     let previous = null;
     const source = () => issuerSource(q, docs, field('sellerId').value.replace(/\s/g, ''));
+    function extracted() {
+      const pairs = [];
+      for (const role of ['seller', 'buyer']) {
+        const fieldId = field(role + 'Id'),
+          vat = field(role + 'Vat');
+        if (fieldId.value.trim() || fieldId.parentElement.hidden || vat.parentElement.hidden)
+          continue;
+        const id = fromVat(vat.value);
+        if (id) pairs.push([fieldId, id]);
+      }
+      return pairs;
+    }
     function refresh() {
       const kind = field('kind').value;
       for (const k of ['away', 'remote', 'shop']) button(k).disabled = kind === 'pro';
@@ -160,6 +188,9 @@ const France = (() => {
       button('undo').disabled = !previous;
       button('free').disabled = kind === 'demo' || !!field('fee').value;
       button('travel').disabled = kind === 'demo' || !!field('travel').value;
+      button('siren').disabled = kind === 'demo' || !extracted().length;
+      button('siren').title =
+        'Renseignez le numéro de TVA français. Seuls les SIREN vides seront complétés.';
       const d = source();
       button('issuer').disabled = kind === 'demo' || !d;
       button('issuer').title = d
@@ -222,7 +253,10 @@ const France = (() => {
         }
         previous = controls.map((el) => (el.type === 'checkbox' ? el.checked : el.value));
         let message = title + ' · Vérifiez le choix avant de l’appliquer.';
-        if (key === 'issuer') {
+        if (key === 'siren') {
+          for (const [el, id] of extracted()) el.value = id;
+          message = 'SIREN extraits. Vérifiez les identifiants dans les registres officiels.';
+        } else if (key === 'issuer') {
           const d = source();
           if (!d) return;
           for (const k of issuer) {
@@ -383,25 +417,30 @@ const France = (() => {
       q.client.trim(), 'Renseigner le nom du prestataire et celui du client dans l’en-tête.');
     require(f.sellerAddress, 'Compléter l’adresse du prestataire.', 'sellerAddress');
     require(f.buyerAddress, 'Vérifier l’adresse du client et, pour un particulier, son éventuelle opposition.', 'buyerAddress');
-    require(/^\d{9}$/.test(
+    require(validSiren(
       f.sellerId,
-    ), 'Vérifier les neuf chiffres du SIREN du prestataire.', 'sellerId');
+    ), 'Vérifier les neuf chiffres et la clé du SIREN du prestataire.', 'sellerId');
     require(f.form !== 'unknown', 'Préciser le statut du prestataire.', 'form');
     if (f.form === 'company')
       require(f.company, 'Préciser la forme juridique et le capital.', 'company');
     require(f.size !==
       'unknown', 'Préciser la catégorie de l’émetteur pour le calendrier électronique.', 'size');
     if (pro) {
-      require(/^\d{9}$/.test(
+      require(validSiren(
         f.buyerId,
-      ), 'Renseigner les neuf chiffres du SIREN client pour la préparation électronique.', 'buyerId');
+      ), 'Vérifier les neuf chiffres et la clé du SIREN client.', 'buyerId');
       require(f.discount, 'Préciser les conditions d’escompte, y compris en l’absence d’escompte.', 'discount');
       notes.push(
         'Hors établissement, faites vérifier la protection du client professionnel de cinq salariés au plus lorsque le contrat sort de son activité principale (L. 221-3).',
       );
     } else Consumer.review(wasm, q, inv, require, notes);
     const vatId = (id, siren) => /^FR[A-Z0-9]{2}\d{9}$/.test(id) && id.endsWith(siren);
-    if (f.vat === 'reverse' || (f.vat === 'normal' && (!inv || inv.ht > 15000n)))
+    if (pro && f.buyerVat && f.vat !== 'reverse')
+      require(vatId(
+        f.buyerVat,
+        f.buyerId,
+      ), 'Vérifier la correspondance entre TVA et SIREN du client.', 'buyerVat');
+    if (f.vat === 'reverse' || (f.vat === 'normal' && (f.sellerVat || !inv || inv.ht > 15000n)))
       require(vatId(
         f.sellerVat,
         f.sellerId,
@@ -536,7 +575,10 @@ const France = (() => {
       esc(calendar(q, inv?.date || q.date)) +
       '</p>' +
       list(notes) +
-      '<p>Contrôle partiel sur données fictives. Les identifiants sont vérifiés en forme uniquement. Numérotation définitive, éligibilité fiscale et pièces jointes restent à vérifier. Aucun envoi.</p></div>'
+      (q.france?.kind === 'person' && q.france.vat !== 'franchise'
+        ? '<p><b>Encaissements de particuliers</b> · Vérifiez le champ des obligations de caisse (CGI, art. 286). BatiCraft ne délivre ni certificat ni attestation d’éditeur. Aucun encaissement réel.</p>'
+        : '') +
+      '<p>Contrôle partiel sur données fictives. Clé SIREN et format français contrôlés localement. Aucune consultation des registres ni vérification de l’activation TVA. Numérotation définitive, éligibilité fiscale et pièces jointes restent à vérifier. Aucun envoi.</p></div>'
     );
   }
   function paper(q, inv = null) {
@@ -830,6 +872,8 @@ const France = (() => {
     copy,
     updateHeader,
     issuerSource,
+    validSiren,
+    fromVat,
     cashIssue,
     valid,
     identity,

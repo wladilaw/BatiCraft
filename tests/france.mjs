@@ -605,3 +605,29 @@ test('REG-001 · espèces au plafond et versement fractionné au-delà du plafon
   assert.equal(France.cashIssue(quote(), 'Espèces', 100000n, 100000n), '');
   assert.match(France.cashIssue(quote(), 'Espèces', 100000n, 100001n), /dette/);
 });
+
+test('EDI-006 · contrôler les fautes de saisie du SIREN, sans créer de numéro de TVA', () => {
+  const q = quote();
+  for (const id of ['000123455', '000987651']) assert.ok(France.validSiren(id));
+  for (const id of ['000123456', '000000000', '00123455', '12345678X', 123123123, null])
+    assert.equal(France.validSiren(id), false);
+  assert.equal(France.fromVat('fr31 000 123 455'), '000123455');
+  for (const value of [
+    'FR31000123456',
+    'FR00000000000',
+    'DE31000123455',
+    'FRXX000123455',
+    '000123455',
+  ])
+    assert.equal(France.fromVat(value), '');
+  q.france.sellerId = '000123456';
+  assert.match(France.review(q).errors.join(' '), /clé du SIREN/);
+  q.france.buyerVat = 'FR31000123455';
+  assert.match(France.review(q).errors.join(' '), /TVA et SIREN/);
+  assert.match(France.report(consumerQuote()), /obligations de caisse/);
+  assert.doesNotMatch(France.report(quote()), /obligations de caisse/);
+  assert.doesNotMatch(
+    France.report(quote(profile('franchise', 'person'))),
+    /obligations de caisse/,
+  );
+});
