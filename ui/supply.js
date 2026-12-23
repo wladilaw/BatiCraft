@@ -64,8 +64,13 @@ const Supply = (() => {
     );
   };
   const types = {
+    glEntry: 'data',
+    glReverse: 'data',
+    glMatch: 'data',
+    glUnmatch: 'data',
     cabProfile: 'name email folder accounts',
     cabReview: 'side source state memo tax file',
+    cabPayment: 'source gross piece pieceDate',
     siteLink: 'source site',
     approval: 'source code method proof snapshot',
     field: 'source task content photo audience',
@@ -120,7 +125,11 @@ const Supply = (() => {
       progress = typeof Progress === 'undefined' ? null : Progress.create(),
       maintenance = typeof Service === 'undefined' ? null : Service.create(),
       contacts = new Map(),
-      cabinet = { profile: null, reviews: new Map() },
+      accounting = typeof General === 'undefined' ? null : General.create(),
+      matching = typeof Matching === 'undefined' ? null : Matching.create(),
+      cabinet = { profile: null, reviews: new Map(), payments: new Map() },
+      // Index de rejeu uniquement. Une attestation ne peut viser un paiement à venir.
+      paid = { byRef: new Map(), totals: new Map(), orders },
       sources = new Set();
     function location(site, idx, required = false) {
       check(
@@ -251,9 +260,19 @@ const Supply = (() => {
     const supplierDeliveries = new Map();
     for (const [i, e] of log.entries()) {
       if (e.op === 'void') continue;
-      if (e.op === 'cabReview' || e.op === 'cabProfile') {
+      if (e.op === 'glEntry' || e.op === 'glReverse') {
+        check(accounting, 'Module de comptabilité générale indisponible.');
+        General.apply(accounting, e);
+        continue;
+      }
+      if (e.op === 'glMatch' || e.op === 'glUnmatch') {
+        check(matching, 'Module de lettrage indisponible.');
+        Matching.apply(matching, e);
+        continue;
+      }
+      if (e.op === 'cabReview' || e.op === 'cabProfile' || e.op === 'cabPayment') {
         check(typeof Practice !== 'undefined', 'Module comptable absent.');
-        Practice.apply(cabinet, e, ledger, bills);
+        Practice.apply(cabinet, e, ledger, bills, paid);
         continue;
       }
       if (e.op === 'delivery') {
@@ -541,6 +560,7 @@ const Supply = (() => {
         const n = textNum(e.amount);
         check(n <= b.balance, 'Ce paiement dépasse le solde de la facture.');
         b.balance -= n;
+        paid.byRef.set(e.ref, { pay: e, last: e.date });
         continue;
       }
       location(e.site, i, e.op === 'freight');
@@ -591,6 +611,8 @@ const Supply = (() => {
     return {
       log,
       cabinet,
+      accounting,
+      matching,
       vendors,
       items,
       orders,

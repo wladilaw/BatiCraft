@@ -75,7 +75,7 @@ def check_cabinet(browser, url, errors, requests):
         assert '1/3' in compact('.cabMetrics')
         page.mouse.move(1, 1)
         loc('#toast').wait_for(state='hidden', timeout=7000)
-        page.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'atelier.png', full_page=True)
+        page.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'cabinet.png', full_page=True)
         tab('entries')
         assert '512100' in loc('#cabResults').inner_text()
         loc('#cabFilter').select_option(value='AC')

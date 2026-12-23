@@ -679,6 +679,7 @@ const Sales = (() => {
         'customers',
         'analysis',
         'cabinet',
+        'general',
         'purchases',
         'stock',
         'supplies',

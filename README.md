@@ -34,7 +34,9 @@ Le premier lancement affiche un portefeuille fictif de dix chantiers. **Mon doss
 
 ### Préparer un mois pour le cabinet
 
-Dans **Comptabilité**, ouvrir la facture fournisseur **FA-001**, relever la TVA de la pièce et joindre un justificatif fictif. Vérifier les comptes proposés, la balance âgée et les encaissements rapprochés. **Préparer le dossier** crée une archive locale de travail. Aucun envoi, aucune écriture définitive ni déclaration. Les rapprochements bancaires sont temporaires. [Consulter le guide du cabinet](docs/cabinet.md).
+Dans **Comptabilité → Dossier cabinet**, ouvrir la facture fournisseur **FA-001**, relever la TVA de la pièce et joindre un justificatif fictif. Vérifier les comptes proposés, la balance âgée et les encaissements rapprochés. **Préparer le dossier** crée une archive locale de travail. Aucun envoi, aucune écriture définitive ni déclaration. Les rapprochements bancaires sont temporaires. [Consulter le guide du cabinet](docs/cabinet.md).
+
+Dans **Comptabilité → Grand livre**, consulter un compte, filtrer ses mouvements et ouvrir une écriture pour retrouver sa contrepartie. La balance générale, le lettrage des tiers, le bilan et le résultat provisoires partagent la période choisie. Le précontrôle FEC expose les données manquantes. La numérotation définitive et la date de validation restent vides dans le brouillon. [Essayer le parcours comptable](docs/grand-livre.md).
 
 ### Préparer un devis
 

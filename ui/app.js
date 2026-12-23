@@ -1392,6 +1392,7 @@ function act(k, el) {
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
+    GeneralUI.handle(k, el) ||
     Cabinet.handle(k, el) ||
     Field.handle(k, el) ||
     Reporting.handle(k, el) ||

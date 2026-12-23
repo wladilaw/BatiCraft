@@ -17,8 +17,8 @@ const CabPack = (() => {
   ...d.items.map(r=>[r.type,r.date,r.ref,r.ext,r.source,r.party,r.name,r.ht,r.tax,r.ttc,Practice.states[r.state],r.memo,files.get(r.id),r.stamp])
  ]);
  const entries=d=>csv([
-  ['Journal','Date','Pièce','Code tiers','Tiers','Compte proposé','Libellé','Taux TVA (%)','Débit EUR','Crédit EUR','Statut'],
-  ...d.lines.rows.map(r=>[r.journal,r.date,r.ref,r.party,r.name,r.account,r.label,r.rate,r.debit,r.credit,'Simulation'])
+  ['Journal','Date','Pièce','Code tiers','Tiers','Compte proposé','Libellé','Taux TVA (%)','Débit EUR','Crédit EUR','Statut','Justificatif bancaire','Date du justificatif bancaire'],
+  ...d.lines.rows.map(r=>[r.journal,r.date,r.ref,r.party,r.name,r.account,r.label,r.rate,r.debit,r.credit,'Simulation',r.pieceRef,r.pieceDate])
  ]);
  const aged=d=>csv([
   ['Arrêté au','Type','Code tiers','Tiers','Pièce','Émission','Échéance','Base','Montant EUR','Solde EUR','Jours de retard','Tranche'],
@@ -57,6 +57,7 @@ const CabPack = (() => {
    'Les cas sans proposition figurent dans les points à vérifier. Valider les comptes, l’exigibilité et la déductibilité de la TVA.',
    'La balance reprend les soldes antérieurs ouverts au '+d.to+'. Clients en TTC et fournisseurs en HT. Les avoirs disponibles sont isolés.',
    'Les pièces de vente sont recensées dans le registre. Seuls les justificatifs explicitement joints et sélectionnés pour le lot sont inclus.',
+   'Les références et dates des justificatifs bancaires saisis pour les règlements fournisseurs repris figurent dans Propositions.csv.',
    'Les fichiers de banque et les anciennes versions des pièces jointes restent hors de ce lot.',
    'Dossier de travail en clair. Ce fichier ne constitue ni un FEC, ni une déclaration fiscale, ni un ordre de paiement.'
   ].join('\r\n');

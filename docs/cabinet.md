@@ -32,7 +32,7 @@ Les filtres d’écran servent à la consultation. L’archive inclut toutes les
 
 - Vérifier le plan de comptes et la nature des travaux. Les subdivisions à six chiffres proposées sont des choix de démonstration. La simulation ne produit aucun FEC, aucune déclaration et aucune écriture définitive dans un outil tiers.
 - Distinguer une TVA inconnue d’une TVA nulle. L’application reprend la taxe facturée. Le droit à déduction, la date d’exigibilité et les régimes particuliers nécessitent une vérification. Examiner les acomptes, retenues, autoliquidations et autres cas listés dans les points à vérifier.
-- Pour les fournisseurs, les règlements restent suivis en HT. L’inscription bancaire est écartée en l’absence de montant TTC exploitable. Le rapprochement CSV porte sur les entrées clients, hors espèces, avec décision explicite pour chaque association.
+- Pour les fournisseurs, le suivi des achats et la balance âgée restent en HT. La revue de facture sert à relever le montant TTC effectivement payé, la référence et la date du justificatif bancaire. Hors cas de TVA nulle ordinaire, l’inscription bancaire reste écartée en l’absence de montant TTC exploitable. [Exemple de paiement partiel](grand-livre.md#paiement-fournisseur-partiel). Le rapprochement CSV porte sur les entrées clients, hors espèces, avec décision explicite pour chaque association.
 - L’archive et la sauvegarde sont en clair. Les fichiers joints sont contrôlés par leur taille, leur extension et leurs premiers octets. Vérifier séparément leur authenticité. Détacher une pièce l’écarte du prochain lot et conserve les versions antérieures dans l’historique local. Exporter régulièrement la sauvegarde. Le quota du navigateur peut limiter l’ajout de fichiers.
 
 ## Références et contrôles

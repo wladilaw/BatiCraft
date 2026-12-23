@@ -27,7 +27,44 @@ const Practice = (() => {
       'Le contenu du justificatif ne correspond pas à son extension.');
     return f;
   }
-  function apply(cab, e, book, bills) {
+  // GL-006 · Seul le justificatif bancaire donne le TTC réellement débité.
+  // Une correction remplace la précédente dans la vue, jamais dans le journal.
+  function applyPayment(cab, e, bills, paid) {
+    const source = paid.byRef.get(e.source);
+    check(source, 'Règlement fournisseur introuvable. Vérifiez la référence du paiement HT.');
+    check(e.date >= source.last, 'Date antérieure au règlement ou à sa dernière correction.');
+    const { pay } = source;
+    const bill = bills.get(pay.bill);
+    const previous = cab.payments.get(e.source);
+    const revoke = e.gross === '' && e.piece === '' && e.pieceDate === '';
+    if (revoke) {
+      check(previous, 'Aucune attestation de règlement TTC à retirer.');
+    } else {
+      check(text(e.piece,80) && e.piece, 'Précisez la référence du justificatif bancaire en 80 caractères maximum.');
+      check(isDate(e.pieceDate) && pay.date <= e.pieceDate && e.pieceDate <= e.date,
+        'Date du justificatif bancaire attendue entre le règlement et la saisie.');
+      check(typeof e.gross === 'string' && /^[1-9]\d{0,15}$/.test(e.gross) &&
+        BigInt(e.gross) <= 9007199254740991n && BigInt(e.gross) >= BigInt(pay.amount),
+        'Le montant TTC du relevé doit être au moins égal au règlement HT.');
+    }
+    const totals = Postings.adjustPayment(paid.totals.get(bill.ref), pay, previous, revoke ? null : e);
+    // Une révocation doit rester possible après un changement de TVA.
+    if (!revoke) {
+      const taxText = cab.reviews.get(key('buy',bill.ref))?.tax;
+      check(taxText, 'Renseignez la TVA de la facture fournisseur avant de saisir le règlement TTC.');
+      const tax = BigInt(taxText);
+      check(tax !== 0n || !paid.orders.get(bill.order).service,
+        'Sous-traitance sans TVA facturée. Vérifier l’autoliquidation avec le cabinet.');
+      const issue = Postings.paymentIssue(totals, bill, tax);
+      check(!issue, issue);
+    }
+    if (revoke) cab.payments.delete(e.source);
+    else cab.payments.set(e.source, e);
+    source.last = e.date;
+    paid.totals.set(bill.ref, totals);
+  }
+  function apply(cab, e, book, bills, paid) {
+    if (e.op === 'cabPayment') return applyPayment(cab, e, bills, paid);
     if (e.op === 'cabProfile') {
       check(text(e.name,100) && e.name && text(e.folder,40) && text(e.email,160) &&
         (!e.email || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.email)),
@@ -58,12 +95,11 @@ const Practice = (() => {
     const range = period(month), {from,to} = range;
     const cab = supply.cabinet;
     const profile = cab.profile || {name:'',email:'',folder:'',accounts:Postings.defaults};
-    const items = [], buyTax = new Map();
+    const items = [];
     function add(p,buying) {
       const side = buying ? 'buy' : 'sale', id = key(side,p.ref);
       const audit = cab.reviews.get(id);
       const tax = buying ? (audit?.tax ? BigInt(audit.tax) : null) : p.vat;
-      if (buying && tax !== null) buyTax.set(p.ref,tax);
       if (p.date < from || p.date > to) return;
       const sign = !buying && ['credit','reversal'].includes(p.kind) ? -1n : 1n;
       const ht = buying ? BigInt(p.amount) : sign*p.ht;
@@ -80,7 +116,7 @@ const Practice = (() => {
     for (const p of supply.bills.values()) add(p,true);
     items.sort((a,b) => b.date.localeCompare(a.date)||a.id.localeCompare(b.id,'fr'));
     const ready = items.filter(x => x.state === 'ready').length;
-    const lines = Postings.prepare(book,supply,{...range,accounts:profile.accounts,buyTax});
+    const lines = Postings.prepare(book,supply,{...range,accounts:profile.accounts});
     const aged = Aged.build(book,supply,to);
     const debit = sum(lines.rows,r=>r.debit), credit = sum(lines.rows,r=>r.credit);
     check(debit === credit,'Le journal préparatoire est déséquilibré.');
