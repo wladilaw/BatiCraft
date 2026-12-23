@@ -227,7 +227,14 @@ const Hub = (() => {
         rate: '3200',
       }),
     );
-    return { format: 'BatiCraft/Dossier-7', docs: rows, events, sites, slots };
+    return {
+      format: 'BatiCraft/Dossier-8',
+      docs: rows,
+      events,
+      sites,
+      slots,
+      purchases: Supply.example(today),
+    };
   }
   function company() {
     const business = Sales.snapshot()?.company || doc.business || 'Mon dossier';
@@ -540,7 +547,9 @@ const Hub = (() => {
       ) +
         '<div class="hubMetrics">' +
         metrics +
-        '</div><div class="hubGrid">' +
+        '</div>' +
+        SupplyUI.dashboard() +
+        '<div class="hubGrid">' +
         card(
           'Facturation et encaissements',
           '<div id="hubChart">' + chart(data) + '</div>',
@@ -680,6 +689,20 @@ const Hub = (() => {
   }
   function search() {
     const entries = [];
+    const stock = Sales.supply();
+    for (const o of stock.orders.values())
+      entries.push([
+        'buyOpen',
+        o.ref,
+        'Commande',
+        stock.vendors.get(o.vendor).name,
+        o.note,
+        o.source,
+      ]);
+    for (const a of stock.items.values())
+      entries.push(['itemEdit', a.code, 'Article', a.name, a.family, a.vendor]);
+    for (const v of stock.vendors.values())
+      entries.push(['vendorEdit', v.code, 'Fournisseur', v.name, v.email]);
     for (const s of Sales.ops().sites) {
       const q = getDoc(s.ref);
       entries.push(['siteOpen', s.ref, 'Chantier', q.title, q.client, q.site]);
@@ -765,7 +788,7 @@ const Hub = (() => {
       $('openTrial').hidden = false;
       docs = Sales.load(first);
       useDoc(docs[0]);
-      if (first.events.length || first.sites?.length) dashboard();
+      if (first.events.length || first.sites?.length || first.purchases?.length) dashboard();
     } catch (error) {
       const msg =
         error.name === 'Error'
@@ -786,7 +809,9 @@ const Hub = (() => {
         size > 6000000 ||
         !valid(input.doc) ||
         input.format !== France.format(input.doc) ||
-        ['sites', 'slots', 'ops', 'events', 'docs'].some((k) => Object.hasOwn(input, k))
+        ['sites', 'slots', 'ops', 'events', 'docs', 'purchases'].some((k) =>
+          Object.hasOwn(input, k),
+        )
       )
         throw Error();
     } else if (!input.format || Array.isArray(input)) throw Error();
@@ -799,7 +824,9 @@ const Hub = (() => {
         data.rows.length +
         ' devis, ' +
         data.parsed.papers.size +
-        ' pièce(s) et ' +
+        ' pièce(s) de vente, ' +
+        data.inventory.orders.size +
+        ' commande(s) et ' +
         data.ops.sites.length +
         ' chantier(s).</p>' +
         (issues

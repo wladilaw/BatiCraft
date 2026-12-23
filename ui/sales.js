@@ -2,6 +2,7 @@
 const Sales = (() => {
   const { sum, check, labels, modes, isDate, replay } = SalesBook;
   let book,
+    supply,
     events = [],
     operations = { sites: [], slots: [] },
     screen = '',
@@ -15,6 +16,7 @@ const Sales = (() => {
   const contractFormat = 'BatiCraft/Dossier-5';
   const acceptanceFormat = 'BatiCraft/Dossier-6';
   const siteFormat = 'BatiCraft/Dossier-7';
+  const supplyFormat = 'BatiCraft/Dossier-8';
   const formats = [
     standardFormat,
     retainedFormat,
@@ -22,6 +24,7 @@ const Sales = (() => {
     contractFormat,
     acceptanceFormat,
     siteFormat,
+    supplyFormat,
   ];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
@@ -175,10 +178,42 @@ const Sales = (() => {
     }
     refreshLock();
   }
+  function postSupply(input) {
+    const changes = Array.isArray(input) ? input : [input];
+    check(changes.length, 'Aucune opération à enregistrer.');
+    const previous = supply;
+    const candidate = Supply.replay(
+      [...previous.log, ...changes],
+      operations.sites,
+      docs,
+      previous.log.length,
+    );
+    // Une annulation ancienne ne doit pas réévaluer les sorties d’un chantier clos.
+    for (const s of operations.sites.filter((s) => s.status === 'done')) {
+      const same = (rows) =>
+        JSON.stringify(rows, (_k, v) => (typeof v === 'bigint' ? String(v) : v));
+      check(
+        same(previous.costs.get(s.ref)) === same(candidate.costs.get(s.ref)),
+        'Cette opération modifierait un chantier terminé. Rouvrez-le d’abord.',
+      );
+    }
+    supply = candidate;
+    if (!storeDoc()) {
+      supply = previous;
+      throw Error('Aucun achat enregistré. Vérifiez le stockage disponible et les autres onglets.');
+    }
+    refreshLock();
+    return supply;
+  }
   function checkFormat(data) {
     check(data && typeof data === 'object');
     check(
-      data.format === siteFormat || !['sites', 'slots', 'ops'].some((k) => Object.hasOwn(data, k)),
+      !Object.hasOwn(data, 'purchases') || data.format === supplyFormat,
+      'Les achats nécessitent le format Dossier-8.',
+    );
+    check(
+      [siteFormat, supplyFormat].includes(data.format) ||
+        !['sites', 'slots', 'ops'].some((k) => Object.hasOwn(data, k)),
       'Les chantiers et le planning nécessitent un dossier de version 7.',
     );
   }
@@ -188,7 +223,16 @@ const Sales = (() => {
     check(Array.isArray(data) || formats.includes(data.format));
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
-    const withSites = data.format === siteFormat;
+    const hasSupply = data.format === supplyFormat;
+    const withSites = data.format === siteFormat || hasSupply;
+    if (hasSupply)
+      check(
+        Array.isArray(data.purchases) &&
+          data.purchases.length &&
+          Array.isArray(data.sites) &&
+          Array.isArray(data.slots),
+        'Le journal d’achats ou les chantiers sont manquants.',
+      );
     check(
       withSites ||
         rows.some((q) => q.france?.contract?.process) === (data.format === acceptanceFormat),
@@ -211,11 +255,16 @@ const Sales = (() => {
       data.format !== standardFormat || !includesRetention(log),
       'Les retenues nécessitent un dossier de version 3.',
     );
-    const ops = withSites ? validateOps(data, rows, parsed) : { sites: [], slots: [] };
-    return { rows, log, parsed, ops };
+    const ops =
+      withSites && !(hasSupply && !data.sites.length && !data.slots.length)
+        ? validateOps(data, rows, parsed)
+        : { sites: [], slots: [] };
+    const inventory = Supply.replay(hasSupply ? data.purchases : [], ops.sites, rows);
+    return { rows, log, parsed, ops, inventory };
   }
   function load(data) {
-    const { rows, log, parsed, ops } = init(data);
+    const { rows, log, parsed, ops, inventory } = init(data);
+    supply = inventory;
     book = parsed;
     events = log;
     operations = ops;
@@ -223,6 +272,14 @@ const Sales = (() => {
   }
   function serialize() {
     // Un ancien lecteur ne doit jamais enregistrer un dossier en perdant son planning.
+    if (supply?.log.length)
+      return JSON.stringify({
+        format: supplyFormat,
+        docs,
+        events,
+        ...operations,
+        purchases: supply.log,
+      });
     if (operations.sites.length)
       return JSON.stringify({ format: siteFormat, docs, events, ...operations });
     const format = docs.some((q) => q.france?.contract?.process)
@@ -300,7 +357,11 @@ const Sales = (() => {
     restore = null;
     checkFormat(obj);
     if (!formats.includes(obj.format)) return false;
-    const { rows, log, parsed, ops } = init(obj);
+    const { rows, log, parsed, ops, inventory } = init(obj);
+    check(
+      supply.log.every((e, i) => JSON.stringify(e) === JSON.stringify(inventory.log[i])),
+      'Le journal des achats diverge ou serait tronqué. Utilisez un profil de navigateur vide pour ouvrir cette autre version.',
+    );
     // N’autoriser qu’un journal identique ou un prolongement strict, jamais un retour en arrière.
     check(
       events.every((e, i) => JSON.stringify(e) === JSON.stringify(log[i])),
@@ -328,7 +389,9 @@ const Sales = (() => {
       merged.push(France.copy(old, 'COPIE-' + i, old.date));
     }
     const mergedBook = replay(wasm, merged, log);
-    restore = { rows: merged, log, parsed: mergedBook, ops: mergeOps(ops, merged, mergedBook) };
+    const combined = mergeOps(ops, merged, mergedBook);
+    const mergedInventory = Supply.replay(inventory.log, combined.sites, merged);
+    restore = { rows: merged, log, parsed: mergedBook, ops: combined, inventory: mergedInventory };
     show(
       'Ouvrir une sauvegarde',
       '<p>' +
@@ -338,6 +401,15 @@ const Sales = (() => {
         ' pièces et ' +
         parsed.receipts.size +
         ' règlements dans le fichier.</p>' +
+        (inventory.log.length
+          ? '<p>' +
+            inventory.orders.size +
+            ' commande(s), ' +
+            inventory.bills.size +
+            ' facture(s) d’achat et ' +
+            inventory.moves.length +
+            ' mouvement(s) de stock.</p>'
+          : '') +
         (restore.ops.sites.length
           ? '<p>Le fichier contient ' +
             ops.sites.length +
@@ -363,7 +435,7 @@ const Sales = (() => {
     return true;
   }
   function confirmRestore() {
-    const old = { docs, doc, events, book, operations };
+    const old = { docs, doc, events, book, operations, supply };
     try {
       check(restore, 'Sauvegarde manquante.');
       docs = restore.rows;
@@ -371,9 +443,10 @@ const Sales = (() => {
       book = restore.parsed;
       events = restore.log;
       operations = restore.ops;
+      supply = restore.inventory;
       check(storeDoc(), 'Stockage local indisponible. Import interrompu.');
     } catch (err) {
-      ({ docs, doc, events, book, operations } = old);
+      ({ docs, doc, events, book, operations, supply } = old);
       restore = null;
       closePanel();
       tell(err.message);
@@ -510,7 +583,18 @@ const Sales = (() => {
     document.body.dataset.screen = key || 'quote';
     $('sales').classList.toggle(
       'hubArea',
-      ['dashboard', 'sites', 'planning', 'customers', 'analysis'].includes(key),
+      [
+        'dashboard',
+        'sites',
+        'planning',
+        'customers',
+        'analysis',
+        'purchases',
+        'stock',
+        'supplies',
+        'vendors',
+        'payables',
+      ].includes(key),
     );
     $('sales').scrollTop = 0;
     $('side')
@@ -1755,6 +1839,8 @@ const Sales = (() => {
     directory,
     detail,
     ops: () => operations,
+    supply: () => supply,
+    postSupply,
     saveOps,
     snapshot: () => book,
     onscreen: () => screen,

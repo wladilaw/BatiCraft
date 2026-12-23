@@ -3,12 +3,32 @@
 
 use baticraft::billing::{self, MAX_SAFE_INTEGER};
 use baticraft::france;
+use baticraft::inventory::{self, Balance};
 use baticraft::measure::{wall_area, Opening};
 use baticraft::study::{intervention_cost, Price};
 use baticraft::{Line, Quote, QuoteError};
 use std::cell::RefCell;
 
 const ERROR: i64 = -1;
+#[no_mangle]
+pub extern "C" fn stock_math(op: i32, a: i64, b: i64, c: i64) -> i64 {
+    match op {
+        0 => inventory::line(a, b),
+        1 => inventory::quantity(a, b),
+        2 => inventory::packs(a, b),
+        3 => inventory::shortage(a, b, c),
+        4 => Balance { qty: a, value: b }.average(),
+        _ => None,
+    }
+    .unwrap_or(ERROR)
+}
+
+#[no_mangle]
+pub extern "C" fn stock_change(qty: i64, value: i64, delta: i64, incoming: i64) -> i64 {
+    Balance { qty, value }
+        .movement(delta, incoming)
+        .map_or(ERROR, |after| after.value)
+}
 
 thread_local! {
     static QUOTES: RefCell<[Quote; 2]> = RefCell::default();

@@ -1,6 +1,10 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const paths = {
+  cart: 'M2 4h3l3 12h11l3-9H6M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0m10 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+  box: 'm3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+  truck:
+    'M3 17V5h12v12H9m-6 0h2m10-9h4l3 5v4h-1m-4 0h-2M9 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   dashboard: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   helmet: 'M3 16v-2a9 9 0 0 1 6-8m6 0a9 9 0 0 1 6 8v2M9 10V4h6v6M2 16h20v4H2z',
   chart: 'M4 20v-6h3v6zM11 20V9h3v11zM18 20V4h3v16z',
@@ -291,6 +295,8 @@ function remember(recheck = true) {
 function rewind(redo) {
   const from = redo ? future : past;
   if (!from.length) return;
+  if (Sales.supply().sources.has(doc.ref) && from.at(-1).ref !== doc.ref)
+    return tell('La commande liée exige de conserver la référence de ce devis.');
   (redo ? past : future).push(clone(doc));
   doc = docs[0] = from.pop();
   collapsed.clear();
@@ -384,6 +390,11 @@ function commitHeader() {
   ].map((k) => $('f-' + k).value.trim());
   const keys = ['ref', 'date', 'title', 'client', 'site', 'business', 'validity', 'terms'];
   const patch = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
+  if (patch.ref !== doc.ref && Sales.supply().sources.has(doc.ref)) {
+    $('headerror').textContent =
+      'Ce numéro est lié à une commande. Conservez la référence ou dupliquez le devis.';
+    return false;
+  }
   if (!valid({ ...doc, ...patch }) || docs.some((d) => d !== doc && d.ref === patch.ref)) {
     $('headerror').textContent = 'Vérifiez la date, le titre et le numéro unique du devis.';
     return false;
@@ -1015,6 +1026,8 @@ function info(newDoc) {
     if (!data.title || !data.ref || !valid({ ...x, ...data }))
       return ($('formError').textContent = 'Vérifiez le titre, la référence et la date.');
     if (fresh) return Hub.start({ ...x, ...data });
+    if (!newDoc && data.ref !== doc.ref && Sales.supply().sources.has(doc.ref))
+      return ($('formError').textContent = 'Conservez la référence du devis lié à une commande.');
     if (docs.some((d) => d.ref === data.ref && (newDoc || d !== doc)))
       return ($('formError').textContent = 'Cette référence existe déjà.');
     if (newDoc) useDoc({ ...x, ...data });
@@ -1355,6 +1368,13 @@ function act(k, el) {
     r = g.rows[b];
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
+  if (
+    SupplyUI.handle(k, el) ||
+    Purchases.handle(k, el) ||
+    StockUI.handle(k, el) ||
+    CatalogUI.handle(k, el)
+  )
+    return;
   if (Sales.handle(k, el)) return;
   if (Sales.protect(k)) return tell('Ce devis est verrouillé. Dupliquez-le pour le modifier.');
   switch (k) {
@@ -1863,6 +1883,11 @@ $('loadimage').onchange = async (e) => {
 };
 window.addEventListener('beforeprint', () => {
   if (!wasm) return;
+  const labels = CatalogUI.printContent();
+  if (labels) {
+    $('paper').innerHTML = labels;
+    return;
+  }
   if (Sales.active()) {
     $('paper').innerHTML = Sales.printContent();
     return;

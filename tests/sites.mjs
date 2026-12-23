@@ -51,7 +51,9 @@ const sites = runInNewContext(fragments.join('\n'), {
     quote: (q) => ({ ht: 100000n, cost: q.cost }),
     financial: () => ({ billed: 100000n, paid: 0n, due: 120000n }),
   },
+  SupplyUI: { siteCard: () => '' },
   Sales: {
+    supply: () => ({ costs: new Map() }),
     ops: () => ops,
     openArea: () => {},
     snapshot: () => ({ papers: new Map(), chains: new Map() }),

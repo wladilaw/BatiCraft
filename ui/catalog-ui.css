@@ -1,0 +1,221 @@
+.catDialog {
+  width: min(690px, 95vw);
+}
+.catDialog label,
+.catForm .catResult {
+  min-width: 0;
+}
+.catDialog input:disabled,
+.catDialog select:disabled {
+  background: #f3f6f7;
+  color: #526264;
+}
+.catAssist {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.catAssist summary {
+  padding: 9px 12px;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 13px;
+}
+.catAssist[open] summary {
+  background: #f6faf8;
+}
+.catAssist .fields {
+  padding: 12px;
+}
+.catAssist .btn {
+  white-space: normal;
+}
+.catResult {
+  align-self: end;
+  font-size: 13px;
+  padding: 10px 12px;
+  color: #245747;
+  background: #ebf6f1;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.catHint {
+  padding: 0 20px 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.catStats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin: 0;
+  padding: 20px;
+}
+.catStats dt {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.catStats dd {
+  font-size: 15px;
+  margin: 4px 0 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.catTable td {
+  font-variant-numeric: tabular-nums;
+}
+.catTable td small {
+  display: block;
+}
+.catTable .hubLink {
+  text-align: inherit;
+}
+.catTable tbody tr:hover {
+  background: #f7fbfa;
+}
+.catName,
+.catSelect,
+.catSelect label,
+.catFilter {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.catFilter,
+.catSelect {
+  flex-wrap: wrap;
+  padding: 16px 20px;
+}
+.catFilter input {
+  flex: 1 1 270px;
+  max-width: 460px;
+}
+.catFilter select {
+  width: auto;
+  max-width: 100%;
+}
+.catSelect {
+  padding-top: 0;
+  gap: 16px;
+  padding-bottom: 10px;
+}
+.catSelect label {
+  cursor: pointer;
+}
+.catSelect small,
+#catCount {
+  margin-left: auto;
+  color: var(--muted);
+}
+.catWrap input[type='checkbox'],
+.catDialog input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.catLabels {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 75mm), 1fr));
+  gap: 4mm;
+}
+.catLabels > div {
+  border: 1px dashed #748983;
+  break-inside: avoid;
+  padding: 5mm;
+  display: grid;
+  gap: 1.5mm;
+  font-size: 11pt;
+  color: #111;
+  overflow-wrap: anywhere;
+}
+.catLabels strong {
+  font:
+    700 14pt ui-monospace,
+    monospace;
+  letter-spacing: 0.04em;
+}
+.catLabels small {
+  font-size: 10pt;
+  color: #222;
+}
+.catImport {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 13px;
+}
+.catImport p + p {
+  margin: 0;
+}
+#catFile {
+  margin-top: 5px;
+}
+#catPreview .hubScroll {
+  max-height: 34vh;
+  margin-top: 8px;
+}
+#catPreview .catSelect {
+  padding: 13px 0 0;
+  flex-wrap: nowrap;
+}
+#catError {
+  color: #b73c32;
+  scroll-margin-block: 85px;
+}
+#catError:empty {
+  display: none;
+}
+@container hub (max-width:810px) {
+  .catStats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .catWrap .catTable,
+  .catWrap .catTable tbody {
+    display: block;
+  }
+  .catWrap .catTable thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .catWrap .catTable tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    border-top: 1px solid var(--line);
+    gap: 10px 15px;
+    padding: 14px 16px;
+  }
+  .catWrap .catTable tr td:nth-child(n) {
+    text-align: left;
+    min-width: 0;
+    border: none;
+    padding: 0;
+  }
+  .catWrap .catTable td:first-child {
+    grid-column: 1/-1;
+  }
+  .catWrap .catTable td:not(:first-child)::before {
+    content: attr(data-caption);
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+  }
+}
+@container hub (max-width:480px) {
+  .catFilter input {
+    max-width: 100%;
+  }
+  .catSelect small {
+    margin-left: 0;
+  }
+  .catWrap .hubTools {
+    flex-wrap: wrap;
+  }
+}

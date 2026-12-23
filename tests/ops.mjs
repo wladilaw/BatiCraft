@@ -13,6 +13,8 @@ const files = [
   'france',
   'ledger',
   'invoice-print',
+  'supply',
+  'supply-ui',
   'sales',
   'hub',
   'sites',
@@ -22,7 +24,7 @@ const files = [
 const scripts = await Promise.all(files.map((name) => load('../ui/' + name + '.js', 'utf8')));
 const source = scripts.join('\n').replace(/\nstart\(\);\s*$/, '\n');
 
-function atelier() {
+export function atelier() {
   const localStorage = {
     content: null,
     getItem() {
@@ -60,7 +62,7 @@ function atelier() {
     tell = text => { message = text; };
     closePanel = useDoc = () => {};
     ({
-      sales: Sales, localStorage, message: () => message,
+      sales: Sales, Hub, Supply, SupplyUI, Sites, localStorage, message: () => message,
       load(input) {
         docs = Sales.load(input);
         doc = docs[0];

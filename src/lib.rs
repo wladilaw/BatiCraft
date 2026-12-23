@@ -6,6 +6,7 @@
 
 pub mod billing;
 pub mod france;
+pub mod inventory;
 pub mod measure;
 pub mod sections;
 pub mod study;

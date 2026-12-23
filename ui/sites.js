@@ -39,7 +39,10 @@ const Sites = (() => {
   const labourCost = (slot) => wasm.labour_cost(slot.minutes, BigInt(slot.rate));
   const confirmed = (site, slots) => slots.filter((s) => s.ref === site.ref && s.done);
   function summary(site, slots) {
-    const cost = sum(site.expenses, expenseCost) + sum(confirmed(site, slots), labourCost);
+    const cost =
+      sum(site.expenses, expenseCost) +
+      sum(confirmed(site, slots), labourCost) +
+      sum(Sales.supply().costs.get(site.ref) || [], (x) => x.amount);
     return { cost, budget: BigInt(site.budget), sold: BigInt(site.sold) };
   }
 
@@ -333,12 +336,24 @@ const Sites = (() => {
     );
   }
 
+  function byTask(shifts) {
+    const tasks = new Map();
+    for (const slot of shifts) {
+      const key = slot.task.trim();
+      const info = tasks.get(key) || { minutes: 0, cost: 0n };
+      info.minutes += slot.minutes;
+      info.cost += labourCost(slot);
+      tasks.set(key, info);
+    }
+    return tasks;
+  }
   function detail(site) {
     const { slots } = Sales.ops();
     const { q, budget, cost, sold, billed, paid, due, margin } = overview(site, slots);
     const shifts = confirmed(site, slots).sort((a, b) => compare(b.date + b.time, a.date + a.time));
     const hours = shifts.reduce((m, s) => m + s.minutes, 0);
     const labour = sum(shifts, labourCost);
+    const supplies = Sales.supply().costs.get(site.ref) || [];
     const book = Sales.snapshot();
     const chain = book.chains.get(site.ref);
     const papers = [...book.papers.values()].filter((i) => i.quote.ref === site.ref).reverse();
@@ -391,8 +406,9 @@ const Sites = (() => {
       monetary(paid) +
       '</small><small>Selon le journal des règlements</small></div>' +
       '</div>' +
-      '<div class="siteColumns"><div class="siteCard"><div class="siteSub"><h3>Consommations</h3>' +
-      marked(cost - labour) +
+      SupplyUI.siteCard(site, supplies) +
+      '<div class="siteColumns"><div class="siteCard"><div class="siteSub"><h3>Dépenses manuelles</h3>' +
+      marked(cost - labour - sum(supplies, (x) => x.amount)) +
       ' HT</div>' +
       consumptions(site) +
       '</div>' +
@@ -401,6 +417,22 @@ const Sites = (() => {
       '</h3>' +
       marked(labour) +
       ' HT</div>' +
+      (shifts.length
+        ? '<details class="supTask"><summary>Répartition par tâche</summary>' +
+          [...byTask(shifts)]
+            .map(
+              ([task, total]) =>
+                '<div class="siteEntry"><strong>' +
+                esc(task) +
+                '</strong><span>' +
+                duration(total.minutes) +
+                '</span><b>' +
+                monetary(total.cost) +
+                '</b></div>',
+            )
+            .join('') +
+          '</details>'
+        : '') +
       (shifts.length
         ? shifts
             .map(
@@ -776,5 +808,5 @@ const Sites = (() => {
     }
     return true;
   }
-  return { validate, render, handle, summary, groupExpenses, quoteItems, gapText };
+  return { validate, render, handle, summary, byTask, groupExpenses, quoteItems, gapText };
 })();

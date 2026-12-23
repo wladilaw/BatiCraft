@@ -1,0 +1,378 @@
+.stockSummary {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.7fr) 1fr 1.15fr 1fr;
+  align-items: center;
+  padding: 18px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.stockSummary > * {
+  padding: 0 20px;
+  min-width: 0;
+}
+.stockSummary > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-inline-start: 1px solid var(--hub-stroke);
+}
+.stockSummary i {
+  color: var(--accent);
+  background: #eaf6ef;
+  padding: 10px;
+  border-radius: 12px;
+}
+.stockSummary div:last-child i {
+  background: #fff3e0;
+  color: #955006;
+}
+.stockSummary b {
+  display: block;
+  font-size: clamp(18px, 2cqi, 23px);
+  font-weight: 680;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  line-height: 1.3;
+  margin-top: 4px;
+}
+#stockSite {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 560;
+  margin-top: 5px;
+  text-overflow: ellipsis;
+}
+.stockTabs,
+.stockFilters,
+.stockShortcuts,
+.stockActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stockTabs {
+  padding: 0 18px;
+  gap: 22px;
+  border-bottom: 1px solid var(--hub-stroke);
+}
+.stockTab {
+  min-height: 48px;
+  font-weight: 610;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+  padding-top: 3px;
+  white-space: normal;
+}
+.stockTab[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.stockFilters {
+  padding: 15px 18px;
+}
+#stockSearch {
+  flex: 1 1 220px;
+  max-width: 365px;
+}
+#stockFilter {
+  width: auto;
+  max-width: 100%;
+}
+.stockShortcuts {
+  margin-left: auto;
+  gap: 5px 12px;
+}
+.stockQuick,
+.stockTarget,
+.stockTitle {
+  color: var(--accent);
+  font-weight: 620;
+  min-height: 30px;
+  gap: 5px;
+}
+.stockQuick,
+.stockCancel {
+  font-size: 12px;
+}
+.stockTitle {
+  white-space: normal;
+  text-align: left;
+  min-height: 24px;
+}
+.stockQuick:hover,
+.stockTarget:hover,
+.stockTitle:hover,
+.stockCancel:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#stockInfo,
+.stockReadOnly {
+  color: var(--muted);
+  font-size: 12px;
+}
+#stockInfo {
+  border-top: 1px solid var(--hub-stroke);
+  padding: 14px 18px;
+}
+.stockTable th,
+.stockTable td {
+  padding: 12px;
+  min-width: 86px;
+}
+.stockTable tr > *:first-child {
+  padding-left: 18px;
+}
+.stockTable tr > *:last-child {
+  padding-right: 18px;
+}
+.stockTable tbody tr:hover {
+  background: #f9fcfb;
+}
+.stockTable .stockQuantity {
+  white-space: nowrap;
+}
+.stockTable small,
+.stockCount small {
+  display: block;
+  margin-top: 3px;
+}
+.stockMissing {
+  color: #844604;
+  font-weight: 550;
+}
+.stockTarget i svg {
+  width: 14px;
+}
+.stockActions {
+  justify-content: flex-end;
+  gap: 5px 10px;
+}
+.stockActions .btn {
+  min-height: 30px;
+  padding-inline: 9px;
+}
+.stockCancel,
+.stockCancel:hover,
+.stockMinus {
+  color: #a63d30;
+  min-height: 30px;
+}
+.stockPlus {
+  color: var(--accent);
+}
+
+.stockDialog {
+  width: min(620px, 96vw);
+  overflow-wrap: anywhere;
+}
+.stockDialog .dialogbar h2 {
+  font-size: 17px;
+}
+.stockDialog .content > label,
+.stockDialog .fields label {
+  display: block;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 560;
+}
+.stockDialog .content > label,
+.stockBatch,
+.stockHint,
+#stockCounts {
+  margin-top: 14px;
+}
+.stockDialog input,
+.stockDialog select {
+  font-weight: 430;
+  border-color: #83979a;
+  margin-top: 4px;
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+.stockBasis,
+.stockHint {
+  color: var(--muted);
+  font-size: 13px;
+}
+#stockPreview {
+  background: #eaf6ef;
+  color: #15583d;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 540;
+}
+#stockPreview.invalid {
+  color: var(--muted);
+  background: var(--hub-bg);
+}
+#stockPreview:empty,
+#stockError:empty {
+  display: none;
+}
+.stockDialog .btn.stockDanger {
+  background: #a1312b;
+  border-color: #a1312b;
+}
+#stockCounts {
+  border-top: 1px solid var(--line);
+  overflow: auto;
+  max-height: 42vh;
+  margin-bottom: 14px;
+}
+.stockCount {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 1fr 1fr 1fr;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 4px;
+  font-size: 13px;
+}
+.stockCount > span:nth-child(2),
+.stockCount > span:last-child {
+  text-align: right;
+}
+.stockCount > span:last-child {
+  color: var(--accent);
+  font-weight: 640;
+}
+.stockCount > span {
+  min-width: 0;
+}
+
+@container hub (max-width: 925px) {
+  .stockSummary > * {
+    padding: 0 14px;
+  }
+  .stockSummary > div {
+    gap: 7px;
+  }
+  .stockSummary i {
+    display: none;
+  }
+  .stockShortcuts {
+    margin-left: 0;
+  }
+}
+@container hub (max-width: 720px) {
+  .stockSummary {
+    grid-template-columns: 1fr 1.2fr 1fr;
+    row-gap: 16px;
+  }
+  .stockSummary label {
+    grid-column: 1/-1;
+  }
+  .stockSummary > div {
+    align-self: stretch;
+    align-items: start;
+  }
+  .stockSummary > div:first-of-type {
+    border: none;
+  }
+  .stockSummary > * {
+    padding: 0 10px;
+  }
+  .stockSummary b {
+    font-size: 17px;
+  }
+  .stockFilters {
+    padding: 12px;
+  }
+  #stockSearch,
+  #stockFilter {
+    max-width: 100%;
+    width: 100%;
+  }
+  .stockTabs {
+    gap: 8px;
+    padding: 0 10px;
+    justify-content: space-between;
+  }
+  .stockTab {
+    font-size: 12px;
+    flex: 1 1 0;
+    align-self: stretch;
+  }
+  .stockTable,
+  .stockTable tbody {
+    display: block;
+  }
+  .stockTable thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .stockTable tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+    padding: 14px;
+    border-top: 1px solid var(--hub-stroke);
+  }
+  .stockPage .stockTable tbody tr > td {
+    border: 0;
+    min-width: 0;
+    padding: 0;
+    text-align: start;
+  }
+  .stockTable tbody tr > td:first-child {
+    grid-column: 1 / -1;
+  }
+  .stockTable tbody tr > td::before {
+    content: attr(data-caption);
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .stockTable tbody tr > td:first-child::before,
+  .stockTable tbody tr > td:last-child::before {
+    display: none;
+  }
+  .stockTable td:last-child {
+    align-self: end;
+  }
+  .stockActions {
+    justify-content: start;
+    gap: 6px;
+  }
+  .stockActions .btn {
+    min-height: 34px;
+  }
+  .stockTitle {
+    font-size: 15px;
+  }
+  .stockTarget {
+    min-height: 20px;
+  }
+  .stockTable .stockQuantity {
+    white-space: normal;
+  }
+}
+@media (max-width: 560px) {
+  .stockDialog .content,
+  .stockDialog .dialogbar,
+  .stockDialog .actions {
+    padding: 12px;
+  }
+  .stockDialog .fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .stockCount {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .stockCount span:first-child {
+    grid-column: 1/-1;
+  }
+  .stockCount span:nth-child(2) {
+    text-align: left;
+  }
+}

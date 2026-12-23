@@ -8,6 +8,9 @@ import tempfile
 from playwright.sync_api import sync_playwright
 
 from pilotage import check_portfolio
+from achats import check_purchases
+from annuaire import check_catalog
+from magasin import check_stock
 
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
@@ -453,6 +456,9 @@ def check(browser):
 
     check_dashboard(browser, errors, requests)
     check_portfolio(browser, URL, errors, requests)
+    check_purchases(browser, URL, errors, requests)
+    check_catalog(browser, URL, errors, requests)
+    check_stock(browser, URL, errors, requests)
     check_france(browser, errors, requests)
     check_consumer(browser, errors, requests)
     check_work_process(browser, errors, requests)

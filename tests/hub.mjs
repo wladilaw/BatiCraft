@@ -12,6 +12,7 @@ const files = [
   'consumer',
   'france',
   'ledger',
+  'supply',
   'sales',
   'hub',
   'sites',
