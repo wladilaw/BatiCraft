@@ -3,7 +3,6 @@
 // la facture avec son unique déduction HT, comme pour une saisie manuelle.
 const BalanceAllowance = (() => {
   const {check, sum} = SalesBook;
-  const min = (a,b) => a < b ? a : b;
   function prepare(w, book, q, revised = null, replacementDeposit = 0n) {
     const chain = book.chains.get(q.ref);
     const base = revised || chain?.base || SalesBook.quotation(w,q);
@@ -28,51 +27,40 @@ const BalanceAllowance = (() => {
     check(t?.left > 0n, 'Choisissez un taux avec du HT restant à facturer.');
     return t;
   }
-  // Différence entre les TVA cumulées, y compris si une situation
-  // antérieure a déjà pris le centime d'arrondi.
-  function discount(t,d) {
-    const vatAt = n => (n*t.bp+5000n)/10000n;
-    return d + vatAt(t.base) - vatAt(t.base-d);
+  // L'ABI WebAssembly tronque silencieusement les entiers trop grands.
+  // Valider les entrées avant l'appel, y compris les valeurs importées.
+  function query(plan,t,value,bp=0,count=1,ceiling=plan.ht) {
+    check(Number.isInteger(count) && count>0 && count<=12, 'Vérifiez le nombre d’échéances.');
+    check(Number.isInteger(bp) && bp >= 0 && bp <= (plan.french ? 500 : 10000),
+      'Vérifiez le taux de retenue.');
+    const amounts = [t.base,t.left,t.bp,plan.ht,plan.gross,plan.deposit];
+    check([...amounts,ceiling,value].every(n =>
+      typeof n === 'bigint' && n >= 0n && n <= 9007199254740991n),
+      'Montant ou taux hors limites pour le calcul de la moins-value.');
+    return field => {
+      const result = plan.w.allowance(field,...amounts,bp,plan.french ? 1 : 0,count,ceiling,value);
+      check(result !== -(2n ** 63n), 'Vérifiez les bases HT et la TVA restant à facturer.');
+      return result;
+    };
   }
   function preview(plan,rate,d,bp=0) {
     const t = bucket(plan,rate);
-    check(d >= 0n && d <= t.left, 'La moins-value dépasse le HT restant à ce taux.');
-    check(Number.isInteger(bp) && bp >= 0 && bp <= (plan.french ? 500 : 10000),
-      'Vérifiez le taux de retenue.');
-    const discountTTC = discount(t,d), ht = plan.ht-d, gross = plan.gross-discountTTC;
-    const {w,deposit} = plan;
-    let held = bp && gross > 0n ? w.retention(gross,bp) : 0n;
-    if (bp && plan.french && gross > 0n) held = min(held,w.retention_limit(gross));
-    return {gross,ht,vat:gross-ht,deposit,held,regular:gross-deposit-held,discountTTC};
-  }
-  function lastCent(limit,accept) {
-    let a=0n, b=limit;
-    while (a<b) {
-      const n=(a+b+1n)/2n;
-      if (accept(n)) a=n;
-      else b=n-1n;
-    }
-    return a;
+    check(typeof d === 'bigint' && d >= 0n && d <= t.left,
+      'La moins-value dépasse le HT restant à ce taux.');
+    const field = query(plan,t,d,bp);
+    return {gross:field(2),ht:field(0),vat:field(1),deposit:plan.deposit,
+      held:field(4),regular:field(5),discountTTC:field(3)};
   }
   function fromTTC(plan,rate,target) {
-    check(target >= 0n, 'Indiquez un montant TTC positif.');
-    const t=bucket(plan,rate);
-    return lastCent(t.left,d => discount(t,d) <= target);
+    check(typeof target === 'bigint' && target >= 0n, 'Indiquez un montant TTC positif.');
+    return query(plan,bucket(plan,rate),target)(6);
   }
   function cap(plan,rate,bp=0,count=1,ceiling=plan.ht) {
-    check(Number.isInteger(count) && count>0 && count<=12, 'Vérifiez le nombre d’échéances.');
-    const limit = min(ceiling,min(plan.ht-1n,bucket(plan,rate).left));
-    if (limit<=0n) return 0n;
-    const find = minimum => lastCent(limit,d => {
-      const {regular,held}=preview(plan,rate,d,bp);
-      return regular>=minimum && (!bp || held>0n);
-    });
-    const maximum=find(0n);
-    if (!maximum) return 0n;
-    // Un solde ordinaire nul est admis. S'il est positif, chaque
-    // échéance doit porter au moins un centime.
-    const {regular}=preview(plan,rate,maximum,bp);
-    return regular && regular<BigInt(count) ? find(BigInt(count)) : maximum;
+    return query(plan,bucket(plan,rate),0n,bp,count,ceiling)(7);
   }
-  return {prepare,preview,cap,fromTTC};
+  function forNet(plan,rate,target,bp=0,count=1) {
+    check(typeof target === 'bigint' && target >= 0n, 'Indiquez un net à payer positif ou nul.');
+    return query(plan,bucket(plan,rate),target,bp,count)(7);
+  }
+  return {prepare,preview,cap,fromTTC,forNet};
 })();

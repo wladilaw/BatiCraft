@@ -227,6 +227,54 @@ pub extern "C" fn ratio(cost_cents: i64, net_cents: i64, field: i32) -> i64 {
     }
 }
 
+/// MV-002. Appel pur, sans toucher aux paniers. Une simulation peut
+/// révéler un excédent de 1 centime. Seul i64::MIN indique une erreur.
+/// 0 à 5 : aperçu pour un retrait HT, 6 : conversion d'un retrait TTC,
+/// 7 : maximum HT sous plafond avec un net ordinaire minimum.
+#[no_mangle]
+pub extern "C" fn allowance(
+    field: i32,
+    bucket_base: i64,
+    bucket_left: i64,
+    vat_bp: i64,
+    net: i64,
+    gross: i64,
+    deposit: i64,
+    retention_bp: i32,
+    french: i32,
+    count: i32,
+    ceiling: i64,
+    value: i64,
+) -> i64 {
+    if !matches!(french, 0 | 1) || !(1..=12).contains(&count) || !valid(ceiling) {
+        return i64::MIN;
+    }
+    let balance = baticraft::allowance::Balance {
+        bucket_base,
+        bucket_left,
+        vat_bp,
+        net,
+        gross,
+        deposit,
+        retention_bp,
+        french: french == 1,
+    };
+    match field {
+        0..=5 => balance.preview(value).map(|p| match field {
+            0 => p.net,
+            1 => p.gross - p.net,
+            2 => p.gross,
+            3 => p.discount_gross,
+            4 => p.held,
+            _ => p.regular,
+        }),
+        6 => balance.from_gross(value),
+        7 => balance.maximum(ceiling, value, count),
+        _ => return i64::MIN,
+    }
+    .unwrap_or(i64::MIN)
+}
+
 #[no_mangle]
 pub extern "C" fn invoice_due(gross: i64, deposit: i64, paid: i64) -> i64 {
     billing::invoice_due(gross, deposit, paid).unwrap_or(ERROR)
