@@ -152,3 +152,26 @@ test('FAC-012 · la reprise retrouve le cumul précédent même si le pourcentag
   assert.equal(replay([q], [...held, stage('S2', q, [7500, 0])]).papers.get('S2').gross, 250000n);
   assert.equal(replay([q], [...held, undo('S1', '500000')]).papers.size, 0);
 });
+
+test('FAC-011 · gagner un centime au passage du taux global au détail sans faire reculer le cumul', () => {
+  const q = quote('D1', Array.from({length: 10}, () => row('15,01')));
+  const first = globalStage('S1', 4999);
+  const rates = [5000, ...Array(9).fill(4999)];
+  const base = book.quotation(instance.exports, q);
+  const bps = book.lineProgress(base.rows, rates, first.bps);
+  assert.equal(bps, 4999);
+  const second = { ...globalStage('S2', bps), lineBps: rates };
+  const out = replay([q], [first, second, globalStage('S3', 10000)]);
+  assert.equal(out.papers.get('S1').gross, 7500n);
+  assert.equal(out.papers.get('S2').gross, 1n);
+  assert.equal(out.papers.get('S3').gross, 7509n);
+});
+
+test('FAC-012 · identifier le poste intégralement compensé lors du rapprochement final', () => {
+  const q = quote('D1', [row('100', '10'), row('200', '20')]);
+  q.deductions = [deduction('10', '10000')];
+  const inv = replay([q], [stage('S1', q, [0, 10000])]).papers.get('S1');
+  assert.equal(inv.rows[0].offsetOnly, true);
+  assert.equal(inv.rows[0].net + inv.rows[2].net, 0n);
+  assert.equal(inv.gross, 24000n);
+});

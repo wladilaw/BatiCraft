@@ -52,6 +52,20 @@ def check_situation_lines(browser, url, errors, requests):
         preview('1140,00')
         ref = loc('#saleRef').input_value()
         click('confirmSale')
+        # Reprendre la toute première situation ne doit pas proposer une facture à 100 %.
+        click('fixInvoice', '#sales')
+        loc('[name=fixMode][value=early]').check()
+        loc('#f-fixReason').fill('Vérification du métré du mur')
+        click('fixConfirm')
+        assert loc('#saleKind').input_value() == 'progress'
+        assert loc('#slMode').is_checked()
+        assert loc('#slQty0').input_value() == '10' and loc('#slRate1').input_value() == '0'
+        preview('1140,00')
+        ref = loc('#saleRef').input_value()
+        click('confirmSale')
+        xml = page.evaluate("""ref => Einvoice.xml(Sales.snapshot().papers.get(ref),
+                               { billing: 'Rue du test', commitment: '', delivery: '' })""", ref)
+        assert '<AvancementPoste><PrecedentPourcent>0.00</PrecedentPourcent><CumulePourcent>50.00</CumulePourcent>' in xml
         click('invoicePreview', '#sales')
         assert '0 % → 50 %' in loc('#modal .slCaption').first.inner_text()
         click('close', '#modal .dialogbar')
@@ -81,6 +95,6 @@ def check_situation_lines(browser, url, errors, requests):
         loc('#slAll').click()
         preview('288,00')
         click('confirmSale')
-        assert page.evaluate('JSON.parse(Sales.serialize()).events.map(e => e.lineBps)') == [
-            [5000, 0], [10000, 5000], [10000, 10000]]
+        assert page.evaluate('JSON.parse(Sales.serialize()).events.map(e => e.lineBps || e.op)') == [
+            [5000, 0], 'withdraw', [5000, 0], [10000, 5000], [10000, 10000]]
         assert loc('#sales [data-act=continueSale]').count() == 0

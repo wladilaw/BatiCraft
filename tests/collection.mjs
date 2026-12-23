@@ -24,9 +24,9 @@ const names = [
   'app',
 ];
 const scripts = await Promise.all(names.map((n) => load('ui/' + n + '.js')));
-const { C, S, open, save } = runInNewContext(
+const { C, F, S, open, save } = runInNewContext(
   scripts.join('\n').replace(/\nstart\(\);\s*$/, '') +
-    '\nwasm=bridge; storeDoc=()=>false; ({C:Collection,S:Sales,open(x){docs=Sales.load(x);doc=docs[0]},save(){return JSON.parse(Sales.serialize())}})',
+    '\nwasm=bridge; storeDoc=()=>false; ({C:Collection,F:FollowUp,S:Sales,open(x){docs=Sales.load(x);doc=docs[0]},save(){return JSON.parse(Sales.serialize())}})',
   {
     bridge: instance.exports,
     document: { querySelectorAll: () => [], getElementById: () => ({}), addEventListener() {} },
@@ -150,4 +150,54 @@ test('REG-010 · lot atomique, confirmation obligatoire, suivi différé et prog
   assert.equal(C.suggest(next.lines.filter(l => l.ref === 'FA1')), 2);
   assert.equal(S.snapshot().papers.get('FA1').balance, 120000n);
   assert.equal(save().events.length, 2);
+});
+
+function checkCalendar(at, eligible) {
+  const book = S.snapshot(), supply = S.supply();
+  const paper = book.papers.get(inv.ref);
+  const state = F.invoiceState(paper, book, supply, at);
+  assert.equal(state.ready, eligible);
+  assert.equal(F.reminders(book, supply, at).has(inv.ref), eligible);
+  assert.equal(groups(at).some(g => g.lines.some(l => l.ref === inv.ref)), eligible);
+  if (!eligible) assert.throws(() => F.draft(q, paper, state, 'remind'), /retard/);
+}
+
+test('REG-004 et REG-010 · les notes ne lèvent ni une promesse ni un rappel différé', () => {
+  const later = '2026-11-07';
+  for (const action of ['promise', 'call', 'note']) {
+    open(packet([
+      contact(action, later, 'Date annoncée', 'invoice'),
+      contact('note', '', 'Observation', 'invoice', 'S2'),
+    ]));
+    checkCalendar(today, false);
+    checkCalendar(later, action !== 'promise');
+    checkCalendar('2026-11-08', true);
+  }
+});
+
+test('REG-004 et REG-010 · remplacer une promesse ou la lever explicitement à la reprise', () => {
+  const first = contact('promise', '2026-11-20', '', 'invoice');
+  open(packet([first, contact('call', '', 'Message laissé', 'invoice', 'S2')]));
+  checkCalendar(today, false);
+  open(packet([first, contact('promise', '2026-11-04', '', 'invoice', 'S2')]));
+  checkCalendar(today, true);
+  const pause = contact('pause', '', 'Promesse annulée', 'invoice', 'S2');
+  open(packet([first, pause]));
+  checkCalendar(today, false);
+  open(packet([first, pause, contact('resume', '', '', 'invoice', 'S3')]));
+  checkCalendar(today, true);
+  open(packet([first, pause, contact('resume', '2026-11-06', '', 'invoice', 'S3')]));
+  checkCalendar(today, false);
+  checkCalendar('2026-11-06', true);
+});
+
+test('REG-004 et REG-010 · aucune seconde relance le jour de l’envoi ou du rappel', () => {
+  for (const action of ['sent', 'remind', 'dispatch']) {
+    const sent = { op: 'dispatch', ref: 'EN1', source: inv.ref, date: today, to: '' };
+    const manual = { ...contact(action, '', '', 'invoice'), date: today };
+    const note = { ...contact('note', '', 'Observation', 'invoice', 'S2'), date: today };
+    open(action === 'dispatch' ? packet([note], [sent]) : packet([manual, note]));
+    checkCalendar(today, false);
+    checkCalendar('2026-11-06', true);
+  }
 });

@@ -719,6 +719,15 @@ const Sales = (() => {
   }
   function previewEvents(log) {
     const candidate = replay(wasm, docs, log, supply?.log || []);
+    // Un taux global de 99,99 % peut épuiser le marché au centime.
+    // Ne pas rejeter rétroactivement les dossiers historiques concernés.
+    for (const e of log.slice(events.length)) {
+      if (e.op !== 'progress' || e.lineBps || e.bps === 10000) continue;
+      const rest = BigInt(10000 - e.bps);
+      check(candidate.chains.get(e.quote).base.rows.some(r =>
+        !r.deduction && !r.note && (r.net - (r.share || 0n)) * rest > 5000n),
+      'Le marché est atteint au centime. Saisissez un cumul de 100 % pour solder la situation.');
+    }
     if (typeof Advances !== 'undefined') Advances.verify(log, supply?.log || []);
     validateIssuer(operations.sites, docs, candidate);
     if (supply?.deliveries) Fulfilment.validate(supply.deliveries, candidate);
@@ -863,8 +872,36 @@ const Sales = (() => {
     return line('HT avant moins-value de facture', inv.ht + inv.deduction.amount) +
       line('Moins-value · ' + inv.deduction.reason, -inv.deduction.amount, 'mvMinus');
   }
-  function transfer(q = doc, kind = 'invoice', pending = '') {
+  function restoreStage(e) {
+    $('partyCode').value = e.party;
+    $('progress').value = decimal(BigInt(e.bps));
+    if ($('policy') && e.policy) $('policy').value = e.policy;
+    $('dueCount').value = String(e.count);
+    $('firstDue').value = maxDate(e.first, $('saleDate').value);
+    if (e.retention) {
+      $('retentionRate').value = decimal(BigInt(e.retention.bp));
+      $('retentionDate').disabled = false;
+      $('retentionDate').value = e.retention.date;
+      $('retentionDate').dataset.manual = '1';
+    }
+    if (e.france) {
+      $('fr-performed').value = e.france.performed;
+      $('fr-reception').value = e.france.reception;
+      $('fr-opposed').checked = e.france.opposed;
+      if ($('fr-delay')) $('fr-delay').value = String(e.france.delay);
+      if ($('fr-earlySale')) $('fr-earlySale').value = e.france.early || '';
+    }
+    if (e.deduction && $('mvApply')) {
+      $('mvApply').checked = true;
+      $('mvFields').hidden = false;
+      $('mvReason').value = e.deduction.reason;
+      $('mvAmount').value = decimal(BigInt(e.deduction.amount));
+      $('mvRate').value = e.deduction.rate;
+    }
+  }
+  function transfer(q = doc, kind = 'invoice', pending = '', withdrawn = '') {
     const chain = book.chains.get(q.ref);
+    const prior = withdrawn && events.findLast(e => e.ref === withdrawn && e.op === 'progress' && e.quote === q.ref);
     if (chain?.final) {
       const last = [...book.papers.values()]
         .reverse()
@@ -892,6 +929,7 @@ const Sales = (() => {
           ? 'Valider la facture'
           : 'Transférer le devis ' + q.ref,
       (correction ? Versions.explain(correction) : '') +
+        (prior ? '<p class="notice">Reprise de la situation ' + esc(prior.ref) + ' · Contrôlez les cumuls, les dates et les déductions avant validation.</p>' : '') +
         '<p class="contextLine">' +
         esc(q.client) +
         ' · ' +
@@ -962,10 +1000,14 @@ const Sales = (() => {
             inp('retentionDate', 'Libération prévisionnelle', '', 'date', 'disabled');
       $('saleDeduction').hidden = type === 'deposit' || !$('mvApply');
       if ($('retentionDate')) suggestRelease();
+      if (prior && type === 'progress') {
+        $('saleKind').disabled = true;
+        restoreStage(prior);
+      }
       France.suggest('saleKind');
       if ($('policy') && chain?.policy) $('policy').disabled = true;
       if (typeof SituationLines !== 'undefined')
-        SituationLines.mount(type === 'progress' ? q : null, chain, updateSale);
+        SituationLines.mount(type === 'progress' ? q : null, chain, updateSale, prior);
       updateSale();
     };
     function suggestRelease() {

@@ -120,8 +120,25 @@ const FollowUp = (() => {
     const next = active ? suggested || last?.data.next || '' : '';
     return { state, group, active, next, ready: !!next && next <= today, rows };
   }
+  // REG-004 / REG-010. Les trois parcours (courrier individuel, échéancier et
+  // relevé groupé) appliquent le même calendrier, y compris après une note.
+  function invoicePlan(inv, rows, today) {
+    const last = rows.findLast((e) => e.data.action !== 'note' || e.data.next);
+    const decision = rows.findLast((e) => ['promise', 'resume'].includes(e.data.action));
+    const promise = decision?.data.action === 'promise' && decision.data.next >= today
+      ? decision.data.next : '';
+    const mailed = rows.findLast((e) => ['sent', 'remind'].includes(e.data.action));
+    // Un envoi confirmé dans la messagerie est aussi un contact, même si
+    // aucune relance n'a été saisie dans la fiche de suivi.
+    const contacted = mailed?.date >= today || inv.sent?.at(-1)?.date >= today;
+    let next = last?.data.next || '';
+    if (promise > next) next = promise;
+    const deferred = contacted || !!promise || inv.date > today || rows.at(-1)?.date > today;
+    return { next, promise, deferred };
+  }
   function invoiceState(inv, book = Sales.snapshot(), supply = Sales.supply(), today = day(), creditParties) {
-    const open = !inv.canceled && ['invoice', 'progress'].includes(inv.kind) && inv.balance > 0n;
+    const open = !inv.canceled && !inv.voided && !inv.replacedBy &&
+      ['invoice', 'progress'].includes(inv.kind) && inv.balance > 0n;
     const rows = history('invoice', inv.ref, supply);
     const overdue = !open ? [] : inv.dues.filter((d) => d.balance > 0n && !d.pending && d.date < today);
     const amount = sum(overdue, (d) => d.balance);
@@ -134,8 +151,9 @@ const FollowUp = (() => {
           ));
     const hold = open && paused(rows);
     const active = open && !hold && !credit;
-    const next = open && !hold ? rows.at(-1)?.data.next || '' : '';
-    const ready = active && (next ? next <= today : amount > 0n);
+    const plan = invoicePlan(inv, rows, today);
+    const next = open && !hold ? plan.next : '';
+    const ready = active && !plan.deferred && (next ? next <= today : amount > 0n);
     const state = inv.canceled ? 'Annulée' : !open
       ? inv.kind === 'credit'
         ? 'Avoir'
@@ -151,18 +169,22 @@ const FollowUp = (() => {
           : amount
             ? 'En retard'
             : 'À échoir';
-    return { active, open, rows, ready, hold, credit, amount, overdue, next, state };
+    return { active, open, rows, ready, hold, credit, amount, overdue, next, state,
+      promise: open ? plan.promise : '' };
   }
   function hint(kind, ref) {
     const rows = history(kind, ref);
     if (!rows.length) return '';
-    const x = rows.at(-1).data;
+    let next = rows.at(-1).data.next;
     if (kind === 'invoice') {
       const inv = Sales.snapshot().papers.get(ref);
       if (!inv?.balance || inv.canceled) return '';
       if (paused(rows)) return '<small class="fuHint">Relances suspendues</small>';
+      const plan = invoicePlan(inv, rows, day());
+      if (plan.promise) return '<small class="fuHint">Paiement annoncé le ' + dateText(plan.promise) + '</small>';
+      next = plan.next;
     }
-    return x.next ? '<small class="fuHint">Rappel le ' + dateText(x.next) + '</small>' : '';
+    return next ? '<small class="fuHint">Rappel le ' + dateText(next) + '</small>' : '';
   }
   function draft(q, inv, s, mode) {
     check(!inv?.canceled && !inv?.voided && s.group !== 'old', 'Cette pièce est annulée ou remplacée.');
@@ -304,6 +326,12 @@ const FollowUp = (() => {
         (links ? '<div class="fuLinks"><small>Pièces liées</small>' + links + '</div>' : '') +
         (inv && s.credit
           ? '<p class="fuWarning">Un avoir client reste disponible. Vérifiez son imputation avant toute relance.</p>'
+          : '') +
+        (s.promise
+          ? '<p class="fuWarning">Paiement annoncé le ' + dateText(s.promise) +
+            '. Les relances sont différées jusqu’à cette date incluse. ' +
+            (held ? 'Reprendre les relances lèvera cette promesse.' :
+              'Une nouvelle promesse remplace la précédente. Pour la lever, suspendez puis reprenez les relances.') + '</p>'
           : '') +
         (s.next && s.next < day()
           ? '<p class="fuWarning">Rappel prévu le ' +
@@ -548,9 +576,9 @@ const FollowUp = (() => {
       next: $('fuNext').disabled ? '' : $('fuNext').value,
     };
     if (kind === 'invoice' && data.action === 'remind') {
-      const s = invoiceState(current.inv);
+      const s = invoiceState(current.inv, Sales.snapshot(), Sales.supply(), date);
       check(
-        s.ready && s.overdue.some((d) => d.date < date),
+        s.ready && s.amount > 0n && invoiceState(current.inv).ready,
         'Vérifiez les échéances et la date de relance.',
       );
     }

@@ -18,12 +18,7 @@ const Collection = (() => {
     for (const s of FollowUp.schedule([], book, supply, today)) {
       if (!s.ready || s.amount <= 0n) continue;
       const inv = book.papers.get(s.ref);
-      if (inv.voided || inv.replacedBy || inv.date > today || s.rows.at(-1)?.date > today) continue;
-      // Une note interne ne lève ni une promesse en cours ni un rendez-vous à venir.
-      const last = s.rows.findLast(e => e.data.action !== 'note');
-      const promised = s.rows.findLast(e => e.data.action === 'promise');
       const reminders = s.rows.filter(e => e.data.action === 'remind');
-      if (last?.data.next > today || promised?.data.next >= today || reminders.at(-1)?.date === today) continue;
       const key = account(inv);
       if (!groups.has(key)) groups.set(key, { key, party: inv.party, q: s.q, lines: [] });
       groups.get(key).lines.push({ ref: s.ref, date: inv.date, title: s.q.title, amount: s.amount,

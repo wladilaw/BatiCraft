@@ -128,7 +128,7 @@ const Versions = (() => {
     );
     if (progress) {
       open(q);
-      Sales.transfer(q);
+      Sales.transfer(q, 'progress', '', inv.ref);
       return tell('Situation ' + inv.ref + ' reprise. Saisissez le bon avancement.');
     }
     // Un acompte, un accord ou un chantier garde le devis d’origine figé.

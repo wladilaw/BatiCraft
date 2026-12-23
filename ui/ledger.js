@@ -176,7 +176,7 @@ const SalesBook = (() => {
   const isPost = (r) => !r.note && !r.deduction;
   // FAC-011. Le pourcentage de synthèse est un indicateur. Ne jamais le
   // réappliquer au marché pour reconstruire les montants des postes.
-  function lineProgress(rows, rates) {
+  function lineProgress(rows, rates, previous = 0) {
     const posts = rows.filter(isPost);
     check(Array.isArray(rates) && rates.length === posts.length, 'Avancement manquant ou en trop par poste.');
     let total = 0n, done = 0n, final = true;
@@ -191,7 +191,10 @@ const SalesBook = (() => {
     if (final) return 10000;
     if (!done) return 0;
     check(done < total, 'Le marché est déjà atteint au centime. Terminez les postes à 100 %.');
-    return Math.max(1, Math.min(9999, Number((done * 10000n + total / 2n) / total)));
+    // Après une situation globale, les arrondis par poste peuvent faire perdre
+    // quelques centièmes au taux affiché. Les contrôles de progression réelle
+    // portent séparément sur chaque poste et sur le HT de la période.
+    return Math.max(previous, 1, Math.min(9999, Number((done * 10000n + total / 2n) / total)));
   }
   // FAC-012. Réintégrer la part des moins-values de chaque poste puis
   // l'afficher en déduction au même taux. Si une situation globale a déjà
@@ -249,6 +252,7 @@ const SalesBook = (() => {
         a = low[i];
         b = high[i];
         if (!r.deduction) {
+          if (share && r.net === share) r.offsetOnly = true;
           r.fromBps = detail.prior[j];
           r.toBps = detail.rates[j++];
         }
@@ -852,7 +856,7 @@ const SalesBook = (() => {
               check(e.lineBps || to === 10000, 'Poursuivez par poste ou soldez tous les postes à 100 %.');
               const prior = chain.lineBps || base.rows.filter(isPost).map(() => chain.progress);
               const rates = e.lineBps || prior.map(() => 10000);
-              check(lineProgress(base.rows, rates) === to && to > 0 && to >= chain.progress,
+              check(lineProgress(base.rows, rates, chain.progress) === to && to > 0 && to >= chain.progress,
                 'Le cumul HT ne correspond pas à l’avancement des postes.');
               check(prior.every((p, i) => rates[i] >= p), 'L’avancement d’un poste ne peut pas diminuer.');
               chain.lineAnchor ??= chain.progress;

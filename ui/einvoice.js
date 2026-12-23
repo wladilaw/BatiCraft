@@ -96,6 +96,10 @@ const Einvoice = (() => {
         element('Reference', r.ref) +
         element('Designation', r.name) +
         element('QuantiteMarche', quantity(r.q)) +
+        (r.toBps == null ? '' : '<AvancementPoste>' +
+          element('PrecedentPourcent', amount(BigInt(r.fromBps))) +
+          element('CumulePourcent', amount(BigInt(r.toBps))) +
+          (r.offsetOnly ? element('CompenseParMoinsValue', 'oui') : '') + '</AvancementPoste>') +
         element('Unite', r.unit) +
         element('PrixUnitaireHT', amount((r.deduction ? -1n : 1n) * scaled(r.price, 2))) +
         element('RemisePourcent', percent(r.disc)) +
@@ -240,7 +244,9 @@ const Einvoice = (() => {
       progress ? 'HT période' : 'Net HT',
     ];
     const rows = inv.rows.map((r) => [
-      r.name + (r.ref ? ' · ' + r.ref : ''),
+      r.name + (r.ref ? ' · ' + r.ref : '') +
+        (r.toBps == null ? '' : r.offsetOnly ? ' · Compensé par les moins-values' :
+          ' · ' + Supply.eur(BigInt(r.fromBps)) + ' % → ' + Supply.eur(BigInt(r.toBps)) + ' %'),
       r.q,
       r.unit,
       r.price ? (r.deduction ? '−' : '') + r.price + ' €' : '—',

@@ -7,7 +7,9 @@ const SituationLines = (() => {
     const tail = s.slice(-decimals).replace(/0+$/, '');
     return s.slice(0, -decimals) + (tail ? ',' + tail : '');
   };
-  const caption = r => '<small class="slCaption">Cumul · ' +
+  const caption = r => r.offsetOnly
+    ? '<small class="slCaption">Poste intégralement compensé par les moins-values du devis · net nul</small>'
+    : '<small class="slCaption">Cumul · ' +
     fmt(r.fromBps) + ' % → ' + fmt(r.toBps) + ' %</small>';
   const part = (n, bps) => (n * BigInt(bps) + 5000n) / 10000n;
   const rateOf = (value) => {
@@ -36,7 +38,7 @@ const SituationLines = (() => {
     return { rates };
   }
   let read;
-  function mount(q, chain, refresh) {
+  function mount(q, chain, refresh, prior = null) {
     read = null;
     const host = $('slEditor');
     host.hidden = !q;
@@ -47,7 +49,7 @@ const SituationLines = (() => {
     const global = $('progress'), fixed = !!chain?.lineBps;
     let fallback = global.value;
     host.innerHTML = '<div class="slTop"><label><input id="slMode" type="checkbox" aria-controls="slPanel"' +
-      (fixed ? ' checked disabled' : '') + '> Avancement par poste</label>' +
+      (fixed ? ' checked disabled' : prior?.lineBps ? ' checked' : '') + '> Avancement par poste</label>' +
       '<span>Quantités réalisées ou pourcentages cumulés par tranche</span></div><div id="slPanel" hidden></div>';
     const mode = $('slMode'), panel = $('slPanel');
     function build() {
@@ -85,6 +87,7 @@ const SituationLines = (() => {
         '</label>' + button('slAll', 'Appliquer partout') + button('slReset', 'Revenir au précédent') +
         (study.rates ? button('slStudy', 'Reprendre l’étude') : '') + '</div>' +
         '<p>La quantité est convertie en pourcentage au centième près. Le HT du poste tient compte des moins-values du devis. Les options non retenues sont exclues.</p>' +
+        (study.rates ? '<p>La reprise compare les tranches, les désignations et les montants HT. Vérifiez les quantités, les unités et la TVA sur le devis actuel avant de valider.</p>' : '') +
         (study.issue ? '<p>' + esc(study.issue) + '</p>' : '') +
         '<div class="slTable" role="region" aria-label="Avancement des travaux" tabindex="0"><table>' +
         '<thead><tr><th>Travaux et marché</th><th>Précédent</th><th>Qté cumulée</th><th>Cumul (%)</th><th>HT période</th></tr></thead>' +
@@ -139,13 +142,16 @@ const SituationLines = (() => {
         issue.textContent = notice.textContent = '';
         if (m) update(Number(m[2]), m[1] === 'Qty');
       };
-      all.forEach(i => update(i, false));
+      all.forEach(i => {
+        if (prior?.lineBps) fields[i].rate.value = fmt(prior.lineBps[i]);
+        update(i, false);
+      });
       read = () => {
         global.value = '';
         const bad = posts.find(p => p.rate == null);
         if (bad) throw Error('Vérifiez le cumul de « ' + bad.name + ' ». Il doit respecter la situation précédente et le marché.');
         const lineBps = posts.map(p => p.rate);
-        const bps = SalesBook.lineProgress(base.rows, lineBps);
+        const bps = SalesBook.lineProgress(base.rows, lineBps, chain?.progress || 0);
         global.value = fmt(bps);
         if (!posts.some(p => p.rate > p.before && p.net > 0n)) throw Error('Augmentez le cumul d’au moins un poste facturable.');
         const approx = posts.find(p => p.rounded);
@@ -169,7 +175,7 @@ const SituationLines = (() => {
       }
     }
     mode.oninput = toggle;
-    if (fixed) toggle();
+    if (mode.checked) toggle();
   }
   function entry() {
     if (!read) throw Error('Vérifiez les lignes du devis avant de préparer la situation détaillée.');
