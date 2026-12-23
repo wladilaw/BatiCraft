@@ -99,8 +99,11 @@ def check_cabinet(browser, url, errors, requests):
             assert 'EX-F101' in register and 'EX-F102' not in register and proof[0] in register
             assert 'Confirmer le compte de travaux' in register
             lines = z.read('Propositions.csv').decode('utf-8-sig')
-            entries = list(csv.reader(StringIO(lines), delimiter=';'))[1:]
-            debit, credit = (sum(Decimal(r[i].replace(',', '.')) for r in entries) for i in (7, 8))
+            entries = list(csv.DictReader(StringIO(lines), delimiter=';'))
+            debit, credit = (
+                sum(Decimal(r[key].replace(',', '.')) for r in entries)
+                for key in ('Débit EUR', 'Crédit EUR')
+            )
             assert debit == credit == Decimal('41497.37'), (debit, credit)
         click('cabMonthStep')
         assert loc('#cabMonth').input_value() == '2026-11'
