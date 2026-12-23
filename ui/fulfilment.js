@@ -57,7 +57,12 @@ const Fulfilment = (() => {
               returned: 0n,
             });
           }
-    const total = value(lines, (l) => l.qty);
+    const discounts = (q.deductions || []).map((item) => ({
+      amount: SalesBook.checkDeduction(item),
+      rate: item.rate,
+      reason: item.reason,
+    }));
+    const total = value(lines, (l) => l.qty, discounts);
     check(total.gross > 0n, 'Ajoutez des lignes chiffrées hors options au devis.');
     // Conserver les lignes retenues et les données de rattachement, sans
     // dupliquer les images ni la ventilation confidentielle des coûts.
@@ -78,26 +83,48 @@ const Fulfilment = (() => {
         String(l.disc),
         String(l.tax),
       ]),
+      // L’absence de rabais conserve exactement les anciens instantanés.
+      ...(discounts.length ? [discounts.map((d) => [d.reason, d.rate, String(d.amount)])] : []),
     ]);
-    return { snapshot, lines, total };
+    return { snapshot, lines, total, discounts };
   }
-  function value(lines, quantity) {
+  function value(lines, quantity, discounts = []) {
+    const bases = new Map();
     wasm.reset();
     for (const line of lines) {
       const qty = quantity(line);
       check(qty >= 0n && qty <= line.qty, 'Quantité hors limites.');
-      if (qty)
-        check(
-          wasm.add(qty, line.price, line.disc, line.tax, 0) >= 0n,
-          'Montant de ligne hors limites.',
-        );
+      if (!line.qty) continue;
+      const net = qty ? wasm.add(qty, line.price, line.disc, line.tax, 0) : 0n;
+      check(net >= 0n, 'Montant de ligne hors limites.');
+      if (discounts.length) {
+        const full = wasm.variant_net(line.qty, line.price, line.disc);
+        check(full >= 0n, 'Montant de commande hors limites.');
+        const part = bases.get(line.tax) || { full: 0n, net: 0n, off: 0n };
+        part.full += full;
+        part.net += net;
+        bases.set(line.tax, part);
+      }
+    }
+    // Une déduction n’est pas une quantité livrable. Ventiler chaque
+    // montant par taux et par cumul pour solder le dernier bon au centime.
+    for (const item of discounts) {
+      const part = bases.get(scaled(item.rate, 2));
+      check(part && item.amount > 0n, 'Taux de la moins-value absent de la commande.');
+      part.off += item.amount;
+    }
+    for (const [tax, part] of bases) {
+      if (!part.off) continue;
+      check(part.off <= part.full, 'Moins-value supérieure au montant du lot taxable.');
+      const off = (part.net * part.off + part.full / 2n) / part.full;
+      if (off) check(wasm.deduct(off, tax) === 0n, 'Déduction du bon impossible.');
     }
     const ht = wasm.total(0, 0),
       gross = wasm.total(0, 2);
     check(ht >= 0n && gross >= ht, 'Le montant du bon dépasse les limites du calcul.');
     return { ht, gross };
   }
-  function movement(order, lines, slip) {
+  function movement(order, lines, slip, invoice) {
     const returning = !!slip;
     check(
       Array.isArray(lines) && lines.length && lines.length <= order.lines.length,
@@ -134,10 +161,15 @@ const Fulfilment = (() => {
     // Différence entre deux cumuls chiffrés par le moteur du devis. Les
     // arrondis par ligne et par taux restent additifs sur les livraisons.
     const current = (l) => (returning ? l.shipped - l.returned : l.shipped);
-    const before = value(order.lines, current);
+    // Une réduction consentie à la facturation ne réécrit pas les BL.
+    // Les retours, en revanche, sont limités au prix net facturé.
+    const discounts = returning && invoice?.deduction
+      ? [...order.discounts, invoice.deduction] : order.discounts;
+    const before = value(order.lines, current, discounts);
     const after = value(
       order.lines,
       (l) => current(l) + (returning ? -1n : 1n) * (amounts.get(l.index) || 0n),
+      discounts,
     );
     const delta = returning ? -1n : 1n;
     const gross = delta * (after.gross - before.gross),
@@ -172,6 +204,7 @@ const Fulfilment = (() => {
         last: date,
         lines: source.lines,
         total: source.total,
+        discounts: source.discounts,
         slips: [],
         returns: [],
       });
@@ -206,7 +239,7 @@ const Fulfilment = (() => {
         invoice.taxes.filter((t) => t.ht).length === 1,
         'Le rapprochement des retours est limité aux factures à un seul taux.',
       );
-      const batch = movement(order, data.lines, slip);
+      const batch = movement(order, data.lines, slip, invoice);
       for (const [index, n] of batch.quantities) {
         order.lines[index].returned += n;
         slip.returned.set(index, (slip.returned.get(index) || 0n) + n);
@@ -245,10 +278,13 @@ const Fulfilment = (() => {
           p.date >= order.slips.at(-1).date,
           'Date de facture antérieure au dernier bon de livraison.',
         );
+        const due = p.deduction
+          ? value(order.lines, (l) => l.qty, [...order.discounts, p.deduction])
+          : order.total;
         check(
-          p.ht === order.total.ht &&
-            p.gross === order.total.gross &&
-            p.rows.length === order.lines.length,
+          p.ht === due.ht &&
+            p.gross === due.gross &&
+            p.rows.length === order.lines.length + order.discounts.length + Number(!!p.deduction),
           'Les totaux ou les lignes diffèrent de la commande.',
         );
       }
@@ -388,7 +424,8 @@ const Fulfilment = (() => {
       money(source.total.ht) +
       ' HT</span><strong>' +
       money(source.total.gross) +
-      ' TTC</strong></div>';
+      ' TTC</strong></div>' +
+      source.discounts.map((d) => note('Moins-value au devis · ' + d.reason + ' · ' + monetary(-d.amount) + ' HT')).join('');
     const lines = table(
       ['Désignation', 'Commandé', 'Livré', 'Reste', 'Retourné'],
       source.lines
@@ -419,7 +456,9 @@ const Fulfilment = (() => {
     const invoiceRow = invoice
       ? '<section class="dlBlock"><div class="dlHead"><h3>Facture ' +
         paper(invoice.ref) +
-        '</h3><span>Acomptes déduits · ' +
+        '</h3>' +
+        (invoice.deduction ? '<span>Moins-value sur facture · ' + money(-invoice.deduction.amount) + ' HT</span>' : '') +
+        '<span>Acomptes déduits · ' +
         money(invoice.deposit) +
         '</span><b>Net initial · ' +
         money(invoice.due) +
@@ -534,7 +573,7 @@ const Fulfilment = (() => {
     if (kind !== 'order') {
       const update = () => {
         try {
-          const values = movement(order, inputs(), slip);
+          const values = movement(order, inputs(), slip, invoice);
           $('dlTotal').textContent =
             (slip ? 'Avoir proposé · ' : 'Livraison · ') + monetary(values.gross) + ' TTC';
         } catch (error) {
@@ -615,6 +654,8 @@ const Fulfilment = (() => {
         ['Libellé', 'Quantité'],
         entries.map(([i, n]) => [title(order.lines[i]), numeric(n, order.lines[i])]),
       ) +
+      (record === order ? order.discounts.map((d) =>
+        '<p>Moins-value au devis · ' + esc(d.reason) + ' · ' + money(-d.amount) + ' HT</p>').join('') : '') +
       '<strong>' +
       money(record === order ? order.total.gross : record.gross) +
       ' TTC</strong><p>Simulation BatiCraft · Bon à contrôler avant tout usage.</p></body></html>';

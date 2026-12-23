@@ -9,8 +9,6 @@
 .billpaper dd {
   margin: 0;
 }
-.billpaper .bp-alert,
-.billpaper .bp-head,
 .billpaper .bp-item,
 .billpaper .bp-amounts > div {
   display: flex;
@@ -18,42 +16,6 @@
   align-items: baseline;
   gap: 12px;
 }
-.billpaper .bp-alert {
-  padding: 7px 10px;
-  color: #833b12;
-  background: #fff3e5;
-  border: 1px solid #e8ba91;
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.045em;
-  break-after: avoid;
-}
-.billpaper .bp-head {
-  margin: 18px 0;
-  break-inside: avoid;
-}
-.billpaper .bp-head h2 {
-  margin: 0;
-  letter-spacing: -0.02em;
-}
-.billpaper .bp-head > div:last-child {
-  text-align: right;
-  font-size: 15px;
-}
-.billpaper .bp-head p {
-  margin-top: 5px;
-  color: var(--bp-muted);
-  font-size: 13px;
-}
-.billpaper .bp-meta {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px 19px;
-  padding: 12px 0;
-  border-block: 1px solid var(--bp-line);
-  break-inside: avoid;
-}
-.billpaper .bp-meta dt,
 .billpaper caption,
 .billpaper .bp-caption {
   text-align: left;
@@ -62,10 +24,6 @@
   font-weight: 650;
   font-size: 10px;
   color: var(--bp-muted);
-}
-.billpaper .bp-meta dd {
-  margin-top: 2px;
-  font-weight: 600;
 }
 .billpaper .bp-note,
 .billpaper .bp-item {
@@ -169,9 +127,6 @@
   break-inside: avoid;
 }
 @media screen and (max-width: 680px) {
-  .billpaper .bp-meta {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .billpaper .bp-summary {
     display: block;
   }

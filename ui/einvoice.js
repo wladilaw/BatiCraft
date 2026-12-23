@@ -94,7 +94,7 @@ const Einvoice = (() => {
         element('Designation', r.name) +
         element('QuantiteMarche', quantity(r.q)) +
         element('Unite', r.unit) +
-        element('PrixUnitaireHT', amount(scaled(r.price, 2))) +
+        element('PrixUnitaireHT', amount((r.deduction ? -1n : 1n) * scaled(r.price, 2))) +
         element('RemisePourcent', percent(r.disc)) +
         element('TauxTVA', percent(r.tax)) +
         element('HT', amount(r.net)) +
@@ -240,7 +240,7 @@ const Einvoice = (() => {
       r.name + (r.ref ? ' · ' + r.ref : ''),
       r.q,
       r.unit,
-      r.price ? r.price + ' €' : '—',
+      r.price ? (r.deduction ? '−' : '') + r.price + ' €' : '—',
       r.disc ? r.disc + ' %' : '—',
       r.tax + ' %',
       monetary(r.net),

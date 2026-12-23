@@ -87,7 +87,9 @@ const Adjust = (() => {
   function plan(q, input) {
     const { mode, fee, escompte, granted, goal, factor, post } = criteria(input);
     const before = Sections.tree(q),
-      scope = before.nodes[input.scope ?? 0];
+      selected = before.nodes[input.scope ?? 0];
+    const deduction = selected?.kind==='root'?sum(q.deductions||[],x=>BigInt(x.amount)):0n;
+    const scope = deduction ? {...selected,net:selected.net+deduction} : selected;
     check(scope, 'Choisissez le devis ou une tranche.');
     const rows = [];
     for (let a = scope.from; a <= scope.to; a++) {
@@ -214,13 +216,13 @@ const Adjust = (() => {
               (n.kind === 'lot' ? 'Lot · ' : '') +
               n.name) +
             ' · ' +
-            monetary(n.net) +
+            monetary(n.net+(n.kind==='root'?sum(doc.deductions||[],x=>BigInt(x.amount)):0n)) +
             ' HT',
         ),
       )
       .join('');
     const content =
-      '<p class="adjustIntro">Cette simulation répartit le nouveau total sur les prix unitaires de vente des lignes existantes. Les coûts, métrés, remises de ligne et taux de TVA sont conservés. Les options et les postes gratuits sont exclus.</p>' +
+      (doc.deductions?.length?'<p class="adjustIntro">Les ajustements concernent les lignes avant moins-values. Les déductions au pied restent fixes et sont intégrées au TTC final.</p>':'')+'<p class="adjustIntro">Cette simulation répartit le nouveau total sur les prix unitaires de vente des lignes existantes. Les coûts, métrés, remises de ligne et taux de TVA sont conservés. Les options et les postes gratuits sont exclus.</p>' +
       '<div class="adjustLayout"><div class="adjustInputs">' +
       '<label class="full">Périmètre<select id="adjustScope">' +
       scopes +

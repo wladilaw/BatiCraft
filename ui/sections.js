@@ -76,6 +76,11 @@ const Sections = (() => {
         n.count += lot.count;
       }
     }
+    for (const x of q.deductions || []) {
+      const n = BigInt(x.amount);
+      check(wasm.deduct(n,scaled(x.rate,2)) === 0n, 'Une moins-value dépasse le montant à ce taux.');
+      root.net -= n;
+    }
     const ttc = wasm.total(0, 2);
     check(
       ttc >= 0n &&

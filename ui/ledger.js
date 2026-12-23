@@ -63,6 +63,59 @@ const SalesBook = (() => {
       })
       .filter((t) => t.ttc > 0n);
   }
+  // MV-002. L’utilisateur saisit une valeur HT positive. La ligne présentée
+  // au client et la base taxable portent le signe de la déduction.
+  function checkDeduction(item) {
+    check(
+      item && typeof item === 'object' && !Array.isArray(item) &&
+        Object.keys(item).length === 3 &&
+        ['reason', 'rate', 'amount'].every((k) => Object.hasOwn(item, k)) &&
+        vat.includes(item.rate),
+      'Choisissez le taux de TVA de la prestation déduite.',
+    );
+    check(
+      typeof item.reason === 'string' && item.reason.length && item.reason.length <= 140 &&
+        item.reason.trim() === item.reason && !/[\x00-\x1f\x7f]/.test(item.reason),
+      'Indiquez le motif de la moins-value en 140 caractères maximum.',
+    );
+    return cents(item.amount);
+  }
+  // Répartir au centime par taux avant tout calcul d’avancement. Les études
+  // de situation et les factures doivent partir des mêmes postes nets.
+  function allocate(q, rows) {
+    const byRate = new Map();
+    for (const item of q.deductions || []) {
+      const amount = checkDeduction(item);
+      byRate.set(item.rate, (byRate.get(item.rate) || 0n) + amount);
+    }
+    for (const [rate, amount] of byRate) {
+      const scope = rows.filter((x) => x.tax === rate);
+      const base = sum(scope, (x) => BigInt(x.row.net));
+      check(amount <= base, 'La moins-value dépasse le montant HT retenu au même taux sur le devis.');
+      let used = 0n, prior = 0n;
+      for (const { row } of scope) {
+        const original = BigInt(row.net);
+        used += original;
+        const next = (used * amount + base / 2n) / base;
+        row.net = String(original - (next - prior));
+        prior = next;
+      }
+    }
+  }
+  function deductionLine({ rate, reason }, amount, invoice = false) {
+    return {
+      deduction: true,
+      name: 'Moins-value · ' + reason,
+      group: invoice ? 'Déduction sur facture' : 'Déduction au devis',
+      ref: 'MV',
+      unit: 'forfait',
+      q: '1',
+      price: String(amount / 100n) + ',' + String(amount % 100n).padStart(2, '0'),
+      disc: '0',
+      tax: rate,
+      net: -amount,
+    };
+  }
   function quotation(w, q) {
     check(
       q && q.client.trim() && q.business.trim(),
@@ -95,24 +148,78 @@ const SalesBook = (() => {
         });
       }
     }
+    if (Object.hasOwn(q, 'deductions')) {
+      check(Array.isArray(q.deductions) && q.deductions.length <= 30, 'Liste de moins-values du devis invalide.');
+      if (q.deductions.length) {
+        const portions = rows.map(({ tax, net }) => ({ tax, row: { net } }));
+        allocate(q, portions);
+        rows.forEach((r, i) => { r.share = r.net - BigInt(portions[i].row.net); });
+      }
+      for (const item of q.deductions) {
+        const amount = BigInt(item.amount);
+        check(
+          w.deduct(amount, scaled(item.rate, 2)) === 0n,
+          'La moins-value dépasse le montant HT retenu au même taux sur le devis.',
+        );
+        rows.push(deductionLine(item, amount));
+      }
+    }
     const gross = w.total(0, 2);
     check(gross > 0n, 'Le total TTC doit être positif, hors options.');
     const taxes = period(rows, 0, 10000).taxes;
     check(sum(taxes, (t) => t.ttc) === gross, 'Les montants du devis ne concordent pas.');
     return { rows, gross, taxes };
   }
-  function period(rows, from, to) {
+  function period(rows, from, to, deduction) {
     const at = (n, p) => (n * BigInt(p) + 5000n) / 10000n;
-    const bases = new Map();
-    const lines = rows.map((r) => {
-      const a = at(r.net, from),
-        b = at(r.net, to);
+    const bases = new Map(), portions = new Map();
+    for (const r of rows) {
+      if (!r.deduction) continue;
+      const p = portions.get(r.tax) || { total: 0n, start: 0n, end: 0n };
+      p.total += -r.net;
+      p.start += at(-r.net, from);
+      p.end += at(-r.net, to);
+      portions.set(r.tax, p);
+    }
+    const lines = rows.map(({ share = 0n, ...r }) => {
+      let a, b;
+      if (r.deduction) {
+        a = -at(-r.net, from);
+        b = -at(-r.net, to);
+      } else {
+        a = at(r.net - share, from);
+        b = at(r.net - share, to);
+        if (share) {
+          // Réintégrer la part des moins-values affichées séparément.
+          // Répartir le reliquat garantit des cumuls croissants, même si
+          // plusieurs postes atteignent un demi-centime à la même étape.
+          const p = portions.get(r.tax);
+          const part = (n) => (n * share + p.total / 2n) / p.total;
+          const start = part(p.start), end = part(p.end);
+          a += start;
+          b += end;
+          p.start -= start;
+          p.end -= end;
+          p.total -= share;
+        }
+      }
       const x = bases.get(r.tax) || [0n, 0n];
       x[0] += a;
       x[1] += b;
       bases.set(r.tax, x);
       return { ...r, net: b - a };
     });
+    if (deduction) {
+      // La moins-value de solde ne réécrit ni le marché ni les périodes
+      // précédentes. Repartir des bases cumulées pour arrondir la TVA.
+      const x = bases.get(deduction.rate);
+      check(
+        x && x[1] - x[0] >= deduction.amount,
+        'La moins-value dépasse le HT encore facturable au taux choisi, hors options.',
+      );
+      x[1] -= deduction.amount;
+      lines.push(deductionLine(deduction, deduction.amount, true));
+    }
     const taxes = vat
       .filter((rate) => bases.has(rate))
       .map((rate) => {
@@ -123,6 +230,26 @@ const SalesBook = (() => {
         return { rate, ht, vat: tax, ttc: ht + tax };
       });
     return { rows: lines, taxes };
+  }
+  // FAC-005. Arrondir une seule fois les acomptes sur le TTC cumulé
+  // réellement facturé. Répartir les deux bornes dans le même ordre
+  // pour solder chaque versement, sans aucune ligne négative.
+  function stageDeposits(w, active, deposits, before, after, gross) {
+    let low = w.prorata(deposits, 0n, before, gross);
+    let high = w.prorata(deposits, 0n, after, gross);
+    let left = deposits;
+    const result = [];
+    for (const a of active) {
+      const first = w.prorata(low, 0n, a.gross, left);
+      const last = w.prorata(high, 0n, a.gross, left);
+      check(first >= 0n && last >= first && last <= a.gross, 'Ventilation des acomptes impossible.');
+      if (last > first) result.push({ ref: a.ref, amount: last - first });
+      low -= first;
+      high -= last;
+      left -= a.gross;
+    }
+    check(!low && !high && !left, 'Ventilation des acomptes incomplète.');
+    return result;
   }
   // Les bons sont dans un journal distinct. Rejouer uniquement les livraisons
   // des devis concernés, une seule fois, sans accepter de HT fourni par l’avoir.
@@ -185,7 +312,15 @@ const SalesBook = (() => {
       check(typeof e.op === 'string', 'Le type d’opération doit être une chaîne de caractères.');
       check(isDate(e.date), 'Date de pièce incorrecte.');
       const billable = e.op === 'invoice' || e.op === 'progress';
+      if (Object.hasOwn(e, 'depositBasis'))
+        check(e.op === 'progress' && e.policy === 'proportional' && e.depositBasis === 'gross' &&
+          !chains.get(e.quote)?.progress, 'Base de répartition des acomptes incorrecte.');
       check(billable || !Object.hasOwn(e, 'france'), 'Mentions de paiement inattendues.');
+      if (Object.hasOwn(e, 'deduction'))
+        check(
+          e.op === 'invoice' || (e.op === 'progress' && e.bps === 10000),
+          'Une moins-value de facture se déduit sur une facture directe ou la situation finale à 100 %.',
+        );
       check(!Object.hasOwn(e, 'retained'), 'Le montant de la retenue est calculé automatiquement.');
       if (Object.hasOwn(e, 'retention')) {
         const rg = e.retention;
@@ -497,6 +632,7 @@ const SalesBook = (() => {
         } else {
           let to = 10000;
           if (e.op === 'progress') {
+            if (e.depositBasis) check(deposits, 'Aucun acompte à répartir.');
             if (deposits) {
               check(
                 ['first', 'proportional'].includes(e.policy) &&
@@ -513,19 +649,43 @@ const SalesBook = (() => {
             inv.percent = String(to / 100).replace('.', ',');
             inv.previous = String(chain.progress / 100).replace('.', ',');
           } else check(!chain.progress, 'Poursuivez la chaîne de situations jusqu’à 100 %.');
-          Object.assign(inv, period(base.rows, chain.progress, to));
-          const forStage = (n, p) =>
-            chain.policy === 'proportional' ? (n * BigInt(p) + 5000n) / 10000n : p ? n : 0n;
-          inv.advances = active
-            .map((a) => ({
-              ref: a.ref,
-              amount: forStage(a.gross, to) - forStage(a.gross, chain.progress),
-            }))
-            .filter((a) => a.amount > 0n);
+          if (Object.hasOwn(e, 'deduction')) {
+            const amount = checkDeduction(e.deduction);
+            inv.deduction = { ...e.deduction, amount };
+          }
+          Object.assign(inv, period(base.rows, chain.progress, to, inv.deduction));
+          check(
+            inv.taxes.every((t) => t.ht >= 0n && t.vat >= 0n) && sum(inv.taxes, (t) => t.ht) > 0n,
+            'Le montant HT facturé doit rester positif après déduction.',
+          );
+          const gross = sum(inv.taxes, (t) => t.ttc);
+          // Les anciennes chaînes gardent leurs arrondis par versement.
+          // Une première situation historiquement impossible peut être
+          // corrigée sans réécrire de pièce antérieure.
+          if (!chain.progress && chain.policy === 'proportional' &&
+            (e.depositBasis === 'gross' ||
+             sum(active, (a) => (a.gross * BigInt(to) + 5000n) / 10000n) > gross))
+            chain.billedGross = 0n;
+          if (chain.billedGross !== undefined) {
+            const end = to === 10000 ? base.gross : chain.billedGross + gross;
+            inv.advances = stageDeposits(w, active, deposits, chain.billedGross, end, base.gross);
+            chain.billedGross = end;
+          } else {
+            const forStage = (n, p) =>
+              chain.policy === 'proportional' ? (n * BigInt(p) + 5000n) / 10000n : p ? n : 0n;
+            inv.advances = active
+              .map((a) => ({
+                ref: a.ref,
+                amount: forStage(a.gross, to) - forStage(a.gross, chain.progress),
+              }))
+              .filter((a) => a.amount > 0n);
+          }
           inv.deposit = sum(inv.advances, (a) => a.amount);
           check(
-            inv.deposit <= sum(inv.taxes, (t) => t.ttc),
-            'Les acomptes dépassent cette situation. Vérifiez le cumul ou le mode de déduction.',
+            inv.deposit <= gross,
+            e.op === 'invoice'
+              ? 'Les acomptes dépassent le total TTC de cette facture. Vérifiez les déductions.'
+              : 'Les acomptes dépassent cette situation. Vérifiez le cumul ou le mode de déduction.',
           );
           chain.progress = to;
           chain.final = to === 10000;
@@ -660,5 +820,5 @@ const SalesBook = (() => {
       creditRoom,
     };
   }
-  return { replay, labels, modes, check, sum, isDate, month, splitTaxes };
+  return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, allocate, quotation };
 })();

@@ -203,6 +203,7 @@ function valid(d) {
     new Date(d.date).toISOString().slice(0, 10) === d.date &&
     ['terms', 'validity'].every((k) => d[k] === undefined || text(d[k])) &&
     France.valid(d.france) &&
+    (!Object.hasOwn(d,'letterhead') || Letterhead.valid(d.letterhead, d.business)) &&
     (!Object.hasOwn(d, 'printHeading') || text(d.printHeading)) &&
     text(d.notes, 1600) &&
     text(d.image, 900000) &&
@@ -236,7 +237,8 @@ function valid(d) {
         ),
     ) &&
     d.groups.reduce((n, g) => n + g.rows.length, 0) <= 1500 &&
-    (typeof Metre === 'undefined' || Metre.valid(d))
+    (typeof Metre === 'undefined' || Metre.valid(d)) &&
+    Variants.valid(d)
   );
 }
 let docs = [demo()],
@@ -300,13 +302,14 @@ function remember(recheck = true) {
   editing = false;
 }
 function linkedChange(patch) {
+  if (patch.ref !== doc.ref && Sales.supply().advanceRefs?.has(doc.ref)) return true;
   return (
     Sales.supply().sources.has(doc.ref) &&
     ['ref', 'client', 'business'].some((k) => patch[k] !== doc[k])
   );
 }
 const linkedMessage =
-  'Ce devis est lié à une fiche client ou à une commande. Dupliquez-le pour changer la référence, le client ou l’entreprise.';
+  'Ce devis est lié à une fiche client, à une préparation d’acompte ou à une commande. Dupliquez-le pour changer la référence, le client ou l’entreprise.';
 function rewind(redo) {
   const from = redo ? future : past;
   if (!from.length) return;
@@ -368,6 +371,7 @@ function changeView(key) {
     .querySelectorAll('[data-view]')
     .forEach((el) => el.setAttribute('aria-pressed', el.dataset.view === key));
   if (key === 'head') headerForm();
+  if (key === 'variants') Variants.renderPanel();
   if (key === 'france') France.editor(doc, Sales.locked());
   if (key === 'foot') $('statement').innerHTML = recapHTML();
   Sales.refreshLock();
@@ -389,6 +393,11 @@ function headerForm() {
     if (commitHeader()) changeView('lines');
   };
 }
+function changedHeader(q, patch) {
+  const next = { ...q, ...patch };
+  if (q.business !== patch.business) delete next.letterhead;
+  return next;
+}
 function commitHeader() {
   if (view === 'france' && !Sales.locked()) return France.apply();
   if (view !== 'head' || Sales.locked()) return true;
@@ -408,12 +417,13 @@ function commitHeader() {
     $('headerror').textContent = linkedMessage;
     return false;
   }
-  if (!valid({ ...doc, ...patch }) || docs.some((d) => d !== doc && d.ref === patch.ref)) {
+  if (!valid(changedHeader(doc, patch)) || docs.some((d) => d !== doc && d.ref === patch.ref)) {
     $('headerror').textContent = 'Vérifiez la date, le titre et le numéro unique du devis.';
     return false;
   }
   if (keys.some((k) => (doc[k] || '') !== patch[k])) {
     remember(false);
+    if (doc.business !== patch.business) delete doc.letterhead;
     France.updateHeader(doc, patch);
     Object.assign(doc, patch);
     render();
@@ -520,6 +530,8 @@ function rowBlock(r, a, b, g) {
     });
     html += components.join('');
   }
+  if (r.variants?.length)
+    html += '<div class="varInline" id="varInline'+a+'-'+b+'" '+attrs+'></div>';
   return html;
 }
 function render() {
@@ -662,13 +674,22 @@ function calculate() {
       priceRows[a][b] = net;
     });
   });
+  let deducted = 0n;
+  for (const x of doc.deductions || []) {
+    const n = BigInt(x.amount);
+    if (wasm.deduct(n, scaled(x.rate, 2)) !== 0n)
+      issue ||= 'La moins-value « '+x.reason+' » dépasse le HT retenu au même taux. Ouvrez Options et moins-values pour la corriger.';
+    deducted += n;
+  }
   const totals = [0, 1].map((o) => [0, 1, 2].map((field) => wasm.total(o, field)));
+  if (deducted && totals[0][0] === 0n) issue ||= 'Les moins-values doivent laisser un montant à facturer.';
   if (totals.flat().some((t) => t < 0n)) issue ||= 'Le montant dépasse la capacité de calcul.';
   const pair = (label, t, cls = '') =>
-    '<div class="pair ' + cls + '"><span>' + label + '</span><b>' + priceText(t) + '</b></div>';
+    '<div class="pair ' + cls + '"><span>' + label + '</span><b>' + monetary(t) + '</b></div>';
   const html = issue
     ? '<p class="error">' + esc(issue) + '</p>'
-    : pair('Total HT', totals[0][0]) +
+    : (deducted ? pair('Avant déductions HT', totals[0][0]+deducted) + pair('Moins-values HT', -deducted, 'varMinus') : '') +
+      pair('Total HT', totals[0][0]) +
       (France.exempt(doc)
         ? '<span>' + esc(France.vatLabel(doc, '')) + '</span>'
         : pair('TVA', totals[0][1])) +
@@ -681,7 +702,8 @@ function calculate() {
           )
         : '');
   $('summary').innerHTML = html;
-  lastResult = { issue, html, priceRows, totals };
+  lastResult = { issue, html, priceRows, totals, deducted };
+  Variants.inline(doc);
   summaryCosts();
 }
 function summaryCosts() {
@@ -716,6 +738,7 @@ function summaryCosts() {
     });
     fill(a, group);
   });
+  all.net -= lastResult.deducted;
   fill(-1, all);
   lastResult.groups = groups;
   lastResult.all = all;
@@ -757,6 +780,7 @@ function recapHTML() {
       ]),
       ['Retenu', ...financials(all)],
     ) +
+    Variants.footer(doc) +
     '<small>' +
     fees +
     '</small><h3>TVA et règlement</h3>' +
@@ -776,6 +800,7 @@ function vatBreakdown() {
         bases.set(r.tax, (bases.get(r.tax) || 0n) + lastResult.priceRows[a][b]);
     }),
   );
+  for (const x of doc.deductions || []) bases.set(x.rate, bases.get(x.rate) - BigInt(x.amount));
   return grid(
     ['Taux', 'Base HT', 'TVA', 'TTC'],
     vat
@@ -1039,15 +1064,17 @@ function info(newDoc) {
     let data = {};
     for (const name of ['title', 'ref', 'date', 'client', 'site', 'business'])
       data[name] = $('f-' + name).value.trim();
-    if (!data.title || !data.ref || !valid({ ...x, ...data }))
+    if (!data.title || !data.ref || !valid(changedHeader(x, data)))
       return ($('formError').textContent = 'Vérifiez le titre, la référence et la date.');
     if (fresh) return Hub.start({ ...x, ...data });
     if (!newDoc && linkedChange(data)) return ($('formError').textContent = linkedMessage);
     if (docs.some((d) => d.ref === data.ref && (newDoc || d !== doc)))
       return ($('formError').textContent = 'Cette référence existe déjà.');
+    if (newDoc && x.business === data.business && doc.letterhead) x.letterhead = clone(doc.letterhead);
     if (newDoc) useDoc({ ...x, ...data });
     else {
       remember(false);
+      if (doc.business !== data.business) delete doc.letterhead;
       France.updateHeader(doc, data);
       Object.assign(doc, data);
       closePanel();
@@ -1060,6 +1087,8 @@ function add(r, a = active[0], pos, focus = 'name') {
   const g = doc.groups[a];
   if (g.rows.length >= 500 || doc.groups.reduce((n, x) => n + x.rows.length, 0) >= 1500)
     return tell('Limite de lignes atteinte.');
+  if (r.variants?.length && !Variants.canAdd(doc, r))
+    return tell('Cette copie dépasserait 1 500 variantes. Retirez des variantes avant de dupliquer ce poste.');
   remember();
   view = 'lines';
   foldedRoot = false;
@@ -1209,6 +1238,7 @@ function menu(el, lot) {
       (doc.groups.length > 1 ? action('gdelete', 'Supprimer le lot', 'trash', 'danger') : '')
     : action('after', 'Insérer après · F9', 'plus') +
       action('duplicate', 'Dupliquer la ligne', 'copy') +
+      action('newVariant', 'Proposer une variante', 'layers') +
       action('toggle', v.option ? 'Inclure dans le devis' : 'Passer en option', 'layers') +
       action('hide', v.hidden ? 'Afficher à l’impression' : 'Masquer à l’impression', 'eye') +
       (b ? action('up', 'Monter', 'up') : '') +
@@ -1222,76 +1252,7 @@ function menu(el, lot) {
   pop.querySelector('button').focus({ preventScroll: true });
 }
 function sheet() {
-  const { html, priceRows } = lastResult;
-  let body = '';
-  doc.groups.forEach((g, a) => {
-    const fields = g.rows
-      .map((r, b) =>
-        r.hidden
-          ? ''
-          : Tender.isNote(r)
-            ? '<tr><td colspan="7">' + esc(r.name) + '</td></tr>'
-            : '<tr><td>' +
-              esc(r.name) +
-              (g.option || r.option ? ' <b>(option)</b>' : '') +
-              '</td><td>' +
-              esc(r.q) +
-              '</td><td>' +
-              esc(r.unit) +
-              '</td><td>' +
-              priceText(scaled(r.price, 2)) +
-              '</td><td>' +
-              esc(r.disc) +
-              ' %</td><td>' +
-              esc(France.vatLabel(doc, r.tax)) +
-              '</td><td>' +
-              priceText(priceRows[a][b]) +
-              '</td></tr>',
-      )
-      .join('');
-    if (fields)
-      body +=
-        '<tr class="sub' +
-        (g.pageBreak && body ? ' newQuotePage' : '') +
-        '"><td colspan="7">' +
-        esc([...(g.path || []), g.name].join(' › ')) +
-        '</td></tr>' +
-        fields;
-  });
-  return (
-    '<article class="page"><div class="pair"><b>' +
-    esc(doc.business || 'BatiCraft') +
-    '</b><span>' +
-    dateText(doc.date) +
-    '</span></div><h2>' +
-    esc(doc.title) +
-    '</h2><p>Devis ' +
-    esc(doc.ref) +
-    (Sales.supply().approvals.has(doc.ref) ? ' · Accord consigné' : ' · Brouillon') +
-    '</p><p>' +
-    esc([doc.client, doc.site].filter(Boolean).join(' · ')) +
-    '</p>' +
-    '<table><thead>' +
-    (doc.printHeading
-      ? '<tr class="quotePrintHeader"><th colspan="7">' + esc(doc.printHeading) + '</th></tr>'
-      : '') +
-    '<tr><th>Désignation</th><th>Qté</th><th>Unité</th><th>PU HT</th><th>Rem.</th><th>TVA</th><th>Total HT</th></tr></thead><tbody>' +
-    body +
-    '</tbody></table>' +
-    (doc.groups.some((g) => g.rows.some((r) => r.hidden))
-      ? '<p><small>Certaines lignes sont masquées. Les totaux tiennent compte de tous les postes retenus.</small></p>'
-      : '') +
-    France.paper(doc) +
-    (doc.terms ? '<p>Règlement · ' + esc(doc.terms) + '</p>' : '') +
-    (doc.validity ? '<p>Validité · ' + esc(doc.validity) + '</p>' : '') +
-    '<div class="printTotals">' +
-    html +
-    '</div><section class="breaks">' +
-    esc(doc.notes) +
-    '</section>' +
-    (doc.image ? '<img alt="Illustration du chantier" src="' + esc(doc.image) + '">' : '') +
-    '<footer>BatiCraft · Simulation de devis · Document de travail</footer></article>'
-  );
+  return Letterhead.sheet();
 }
 function printError() {
   if (!lastResult) return 'Le moteur est en cours de chargement.';
@@ -1392,6 +1353,7 @@ function act(k, el) {
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
+    Advances.handle(k, el) ||
     ClosingUI.handle(k, el) ||
     GeneralUI.handle(k, el) ||
     Cabinet.handle(k, el) ||
@@ -1417,7 +1379,10 @@ function act(k, el) {
   )
     return;
   if (Sales.handle(k, el)) return;
+  if (k === 'varPreview') return preview();
+  if (k === 'varLine') return Variants.handle(k, el);
   if (Sales.protect(k)) return tell('Ce devis est verrouillé. Dupliquez-le pour le modifier.');
+  if (Variants.handle(k, el)) return;
   switch (k) {
     case 'frApply':
       return changeView('lines');
@@ -1660,7 +1625,7 @@ function act(k, el) {
     case 'after':
       return add(line(), a, b + 1);
     case 'duplicate':
-      return add({ ...r }, a, b + 1);
+      return add(clone(r), a, b + 1);
     case 'delete':
       if (!r) return;
       remember();
