@@ -110,6 +110,34 @@ pub extern "C" fn add(
     })
 }
 
+// Le chiffrage d’une variante ne modifie aucun des deux paniers.
+#[no_mangle]
+pub extern "C" fn variant_net(qty: i64, price: i64, discount: i64) -> i64 {
+    if ![qty, price, discount].into_iter().all(valid) {
+        return ERROR;
+    }
+    Line {
+        quantity_milli: qty as u64,
+        unit_price_cents: price as u64,
+        discount_bps: discount as u64,
+        vat_bps: 0,
+    }
+    .net_cents()
+    .map_or(ERROR, output)
+}
+
+#[no_mangle]
+pub extern "C" fn deduct(amount: i64, vat: i64) -> i64 {
+    if !valid(amount) || !valid(vat) {
+        return ERROR;
+    }
+    QUOTES.with(|quotes| {
+        quotes.borrow_mut()[0]
+            .deduct(amount as u64, vat as u64)
+            .map_or(ERROR, |_| 0)
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn total(optional: i32, field: i32) -> i64 {
     QUOTES.with(|quotes| {

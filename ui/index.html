@@ -36,6 +36,7 @@
 <button data-act="invoices"><i data-icon="file"></i>Factures clients <span id="invoiceCount"></span></button>
 <button data-act="deadlines"><i data-icon="clock"></i>Échéances</button>
 <button data-act="payments"><i data-icon="wallet"></i>Règlements</button>
+<button data-act="advancesAll" id="advanceDirectory"><i data-icon="wallet"></i>Acomptes préparés</button>
 <button data-act="remit"><i data-icon="bank"></i>Remises en banque</button>
 <span class="sideGroup">Achats et stocks</span>
 <button data-act="purchases"><i data-icon="cart"></i>Commandes</button>
@@ -60,6 +61,7 @@
 <div id="tabs" aria-label="Parties du devis">
 <button data-act="tab" data-view="head">En-tête</button>
 <button data-act="tab" data-view="lines" aria-pressed="true">Lignes</button>
+<button data-act="tab" data-view="variants" aria-pressed="false">Options et moins-values</button>
 <button data-act="tab" data-view="foot">Pied</button>
 <button data-act="tab" data-view="france" aria-pressed="false">Mentions France</button>
 <button data-act="tab" data-view="attachments">Documents externes</button>
@@ -73,6 +75,8 @@
 <button data-act="section"><i data-icon="folder"></i>Tranche</button>
 <button data-act="sectionTree"><i data-icon="layers"></i>Lots</button>
 <button data-act="add"><i data-icon="plus"></i>Ligne</button>
+<button data-act="newOption" title="Ajouter un poste hors total"><i data-icon="layers"></i>Option</button>
+<button data-act="varDeduct" title="Déduire un montant du devis">Moins-value</button>
 <button data-act="catalog" title="Bibliothèque des ouvrages"><i data-icon="book"></i>Bibliothèque</button>
 <button data-act="tender" title="Importer un bordereau de prix ou une consultation"><i data-icon="upload"></i>Consultation</button>
 <button data-act="metre" title="Feuille de métré (F8)"><i data-icon="ruler"></i>Métré</button>
@@ -88,6 +92,7 @@
 <div class="row heading"><div></div><div>N°</div><div>Référence</div><div>Désignation</div><div>Déboursé</div><div>Quantité</div><div>Unité</div><div>Prix vente</div><div class="taxcol">Rem. %</div><div class="taxcol">TVA</div><div>Montant net</div><div></div></div>
 <div id="rows"></div></div></div>
 </section>
+<section class="view pane" id="variants" hidden></section>
 <section class="view pane" id="france" hidden></section>
 <section class="view pane" id="head" hidden></section>
 <section class="view pane" id="foot" hidden>
@@ -102,6 +107,7 @@
 </main>
 <main id="sales" tabindex="-1" hidden></main><footer class="commands" id="quoteCommands">
 <button class="btn primary" data-act="validate"><i data-icon="ok"></i>Valider</button>
+<button id="advanceButton" data-act="advances" class="btn" title="Préparer un acompte sans figer ce devis">Acomptes</button>
 <button id="transferButton" data-act="transferQuote" class="btn" title="Transférer le devis (F6)">Transférer</button>
 <button class="btn" data-act="save" title="Enregistrer une copie JSON"><i data-icon="download"></i>Enregistrer</button>
 <button class="btn" data-act="preview"><i data-icon="print"></i>Imprimer</button>

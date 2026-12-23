@@ -17,6 +17,7 @@ const files = [
   'hub',
   'sites',
   'planning',
+  'variants',
   'app',
 ];
 const scripts = await Promise.all(files.map((name) => load('../ui/' + name + '.js', 'utf8')));

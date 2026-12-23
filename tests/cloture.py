@@ -50,7 +50,7 @@ def check_closing(browser, url, errors, requests):
         assert loc('#clFinish').is_disabled()
         assert loc('[data-step]').count() == 6
         page.mouse.move(1, 1)
-        page.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'atelier.png', full_page=True)
+        page.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'fin-exercice.png', full_page=True)
         fit()
         loc('[data-target=docs]').click()
         assert loc('#clForm [data-key=FA-001]').count() == 1

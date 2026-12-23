@@ -28,7 +28,7 @@ const Progress = (() => {
   const cumulative = (net, rate) => (net * bp(rate) + 5000n) / 10000n;
   const clean = (s) => s.replace(/[\x00-\x1f\x7f]/g, ' ').trim();
   function basis(q) {
-    const rows = [];
+    const rows = [], allocation = [];
     wasm.reset();
     for (const [index, g] of q.groups.entries()) {
       if (g.option) continue;
@@ -45,8 +45,10 @@ const Progress = (() => {
           name: clean(r.name),
           net: String(net),
         });
+        if (q.deductions?.length) allocation.push({row: rows.at(-1), tax: France.tax(q,r)});
       }
     }
+    if (q.deductions?.length) Variants.allocate(q, allocation);
     checkBasis(rows);
     return rows;
   }

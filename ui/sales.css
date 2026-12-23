@@ -97,6 +97,31 @@
   margin-top: 5px;
   border-color: #bccccc;
 }
+#saleDeduction {
+  background: #f5f9f8;
+  border: 1px solid #cfddda;
+  border-radius: 8px;
+  margin: 14px 0;
+  padding: 10px 14px;
+}
+#saleDeduction .mvToggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 630;
+  color: #15574b;
+  cursor: pointer;
+}
+#mvApply { width: 16px; height: 16px; margin: 0; accent-color: #087352 }
+#mvFields p { font-size: 12px; color: #465e64; margin: 0; line-height: 1.5 }
+#mvFields .saleFields { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, 1.35fr) }
+@media (max-width: 760px) {
+  #mvFields .saleFields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
+  #mvFields label:first-child { grid-column: 1/-1 }
+}
+.mvMinus { color: #075b3c; min-width: 0; overflow-wrap: anywhere }
+.mvMinus b { white-space: nowrap }
 .saleFields input[readonly] {
   background: #edf1f2;
   color: #435962;

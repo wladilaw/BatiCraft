@@ -42,6 +42,8 @@ const Hub = (() => {
         const c = costOf(r);
         cost = c && cost != null ? cost + c[3] : null;
       }
+    for (const x of q.deductions || [])
+      if (wasm.deduct(BigInt(x.amount), scaled(x.rate, 2)) !== 0n) return null;
     const ht = wasm.total(0, 0),
       ttc = wasm.total(0, 2);
     return ht < 0n || ttc < 0n ? null : { ht, ttc, cost };
@@ -802,6 +804,7 @@ const Hub = (() => {
     );
   }
   function singleDoc(q) {
+    if (Sales.extended(q)) return { format: 'BatiCraft/Dossier-9', docs: [q], events: [], sites: [], slots: [], purchases: [] };
     const version = q.france?.contract?.process ? 6 : q.france?.contract ? 5 : q.france ? 4 : 2;
     return { format: 'BatiCraft/Dossier-' + version, docs: [q], events: [] };
   }

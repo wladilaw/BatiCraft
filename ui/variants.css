@@ -1,0 +1,50 @@
+.varPage {margin:auto;max-width:1180px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;container-type:inline-size}
+.varHead,.varActions,.varFoot p,.varCalc,.varInline > div {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.varHead,.varFoot p,.varCalc {justify-content:space-between}
+.varHead h2,.varHead h3,.varHead p {margin:0}
+.varHead h2 {font-size:23px;letter-spacing:-.03em}
+.varHead h3 {font-size:16px;letter-spacing:-.015em}
+.varHead p,.varItem small,.varInline {font-size:13px;color:#516863}
+.varHead p {margin-top:5px;line-height:1.55}
+.varHead > div {flex:1 1 270px;min-width:0;overflow-wrap:anywhere}
+.varActions {justify-content:flex-end;gap:8px}
+.varCard .varHead {padding:20px 22px}
+.varChoice {border-bottom:1px solid #d5e0dc}
+.varChoice:last-child {border-bottom:none}
+.varItem {padding:15px 22px;border-top:1px solid #e0e8e5;display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,auto) minmax(260px,auto);align-items:center;gap:20px}
+.varItem b,.varItem small {display:block;line-height:1.65;overflow-wrap:anywhere}
+.varItem strong,.varDiff,.varCalc strong,.varFoot b {font-variant-numeric:tabular-nums;white-space:nowrap}
+.varValue {text-align:right}
+.varBase {background:#f0f7f4;color:#123e36}
+.varBase .varLink {justify-self:end}
+.varPage .btn {padding:8px 13px;font-size:13px}
+.varLink {color:#00654e;background:transparent;border:0;text-decoration:underline;text-underline-offset:4px;padding:5px;cursor:pointer;font-size:13px}
+.varInline {background:#f3f8f6;padding:0 40px 0 124px}
+.varInline > div {padding:5px 0;gap:18px}
+.varText {flex:1;overflow-wrap:anywhere}
+.varLabel {display:inline-flex;font-weight:650;font-size:11px;padding:4px 8px;background:#dcece6;color:#195746;border-radius:4px}
+.varDiff,.varFoot b,#summary .varMinus b {color:#95500d}
+.varFoot {padding:12px 0}
+.varFoot p {margin:6px 0;overflow-wrap:anywhere}
+.varDialog {width:min(580px,95vw)}
+#varForm {display:grid;grid-template-columns:minmax(0,1fr);gap:15px;font-size:14px;line-height:1.5}
+#varForm p {margin:0;overflow-wrap:anywhere}
+#varForm label {display:grid;gap:6px;font-size:13px;font-weight:620;min-width:0}
+#varForm :is(input,select) {border:1px solid #bdceca;border-radius:6px;background:white;width:100%;font-size:14px;font-weight:450;min-width:0;padding:9px}
+.varCols {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.varCalc,.varError {background:#e8f4ee;padding:14px 16px;color:#0f523d;border-radius:8px;font-size:13px}
+.varError {background:#fff1df;color:#87410e}
+#varError:empty {display:none}
+#varForm .btn:disabled {opacity:.55}
+@container(max-width:780px){
+  .varItem {grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:14px 16px}
+  .varItem .varActions,.varBase .varLink {grid-column:1/-1;justify-self:start}
+  .varHead .varActions,.varItem .varActions {justify-content:start}
+  .varCard .varHead {padding:16px}
+}
+@container(max-width:430px){
+  .varItem {grid-template-columns:minmax(0,1fr)}
+  .varValue {text-align:left}
+  .varPage .btn {white-space:normal}
+}
+@media(max-width:480px){.varCols {grid-template-columns:1fr}#variants {padding:10px}}

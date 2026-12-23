@@ -12,6 +12,7 @@ const files = [
   'consumer',
   'france',
   'ledger',
+  'letterhead',
   'invoice-print',
   'supply',
   'supply-ui',
@@ -21,6 +22,8 @@ const files = [
   'hub',
   'sites',
   'planning',
+  'advances',
+  'variants',
   'app',
 ];
 const scripts = await Promise.all(files.map((name) => load('../ui/' + name + '.js', 'utf8')));
@@ -43,13 +46,16 @@ export function atelier() {
     querySelectorAll: () => [],
     addEventListener() {},
     getElementById(id) {
+      if (id === 'advTransferNote') return null;
       if (!elements.has(id))
         elements.set(id, {
           value: '',
           dataset: {},
           classList: { toggle() {} },
           querySelectorAll: () => [],
-          querySelector: () => ({}),
+          querySelector: () => ({remove(){}}),
+          insertAdjacentHTML() {},
+          addEventListener() {},
         });
       return elements.get(id);
     },

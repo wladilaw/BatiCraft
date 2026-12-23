@@ -17,6 +17,13 @@ const Sales = (() => {
   const acceptanceFormat = 'BatiCraft/Dossier-6';
   const siteFormat = 'BatiCraft/Dossier-7';
   const supplyFormat = 'BatiCraft/Dossier-8';
+  const extendedFormat = 'BatiCraft/Dossier-9';
+  const extended = (q) =>
+    !!(q.letterhead || q.deductions?.length || q.groups?.some((g) => g.rows.some((r) => r.variants?.length)));
+  const needsExtended = (rows, log, purchases) =>
+    rows.some(extended) ||
+    log.some((e) => Object.hasOwn(e, 'deduction') || Object.hasOwn(e, 'preDeposit')) ||
+    purchases.some((e) => ['preDeposit', 'dropDeposit'].includes(e?.op));
   const formats = [
     standardFormat,
     retainedFormat,
@@ -25,6 +32,7 @@ const Sales = (() => {
     acceptanceFormat,
     siteFormat,
     supplyFormat,
+    extendedFormat,
   ];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
@@ -238,11 +246,11 @@ const Sales = (() => {
   function checkFormat(data) {
     check(data && typeof data === 'object');
     check(
-      !Object.hasOwn(data, 'purchases') || data.format === supplyFormat,
+      !Object.hasOwn(data, 'purchases') || [supplyFormat, extendedFormat].includes(data.format),
       'Les achats nécessitent le format Dossier-8.',
     );
     check(
-      [siteFormat, supplyFormat].includes(data.format) ||
+      [siteFormat, supplyFormat, extendedFormat].includes(data.format) ||
         !['sites', 'slots', 'ops'].some((k) => Object.hasOwn(data, k)),
       'Les chantiers et le planning nécessitent un dossier de version 7.',
     );
@@ -253,12 +261,13 @@ const Sales = (() => {
     check(Array.isArray(data) || formats.includes(data.format));
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
-    const hasSupply = data.format === supplyFormat;
+    const v9 = data.format === extendedFormat;
+    const hasSupply = data.format === supplyFormat || v9;
     const withSites = data.format === siteFormat || hasSupply;
     if (hasSupply)
       check(
         Array.isArray(data.purchases) &&
-          data.purchases.length &&
+          (v9 || data.purchases.length) &&
           Array.isArray(data.sites) &&
           Array.isArray(data.slots),
         'Le journal d’achats ou les chantiers sont manquants.',
@@ -280,7 +289,13 @@ const Sales = (() => {
         [frenchFormat, contractFormat, acceptanceFormat].includes(data.format),
       'Ces mentions nécessitent un dossier de version 4.',
     );
-    const parsed = replay(wasm, rows, log, hasSupply ? data.purchases : []);
+    const purchases = hasSupply ? data.purchases : [];
+    const parsed = replay(wasm, rows, log, purchases);
+    if (typeof Advances !== 'undefined') Advances.verify(log, purchases);
+    check(
+      v9 || Array.isArray(data) || !needsExtended(rows, log, purchases),
+      'Ces options, en-têtes, moins-values ou préparations d’acompte nécessitent le format Dossier-9.',
+    );
     check(
       data.format !== standardFormat || !includesRetention(log),
       'Les retenues nécessitent un dossier de version 3.',
@@ -312,13 +327,14 @@ const Sales = (() => {
   }
   function serialize() {
     // Un ancien lecteur ne doit jamais enregistrer un dossier en perdant son planning.
-    if (supply?.log.length)
+    const v9 = needsExtended(docs, events, supply?.log || []);
+    if (supply?.log.length || v9)
       return JSON.stringify({
-        format: supplyFormat,
+        format: v9 ? extendedFormat : supplyFormat,
         docs,
         events,
         ...operations,
-        purchases: supply.log,
+        purchases: supply?.log || [],
       });
     if (operations.sites.length)
       return JSON.stringify({ format: siteFormat, docs, events, ...operations });
@@ -595,6 +611,7 @@ const Sales = (() => {
         ? 'Ce devis et ses mentions sont verrouillés par le chantier. Dupliquez le devis pour le modifier.'
         : 'Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.';
     $('invoiceCount').textContent = book?.papers.size || 0;
+    if (typeof Advances !== 'undefined') Advances.refresh(doc, chain);
   }
   const allowed = new Set([
     'tab',
@@ -640,6 +657,7 @@ const Sales = (() => {
   }
   function previewEvents(log) {
     const candidate = replay(wasm, docs, log, supply?.log || []);
+    if (typeof Advances !== 'undefined') Advances.verify(log, supply?.log || []);
     validateIssuer(operations.sites, docs, candidate);
     if (supply?.deliveries) Fulfilment.validate(supply.deliveries, candidate);
     if (supply?.approvals.size) Paperwork.dates(supply, candidate);
@@ -734,7 +752,39 @@ const Sales = (() => {
     const cancel = modal.querySelector('.actions [data-act=close]');
     if (cancel) cancel.textContent = 'Quitter';
   }
-  function transfer(q = doc, kind = 'invoice') {
+  function invoiceDeduction(q) {
+    const chain = book.chains.get(q.ref);
+    const amounts = new Map();
+    try {
+      const base = chain?.base || SalesBook.quotation(wasm, q);
+      for (const t of base.taxes) amounts.set(t.rate, t.ht);
+      if (chain?.progress)
+        for (const p of book.papers.values())
+          if (p.quote.ref === q.ref && p.kind === 'progress')
+            for (const t of p.taxes) amounts.set(t.rate, amounts.get(t.rate) - t.ht);
+    } catch {
+      // La prévisualisation précise les lignes du devis à rectifier.
+      return '';
+    }
+    const rates = [...amounts].filter(([, n]) => n > 0n).map(([rate, n]) =>
+      [rate, France.vatLabel(q, rate) + ' · ' + monetary(n) + ' HT']);
+    if (!rates.length) return '';
+    return (
+      '<label class="mvToggle"><input id="mvApply" type="checkbox" aria-controls="mvFields">' +
+      'Déduire une moins-value sur cette facture</label>' +
+      '<div id="mvFields" hidden><div class="saleFields">' +
+      inp('mvReason', 'Motif de la déduction', '', 'text', 'placeholder="Ex. Prestation non réalisée"') +
+      money('mvAmount', 'Montant HT à déduire (€)') +
+      menu('mvRate', 'TVA et base restante', rates) +
+      '</div><p>Saisissez un montant positif. Le devis reste inchangé. Pour les situations, la déduction s’applique au solde à 100 %.</p></div>'
+    );
+  }
+  function deductionBreakdown(inv) {
+    if (!inv.deduction) return '';
+    return line('HT avant moins-value de facture', inv.ht + inv.deduction.amount) +
+      line('Moins-value · ' + inv.deduction.reason, -inv.deduction.amount, 'mvMinus');
+  }
+  function transfer(q = doc, kind = 'invoice', pending = '') {
     const chain = book.chains.get(q.ref);
     if (chain?.final) {
       const last = [...book.papers.values()]
@@ -771,7 +821,8 @@ const Sales = (() => {
         inp('saleDate', 'Date de pièce', date, 'date') +
         inp('partyCode', 'Code tiers', partyOf(q), 'text', chain ? 'readonly' : '') +
         '</div>' +
-        '<div id="saleFields" class="saleFields"></div><div id="saleReview"></div>' +
+        '<div id="saleFields" class="saleFields"></div><div id="saleDeduction" hidden>' +
+        invoiceDeduction(q) + '</div><div id="saleReview"></div>' +
         (!locked(q) ? action('agreement', 'Consigner un accord avant le transfert', q.ref) : '') +
         '<p class="notice">Simulation locale. La validation fige cette pièce et verrouille son devis. Vous pourrez dupliquer le devis pour le modifier.</p>',
       'confirmSale',
@@ -818,6 +869,7 @@ const Sales = (() => {
             ) +
             money('retentionRate', 'Retenue de garantie (% du TTC)', '0') +
             inp('retentionDate', 'Libération prévisionnelle', '', 'date', 'disabled');
+      $('saleDeduction').hidden = type === 'deposit' || !$('mvApply');
       if ($('retentionDate')) suggestRelease();
       France.suggest('saleKind');
       if ($('policy') && chain?.policy) $('policy').disabled = true;
@@ -836,6 +888,7 @@ const Sales = (() => {
     $('saleKind').onchange = draw;
     modal.querySelector('.content').oninput = (e) => {
       if (e.target.id === 'saleKind') return;
+      if (e.target.id === 'mvApply') $('mvFields').hidden = !e.target.checked;
       if (e.target.id === 'retentionDate') e.target.dataset.manual = '1';
       if (e.target.id === 'saleDate') suggestRelease();
       if (e.target.id === 'retentionRate')
@@ -845,6 +898,7 @@ const Sales = (() => {
       France.suggest(e.target.id);
       updateSale();
     };
+    if (typeof Advances !== 'undefined') Advances.mount(q, pending);
     draw();
   }
   function saleEntry() {
@@ -856,6 +910,7 @@ const Sales = (() => {
       party: code('partyCode'),
       date: $('saleDate').value,
     };
+    if (typeof Advances !== 'undefined') Advances.attach(activeQuote, e);
     if (op === 'deposit') {
       const problem = Consumer.payment(wasm, activeQuote, e.date, true);
       check(!problem, problem);
@@ -865,6 +920,13 @@ const Sales = (() => {
         mode: $('depositMode').value,
         memo: $('depositMemo').value,
         cashed: e.date,
+      };
+    }
+    if ($('mvApply')?.checked) {
+      e.deduction = {
+        reason: $('mvReason').value.trim(),
+        amount: minor('mvAmount'),
+        rate: $('mvRate').value,
       };
     }
     if (op === 'progress') {
@@ -908,7 +970,8 @@ const Sales = (() => {
           ? '<p class="notice">Contrat absent. Le transfert fige le devis et empêchera tout nouveau règlement. Complétez Mentions France avant de continuer.</p>'
           : '') +
         '<div class="billReview">' +
-        line('Montant HT', inv.ht) +
+        deductionBreakdown(inv) +
+        line(inv.deduction ? 'Net HT' : 'Montant HT', inv.ht) +
         (France.exempt(inv.quote)
           ? '<span>' + esc(France.vatNote(inv.quote, inv.date)) + '</span>'
           : line('TVA', inv.vat)) +
@@ -1476,7 +1539,7 @@ const Sales = (() => {
             esc(r.ref),
             esc(r.q),
             esc(r.unit),
-            esc(r.price),
+            (r.deduction ? '−' : '') + esc(r.price),
             esc(r.disc),
             esc(France.vatLabel(q, r.tax)),
             monetary(r.net),
@@ -1527,6 +1590,7 @@ const Sales = (() => {
         ' · ' +
         dateText(inv.date) +
         '</h3>' +
+        deductionBreakdown(inv) +
         line('Total HT', inv.ht) +
         (France.exempt(inv.quote)
           ? '<span>' + esc(France.vatNote(inv.quote, inv.date)) + '</span>'
@@ -2059,6 +2123,8 @@ const Sales = (() => {
     handle,
     stageEntries,
     commitStage,
+    extended,
+    transfer,
     leave,
     serialize,
     load,

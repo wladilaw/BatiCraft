@@ -1,0 +1,43 @@
+.advDialog .content { overflow-x:hidden }
+.advDialog .advWrap,.advDialog #advForm { display:grid;grid-template-columns:minmax(0,1fr);gap:16px;overflow-wrap:anywhere }
+.advDialog .advWrap { font-size:14px;line-height:1.55 }
+.advDialog .advContext { font-weight:650;color:#23483f }
+.advDialog label { display:grid;gap:6px;color:#425d59;font-size:13px;font-weight:600 }
+.advDialog .advWrap input,.advDialog .advWrap select { width:100%;min-width:0;max-width:100%;color:#183733;background:#fff;border:1px solid #afc5be;border-radius:6px;padding:8px;font-size:14px }
+.advDialog .saleFields { margin:0 }
+.advDialog .advWrap p { margin:0 }
+.advDialog .advInfo,.advTransferNote { padding:13px 15px;border-radius:8px;background:#edf6f1;color:#294c40;font-size:13px;line-height:1.55 }
+.advTransferNote .btn { margin:0 6px }
+.advTransferNote label { display:flex;gap:9px;align-items:flex-start;margin-top:8px }
+.advTransferNote input { flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:#147754 }
+.advTools,.advActions,.advTools>div { display:flex;flex-wrap:wrap;align-items:center;gap:8px }
+.advTools { justify-content:space-between }
+.advTools>span,.advRow small { color:#526967;font-size:12px }
+.advActions { justify-content:flex-end }
+.advChosen,.advChosen:hover { background:#e4f4eb;color:#086442;border-color:#94baa7 }
+.advStats { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:8px;overflow:hidden;background:#f2f5f6 }
+.advStats>div { padding:13px;color:#485d60;font-size:12px }
+.advStats>div:last-child { background:#143f37;color:#fff }
+.advStats strong { display:block;font-variant-numeric:tabular-nums;font-size:17px }
+.advRow { display:grid;grid-template-columns:minmax(0,1fr) minmax(7rem,auto) auto;gap:14px;align-items:center;padding:15px 0;border-top:1px solid #e1e9e7 }
+.advRow strong { text-align:end;font-variant-numeric:tabular-nums }
+.advRow small { display:block;margin-top:3px }
+.advRow .advActions span { color:#5b6663;font-size:12px }
+.advCancel { color:#982f24 }
+#advanceDirectory .advCount { margin-left:auto;border-radius:5px;font-weight:650;padding:1px 5px;background:#ffffff25 }
+.advFoot { margin:6px }
+.advEmpty { padding:24px;text-align:center;color:#526967 }
+#advError:empty { display:none }
+@media (max-width:820px) {
+  .advRow { grid-template-columns:minmax(0,1fr) minmax(80px,auto) }
+  .advRow .advActions { grid-column:1/-1 }
+  .advStats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media (max-width:520px) {
+  .advDialog .advWrap .saleFields { grid-template-columns:minmax(0,1fr) }
+  .advStats strong { font-size:15px }
+  .advDialog .btn { padding:7px 10px;min-height:34px;height:auto;white-space:normal }
+  .advTransferNote .btn { margin:8px 0;display:block }
+}
+#advKeep:not([hidden]) { display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 }
+#advKeep small { color:#526967 }

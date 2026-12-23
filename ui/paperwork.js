@@ -2,7 +2,7 @@
 // Modèle de devis et déclaration manuelle d'un accord déjà reçu.
 const Paperwork = (() => {
   const { check } = SalesBook;
-  let pending = null;
+  let pending = null, readLetterhead = null;
   // Le devis sera en lecture seule après l'accord. Les prérequis du contrat
   // doivent donc être satisfaits avant d'enregistrer la déclaration.
   function verify(e) {
@@ -125,9 +125,9 @@ const Paperwork = (() => {
   function template() {
     check(!Sales.locked(), 'Dupliquez le devis pour modifier sa présentation.');
     show(
-      'Présentation du devis',
-      '<div class="fields">' +
-        field('paperHeading', 'En-tête imprimé', doc.printHeading || '', 'text', true) +
+      'Présentation des devis et factures',
+      Letterhead.form(doc) + '<div class="fields">' +
+        field('paperHeading', 'Titre répété au-dessus des lignes', doc.printHeading || '', 'text', true) +
         '<label class="full">Commencer une nouvelle page avant<select id="pageStart"><option value="">Laisser le navigateur paginer</option>' +
         doc.groups
           .map((g, i) =>
@@ -146,6 +146,8 @@ const Paperwork = (() => {
       'templateSave',
       'Appliquer et prévisualiser',
     );
+    modal.className='lh-modal';
+    readLetterhead=Letterhead.edit(doc);
   }
   function handle(k, el) {
     try {
@@ -161,9 +163,13 @@ const Paperwork = (() => {
           break;
         case 'templateSave': {
           check(!Sales.locked(), 'Ce devis est verrouillé.');
+          const profile=readLetterhead();
           const heading = $('f-paperHeading').value.trim(),
             start = Number($('pageStart').value);
           remember();
+          readLetterhead=null;
+          if (profile) doc.letterhead=profile;
+          else delete doc.letterhead;
           if (heading) doc.printHeading = heading;
           else delete doc.printHeading;
           for (const [i, g] of doc.groups.entries())
@@ -178,7 +184,8 @@ const Paperwork = (() => {
           return false;
       }
     } catch (error) {
-      if (modal.open && $('agreeError')) $('agreeError').textContent = error.message;
+      if (modal.open && $('lhError')) $('lhError').textContent = error.message;
+      else if (modal.open && $('agreeError')) $('agreeError').textContent = error.message;
       else tell(error.message);
     }
     return true;

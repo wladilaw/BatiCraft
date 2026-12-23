@@ -64,6 +64,8 @@ const Supply = (() => {
     );
   };
   const types = {
+    preDeposit: 'data',
+    dropDeposit: 'data',
     assetNew: 'data',
     assetRetire: 'data',
     clCount: 'data',
@@ -268,6 +270,10 @@ const Supply = (() => {
     const supplierDeliveries = new Map();
     for (const [i, e] of log.entries()) {
       if (e.op === 'void') continue;
+      if (e.op === 'preDeposit' || e.op === 'dropDeposit') {
+        check(typeof Advances !== 'undefined', 'Préparations d’acompte indisponibles.');
+        continue; // Le rapprochement avec les reçus intervient une fois le journal relu.
+      }
       if (e.op === 'assetNew' || e.op === 'assetRetire') {
         check(assets && accounting, 'Registre des immobilisations indisponible.');
         Assets.apply(assets, e, accounting);
@@ -628,6 +634,9 @@ const Supply = (() => {
         }
     for (const ref of parties.keys())
       check(!places.has(ref), 'Détachez ce devis avant de créer son chantier.');
+    // Les préparations n’appartiennent ni aux stocks ni aux encaissements.
+    const advanceRefs = typeof Advances === 'undefined' ? new Set() :
+      Advances.verify(ledger?.receipts?.values() || [], log, quotes, ledger).refs;
     if (accounting && typeof Cutoff !== 'undefined') Cutoff.checkPairs(log, accounting);
     if (deliveries && ledger) Fulfilment.validate(deliveries, ledger);
     for (const state of [maintenance, deliveries, progress])
@@ -635,6 +644,7 @@ const Supply = (() => {
     return {
       log,
       cabinet,
+      advanceRefs,
       accounting,
       assets,
       closing,

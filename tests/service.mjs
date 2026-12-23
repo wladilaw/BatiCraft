@@ -7,7 +7,7 @@ const load = (name, encoding = 'utf8') =>
   readFile(new URL('../' + name, import.meta.url), encoding);
 const { instance } = await WebAssembly.instantiate(await load('target/bridge.wasm', null), {});
 const scripts = await Promise.all(
-  ['acceptance', 'consumer', 'france', 'ledger', 'supply', 'service', 'app'].map((f) =>
+  ['acceptance', 'consumer', 'france', 'ledger', 'supply', 'service', 'variants', 'app'].map((f) =>
     load('ui/' + f + '.js'),
   ),
 );
