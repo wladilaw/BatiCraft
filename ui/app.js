@@ -1117,7 +1117,7 @@ function info(newDoc) {
       field('clientAddress', 'Adresse du client', x.clientAddress || '') +
       field('clientEmail', 'E-mail du client', x.clientEmail || '', 'email') +
       field('clientPhone', 'Téléphone du client', x.clientPhone || '', 'tel') +
-      field('site', 'Lieu des travaux', x.site) +
+      field('site', 'Lieu des travaux', x.site, 'text', true) +
       field('business', 'Votre entreprise', x.business, 'text', true) +
       '<p id="formError" class="full error"></p></form>',
     'submit',

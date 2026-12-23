@@ -84,7 +84,7 @@ const SalesBook = (() => {
     return {
       deduction: true,
       name: 'Moins-value · ' + reason,
-      group: invoice ? 'Déduction sur facture' : 'Déduction au devis',
+      group: invoice ? 'Moins-value sur cette facture' : 'Moins-values',
       ref: 'MV',
       unit: 'forfait',
       q: '1',
