@@ -964,7 +964,8 @@ const Sales = (() => {
       if ($('retentionDate')) suggestRelease();
       France.suggest('saleKind');
       if ($('policy') && chain?.policy) $('policy').disabled = true;
-      SituationLines.mount(type === 'progress' ? q : null, chain, updateSale);
+      if (typeof SituationLines !== 'undefined')
+        SituationLines.mount(type === 'progress' ? q : null, chain, updateSale);
       updateSale();
     };
     function suggestRelease() {
