@@ -4,6 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile
 from io import BytesIO
 import json
+import re
 
 
 def check_closing(browser, url, errors, requests):
@@ -70,8 +71,29 @@ def check_closing(browser, url, errors, requests):
             assert 'Contrôle ventes' in archive.read('TVA.csv').decode()
         assert not page.evaluate('localStorage.length')
 
-        # L'exercice précédent comporte seulement une prime d'assurance annuelle fictive.
+        # Le comptage distingue l'absence de saisie d'un zéro et ne crée aucun mouvement.
+        tab('stock')
+        loc('[aria-label="Compter CIM-25 · Dépôt"]').click()
+        loc('#clActual').fill('19')
+        assert '-1 u' in loc('#clDelta').inner_text()
+        assert loc('#clMemo').evaluate('el => el.required')
+        loc('#clMemo').fill('Sac abîmé <fictif>')
+        loc('#clSave').click()
+        loc('#clStockSummary').filter(has_text=re.compile(r'1 écart')).wait_for()
+        assert not loc('.clCountNote fictif').count()
+        assert 'Sac abîmé <fictif>' in download('#clCount').decode()
         data = backup()
+        assert data['purchases'][-1]['op'] == 'clCount'
+        assert data['purchases'][-1]['data']['actual'] == '19000'
+        page.reload()
+        review()
+        tab('stock')
+        loc('[aria-label="Compter CIM-25 · Dépôt"]').click()
+        assert loc('#clActual').input_value() == '19'
+        assert loc('#clMemo').input_value() == 'Sac abîmé <fictif>'
+        close_modal()
+
+        # L'exercice précédent comporte seulement une prime d'assurance fictive.
         def leg(code, name, debit, credit):
             return dict(account=code, accountName=name, debit=debit, credit=credit, party='', name='')
         data['purchases'].append(dict(

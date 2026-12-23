@@ -60,7 +60,10 @@
 .clTotals strong { font-size:21px;margin-top:3px }
 #clContent > .hubCard > .clWarnings { padding:15px 20px;color:#704717;background:#fff8eb }
 .clMoney { font-variant-numeric:tabular-nums }
-.clGrid .clLink { min-height:24px }
+.clGrid .clLink { min-height:30px }
+.clGrid .clCountNote { display:block;margin-top:6px;max-width:22ch;white-space:normal;overflow-wrap:anywhere }
+.clGrid [data-count-row] { white-space:nowrap }
+.clGrid td { font-variant-numeric:tabular-nums }
 .clShortcuts { display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:18px 20px;justify-content:space-between;font-size:13px }
 .clShortcuts h3 { margin:0;font-size:16px;letter-spacing:-.02em }
 .clShortcuts small { display:block;color:var(--muted);font-size:12px;margin-top:4px }

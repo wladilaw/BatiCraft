@@ -206,7 +206,7 @@ test('FIN-004 · inventaire à date et conservation des valeurs sur un transfert
   const sheet=Closing.countCsv({d:{to},stock});
   assert.ok(sheet.includes('Quantité comptée'));
   const detail=sheet.split('\r\n').find(row=>row.includes('"EX-D101";"CIM-25"'));
-  assert.ok(detail.endsWith(';"5";60,00;""'));
+  assert.ok(detail.endsWith(';"5";60,00;"";"";"À compter";"";""'));
   assert.equal(Closing.inventory(replay([...itemLog,move,outgoing]),'2026-02-01').value,stock.value-2400n);
 });
 
@@ -299,4 +299,126 @@ test('FIN-005 · reprise manquante, modification tardive et réouverture invalid
   assert.equal(Closing.inventory({moves:[],items:new Map(),log:[
     {op:'freight',date:to,ref:'TRANSPORT'},{op:'void',date,source:'TRANSPORT'},
   ]},to).issues.length,0);
+});
+
+// Comptage physique de la revue. Les mouvements et valeurs du stock opérationnel
+// doivent rester inchangés jusqu’à une éventuelle régularisation dans les stocks.
+const counted=(ref,patch={},date=to)=>({
+  op:'clCount',ref,date,data:{from,code:'CIM-25',site:move.to,
+    theory:'5000',actual:'4321',memo:'Sac entamé à contrôler',...patch},
+});
+const physicalRow=(c,site=move.to)=>c.stock.rows.find(r=>r.code==='CIM-25'&&r.site===site);
+
+test('FIN-004 · comptage par lieu et par exercice, sans modification du stock ni des comptes',async()=>{
+  const base=[fees,...itemLog,move], before=await build(base);
+  const site=counted('CPT-1',{},'2025-12-19');
+  const depot=counted('CPT-2',{site:'Dépôt',theory:'15000',actual:'15000',memo:''});
+  const events=[...base,site,depot];
+  const c=await build(events);
+  assert.notEqual(c.stamp,before.stamp);
+  assert.equal(physicalRow(c).count.ref,site.ref);
+  assert.equal(physicalRow(c).count.data.actual,'4321');
+  assert.equal(physicalRow(c).stale,false);
+  assert.equal(physicalRow(c,'Dépôt').count.ref,depot.ref);
+  assert.equal(physicalRow(c,'Dépôt').stale,false);
+  assert.equal(physicalRow(c).qty,5000n);
+  assert.equal(physicalRow(c).value,6000n);
+  assert.equal(c.stock.value,before.stock.value);
+  assert.deepEqual(c.d.rows,before.d.rows);
+  const restored=await build(JSON.parse(JSON.stringify(events)));
+  assert.equal(restored.stamp,c.stamp);
+  assert.equal(physicalRow(restored).count.data.memo,site.data.memo);
+  const next=await build(events,'2026-01-01','2027-01-03');
+  assert.ok(!physicalRow(next).count);
+  assert.ok(!physicalRow(next,'Dépôt').count);
+});
+
+test('FIN-004 · quantité en millièmes, zéro réel et borne haute, rejet des valeurs non canoniques',()=>{
+  const base=[fees,...itemLog,move];
+  const attempt=patch=>replay([...base,counted('CPT-1',patch)]);
+  for(const field of ['actual','theory']) {
+    for(const value of [0,null,false,[],{},'', ' 1','1 ','01','-1','+1','1.2','1,2','1e3','1000000000000'])
+      assert.throws(()=>attempt({[field]:value}),field+' '+JSON.stringify(value));
+  }
+  for(const patch of [
+    {memo:''},{memo:'   '},{memo:null},{memo:'deux\nlignes'},
+    {memo:'x'.repeat(241)},{from:'2025-01-02'},{site:null},{code:''},
+    {value:'6000'},{stale:false},
+  ]) assert.throws(()=>attempt(patch),JSON.stringify(patch));
+  assert.doesNotThrow(()=>attempt({actual:'0',memo:'Lot entièrement consommé'}));
+  assert.doesNotThrow(()=>attempt({actual:'999999999999',memo:'Recomptage demandé'}));
+  assert.doesNotThrow(()=>attempt({actual:'5000',memo:''}));
+});
+
+test('FIN-004 · un mouvement antidaté rend le comptage obsolète, une nouvelle saisie le remplace',async()=>{
+  const initial=[fees,...itemLog,counted('CPT-1',{site:'Dépôt',theory:'20000',actual:'20000',memo:''})];
+  const valid=await build(initial);
+  assert.equal(physicalRow(valid,'Dépôt').stale,false);
+  const later=await build([...initial,outgoing]);
+  assert.equal(physicalRow(later,'Dépôt').stale,false);
+  const crossed=await build([...initial,move]);
+  assert.equal(physicalRow(crossed,'Dépôt').qty,15000n);
+  assert.equal(physicalRow(crossed,'Dépôt').count.data.theory,'20000');
+  assert.equal(physicalRow(crossed,'Dépôt').stale,true);
+  assert.notEqual(crossed.stamp,valid.stamp);
+  const correction=counted('CPT-2',{site:'Dépôt',theory:'15000',actual:'15000',memo:''},today);
+  const updated=await build([...initial,move,correction]);
+  assert.equal(physicalRow(updated,'Dépôt').stale,false);
+  assert.equal(physicalRow(updated,'Dépôt').count.ref,correction.ref);
+  assert.ok(!physicalRow(updated).count);
+  assert.notEqual(crossed.stamp,updated.stamp);
+});
+
+test('FIN-004 · la feuille exportée distingue un zéro compté d’une case encore vide',async()=>{
+  const base=[fees,...itemLog,move];
+  const parse=c=>{
+    const [header,...lines]=Closing.countCsv(c).trim().split('\r\n').map(row=>row.split(';'));
+    const index=header.indexOf('"Quantité comptée"');
+    assert.ok(index>=0);
+    return site=>lines.find(r=>r[1]==='"'+site+'"'&&r[2]==='"CIM-25"')[index];
+  };
+  const countedSheet=await build([...base,counted('CPT-1')]);
+  assert.equal(parse(countedSheet)(move.to),'"4,321"');
+  assert.equal(parse(countedSheet)('Dépôt'),'""');
+  const zero=counted('CPT-2',{actual:'0',memo:'Lot manquant'});
+  const adjusted=await build([...base,counted('CPT-1'),zero]);
+  assert.equal(parse(adjusted)(move.to),'"0"');
+  assert.equal(physicalRow(adjusted).qty,5000n);
+});
+
+test('FIN-004 · revue terminée, le comptage exige une réouverture motivée',async()=>{
+  const base=[fees,...itemLog,move];
+  const c=await build(base);
+  const all=c.stock.rows.map((r,i)=>counted('CPT-'+i,{
+    code:r.code,site:r.site,theory:String(r.qty),actual:String(r.qty),memo:'',
+  }));
+  const events=await complete([...base,...all]);
+  const change=counted('CPT-FIN',{},today);
+  assert.throws(()=>replay([...events,change]));
+  const resumed=await build([...events,reopen,change]);
+  assert.equal(physicalRow(resumed).count.ref,change.ref);
+  assert.equal(resumed.checked,0);
+});
+
+test('FIN-004 · un chantier vidé après précomptage reste visible jusqu’à confirmation du zéro',async()=>{
+  const past=counted('CPT-1',{},'2025-11-02');
+  const log=[fees,...itemLog,move,past];
+  const before=await build(log);
+  assert.equal(before.stock.checked,1);
+  assert.equal(before.stock.differences,1);
+  assert.equal(physicalRow(before).delta,-679n);
+  const empty=[...log,{...outgoing,date:'2025-12-01',site:move.to,qty:'5000'}];
+  const review=await build(empty);
+  assert.equal(physicalRow(review).qty,0n);
+  assert.equal(physicalRow(review).count.ref,past.ref);
+  assert.equal(physicalRow(review).stale,true);
+  assert.equal(review.stock.checked,0);
+  assert.equal(review.stock.differences,0);
+  assert.ok(review.blockers.some(m=>m.includes('stock')));
+  assert.ok(Closing.countCsv(review).includes('"4,321";"";"À reprendre";"2025-11-02"'));
+  const corrected=await build([...empty,counted('CPT-2',{theory:'0',actual:'0',memo:''})]);
+  assert.equal(physicalRow(corrected).stale,false);
+  assert.equal(corrected.stock.checked,1);
+  assert.equal(corrected.stock.differences,0);
+  assert.equal(corrected.stock.issues.length,0);
 });

@@ -25,16 +25,23 @@ const Closing = (() => {
   }
   function apply(state,e) {
     const x=e.data;
-    const review=e.op==='clReview',finish=e.op==='clFinish';
-    const keys=review?['from','stamp','task','done','memo']:finish?
+    const review=e.op==='clReview',finish=e.op==='clFinish',count=e.op==='clCount';
+    const keys=count?['from','code','site','theory','actual','memo']:review?['from','stamp','task','done','memo']:finish?
       ['from','stamp','memo']:['from','source','memo'];
-    check((review||finish||e.op==='clReopen')&&fields(x,keys)&&clean(x.memo,240)&&
+    check((count||review||finish||e.op==='clReopen')&&fields(x,keys)&&clean(x.memo,240)&&
       isDate(e.date)&&typeof e.ref==='string'&&/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(e.ref)&&!state.refs.has(e.ref),
       'Événement de revue invalide.');
     const {from,to}=period(x.from);
-    const p=state.periods.get(from)||{history:[],checks:new Map(),finish:null};
+    const p=state.periods.get(from)||{history:[],checks:new Map(),counts:new Map(),finish:null};
     check(!p.history.length||e.date>=p.history.at(-1).date,'Date antérieure à la dernière étape de revue.');
-    if(review||finish) {
+    if(count) {
+      check(!p.finish,'Rouvrez la revue avant de modifier le comptage.');
+      const valid=n=>typeof n==='string'&&/^(0|[1-9]\d{0,11})$/.test(n);
+      check(clean(x.code,32)&&x.code&&clean(x.site,140)&&x.site&&valid(x.actual)&&valid(x.theory),
+        'Vérifiez l’article, l’emplacement et les quantités du comptage.');
+      check(x.actual===x.theory||x.memo,'Expliquez l’écart entre le comptage et le stock théorique.');
+      p.counts.set(JSON.stringify([x.code,x.site]),e);
+    } else if(review||finish) {
       check(!p.finish,'Rouvrez la revue avant de la modifier.');
       check(typeof x.stamp==='string'&&/^[a-f0-9]{64}$/.test(x.stamp),'Version du dossier invalide.');
       if(review) {
@@ -103,8 +110,28 @@ const Closing = (() => {
     for(const e of supply.log)
       if(e.op==='void'&&e.date>to&&originals.has(e.source)&&originals.get(e.source).op!=='freight')
         warnings.add('Annulation postérieure de '+e.source+'. Vérifiez l’inventaire historique avec le mouvement initial.');
-    const rows=[...balances.values()].filter(r=>r.qty||r.value);
-    return {rows,value:sum(rows,r=>r.value),issues:[...warnings]};
+    const counts=new Map();
+    for(const [from,p] of supply.closing?.periods||[]){
+      if(period(from).to===to)for(const [k,e] of p.counts)counts.set(k,e);
+    }
+    // Une annulation ou une sortie ultérieure peut faire disparaître la ligne
+    // théorique. Conserver alors le constat physique pour pouvoir le revoir.
+    for(const {data:{site,code}} of counts.values()){
+      const k=code+'/'+(site==='Dépôt'?'':site),item=supply.items.get(code);
+      if(!balances.has(k))balances.set(k,{code,label:item?.name||code,site,unit:item?.unit||'',qty:0n,value:0n});
+    }
+    const rows=[];
+    let checked=0,differences=0;
+    for(const r of balances.values()){
+      const count=counts.get(JSON.stringify([r.code,r.site]))||null;
+      if(!r.qty&&!r.value&&!count)continue;
+      const stale=!!count&&count.data.theory!==String(r.qty);
+      const delta=count?BigInt(count.data.actual)-r.qty:null;
+      if(stale)warnings.add('Nouveau comptage à confirmer pour '+r.code+' · '+r.site+'. Le stock théorique a changé.');
+      if(count&&!stale){checked++;if(delta)differences++;}
+      rows.push({...r,count,stale,delta});
+    }
+    return {rows,checked,differences,value:sum(rows,r=>r.value),issues:[...warnings]};
   }
   function existingOpening(d,plan) {
     return [...d.manual.records.values()].filter(e=>e.journal==='AN'&&e.date===plan.date&&
@@ -199,9 +226,12 @@ const Closing = (() => {
     return Carry.entries(c.d,c.plan)[0];
   }
 
-  const countCsv=c=>CabPack.csv([['Au','Lieu','Code','Article','Unité','Quantité théorique','Valeur HT EUR','Quantité comptée'],
-    ...c.stock.rows.map(r=>[c.d.to,r.site,r.code,r.label,r.unit,Supply.qty(r.qty),r.value,'']),
-      ...c.stock.issues.map(note=>[c.d.to,'À vérifier','',note,'','','',''])]);
+  const countCsv=c=>CabPack.csv([['Au','Lieu','Code','Article','Unité','Quantité théorique','Valeur HT EUR','Quantité comptée',
+      'Écart quantité','Contrôle','Saisi le','Note'],
+    ...c.stock.rows.map(r=>[c.d.to,r.site,r.code,r.label,r.unit,Supply.qty(r.qty),r.value,
+      r.count?Supply.qty(r.count.data.actual):'',r.count&&!r.stale?Supply.qty(r.delta):'',
+      !r.count?'À compter':r.stale?'À reprendre':r.delta?'Écart expliqué':'Concordant',r.count?.date,r.count?.data.memo]),
+    ...c.stock.issues.map(note=>[c.d.to,'À vérifier','',note,'','','','','','','',''])]);
   function archive(c,supply) {
     const {d,plan,vat,statements}=c;
     const csv=CabPack.csv;
@@ -222,7 +252,8 @@ const Closing = (() => {
         ...c.assets.issues.map(x=>['Immobilisations',x.ref,x.reason]),...c.stock.issues.map(x=>['Inventaire','',x])])],
       ['Historique.csv',csv([['Date','Référence','Action','Contrôle','Note'],
         ...c.history.map(e=>[e.date,e.ref,e.op==='clFinish'?'Revue terminée':e.op==='clReopen'?'Réouverture':
-          e.data.done?'Contrôle effectué':'Contrôle à reprendre',tasks[e.data.task]||'',e.data.memo])])],
+          e.op==='clCount'?'Comptage':e.data.done?'Contrôle effectué':'Contrôle à reprendre',
+          e.op==='clCount'?e.data.code+' · '+e.data.site+' · '+Supply.qty(e.data.actual)+' sur '+Supply.qty(e.data.theory):tasks[e.data.task]||'',e.data.memo])])],
       ['Inventaire.csv',countCsv(c)],
       ['Grand-livre.csv',General.ledgerCsv(d.rows)],['Balance.csv',General.trialCsv(d)],
       ['Etats.csv',Statements.csv(d)],['TVA.csv',VatControl.csv(d,vat)],

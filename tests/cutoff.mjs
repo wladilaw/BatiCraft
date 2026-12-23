@@ -94,6 +94,8 @@ test('FIN-006 · une seule régularisation par ligne même en changeant les date
   assert.throws(()=>replay([charge,...pair,...other]),/double/);
   const reversed={op:'glReverse',ref:'ANNUL',date:to,data:{source:charge.ref,memo:'Correction'}};
   assert.equal(Cutoff.sources(build([charge,reversed])).length,0);
+  assert.throws(()=>replay([charge,...pair,reversed]),/contrepassée/);
+  assert.doesNotThrow(()=>replay([charge,...pair,{...reversed,date:today}]));
 });
 
 test('FIN-006 · l’import rejette le lot incomplet, les montants altérés et le faux lien source',()=>{
@@ -123,6 +125,22 @@ test('FIN-006 · seule la charge HT est ventilée sur une facture fournisseur av
   assert.equal(changed.totals.find(t=>t.account==='445660').balance,6552n);
   assert.equal(changed.totals.find(t=>t.account==='401000').balance,-39312n);
   assert.equal(changed.totals.find(t=>t.account==='601000').balance,16380n);
+});
+
+test('FIN-006 · la facture doit exister au grand livre et conserver son compte à la saisie',()=>{
+  const purchases=Supply.example(start);
+  const review={op:'cabReview',ref:'R1',date:to,source:'FA-001',side:'buy',tax:'6552',memo:'',file:null,state:'todo'};
+  const d=build([...purchases,review]);
+  const [entry,undo]=Cutoff.entries(d,propose(d),today,next);
+  assert.throws(()=>replay([...purchases,entry,undo,review]),/revue de TVA/);
+  const change={op:'cabProfile',ref:'P1',date:to,name:'Test',folder:'',email:'',
+    accounts:{...d.accounts,material:'601100'}};
+  assert.throws(()=>replay([...purchases,review,change,entry,undo]),/compte de la facture/);
+  assert.doesNotThrow(()=>replay([...purchases,review,entry,undo,change]));
+  const custom=build([...purchases,review,change]);
+  const pair=Cutoff.entries(custom,propose(custom),today,next);
+  assert.equal(pair[0].data.lines[1].account,'601100');
+  assert.doesNotThrow(()=>replay([...purchases,review,change,...pair]));
 });
 
 test('FIN-006 · simulation seule avant échéance ou hors champ et CSV sans formule injectée',()=>{

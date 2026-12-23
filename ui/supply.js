@@ -66,6 +66,7 @@ const Supply = (() => {
   const types = {
     assetNew: 'data',
     assetRetire: 'data',
+    clCount: 'data',
     clReview: 'data',
     clFinish: 'data',
     clReopen: 'data',
@@ -272,8 +273,12 @@ const Supply = (() => {
         Assets.apply(assets, e, accounting);
         continue;
       }
-      if (['clReview','clFinish','clReopen'].includes(e.op)) {
+      if (['clReview','clFinish','clReopen','clCount'].includes(e.op)) {
         check(closing, 'Suivi de clôture indisponible.');
+        if (e.op === 'clCount') {
+          check(items.has(e.data?.code) && (e.data.site === 'Dépôt' || places.has(e.data.site)),
+            'Article ou emplacement du comptage introuvable.');
+        }
         Closing.apply(closing, e);
         continue;
       }

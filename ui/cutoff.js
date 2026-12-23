@@ -19,7 +19,7 @@ const Cutoff=(()=>{
   // Les dotations et extournes ne constituent pas une nouvelle facture à étaler.
   function sources(d){
     return d.rows.filter(r=>r.debit>0n&&/^6\d{5,9}$/.test(r.account)&&
-      (r.journal==='AC'||(r.journal==='OD'&&!r.source&&!d.manual.reversed.has(r.ref)&&
+      ((r.journal==='AC'&&r.id==='AC/'+r.ref+'/1')||(r.journal==='OD'&&!r.source&&!d.manual.reversed.has(r.ref)&&
         !/^(?:BC-AM|BC-CCA)\//i.test(r.pieceRef))));
   }
   function allowed(code){
@@ -68,9 +68,16 @@ const Cutoff=(()=>{
   // À l’import, retrouver la ligne primaire dans le journal, jamais dans
   // les totaux de l’interface. Les deux événements doivent rester adjacents.
   function checkPairs(log,manual){
-    if(!manual)return;
-    const used=new Set(),origins=new Map();
+    if(!manual||!log.some(e=>e.op==='glEntry'&&tagged(e.data.piece)))return;
+    const used=new Set(),origins=new Map(),vendors=new Map(),orders=new Map(),taxes=new Map();
+    let accounts=Postings.defaults;
     for(const [i,e] of log.entries()){
+      // Reconstituer le compte et la revue disponibles à la saisie de la
+      // charge, même si le plan de comptes a été modifié par la suite.
+      if(e.op==='cabProfile')accounts=e.accounts;
+      if(e.op==='vendor')vendors.set(e.code,e.kind);
+      if(e.op==='order')orders.set(e.ref,vendors.get(e.vendor)==='subcontractor'?'service':'material');
+      if(e.op==='cabReview'&&e.side==='buy')taxes.set(e.source,e.tax);
       if(e.op==='bill'||e.op==='glEntry')origins.set(e.ref,e);
       if(e.op!=='glEntry'||!tagged(e.data.piece))continue;
       const [,journal,ref,index,start,end]=e.data.piece.split('/');
@@ -84,18 +91,22 @@ const Cutoff=(()=>{
       let amount;
       if(journal==='AC'){
         check(src.op==='bill'&&index==='1','Facture d’achat d’origine introuvable.');
+        const type=orders.get(src.order),tax=taxes.get(ref);
+        check(cr.account===accounts[type]&&tax&&!(type==='service'&&tax==='0'),
+          'Vérifiez le compte de la facture fournisseur et sa revue de TVA.');
         amount=BigInt(src.amount);
       }else{
         check(journal==='OD'&&src.op==='glEntry'&&src.data.journal==='OD'&&
           !/^(?:BC-AM|BC-CCA)\//i.test(src.data.piece),'Charge d’origine invalide.');
         const line=src.data.lines[Number(index)-1];
-        check(line&&line.account===cr.account&&!manual.reversed.has(src.ref),
+        const correction=manual.records.get(manual.reversed.get(src.ref));
+        check(line&&line.account===cr.account&&(!correction||correction.date>e.date),
           'Charge absente ou déjà contrepassée. Vérifiez la régularisation.');
         amount=BigInt(line.debit);
       }
       const p=compute(amount,start,end,e.date);
       check(e.data.journal==='OD'&&e.data.pieceDate===e.date&&e.data.lines.length===2&&
-        dr.account===account&&allowed(cr.account)&&!dr.party&&!cr.party&&p.deferred>0n&&
+        dr.account===account&&!Object.values(accounts).includes(account)&&allowed(cr.account)&&!dr.party&&!cr.party&&p.deferred>0n&&
         dr.debit===String(p.deferred)&&cr.credit===dr.debit,'Comptes ou montant de régularisation invalides.');
       check(pair?.op==='glReverse'&&pair.data.source===e.ref&&pair.date===p.reverse,
         'L’extourne est attendue le lendemain de la clôture.');
@@ -118,9 +129,9 @@ const Cutoff=(()=>{
       btn('coLedger','Grand livre','book')+'</div><p>Répartissez une charge déjà comptabilisée selon sa période de couverture, par exemple une assurance annuelle.</p>'+
       (candidates.length?'<div class="coFields"><label>Charge d’origine<select id="coSource">'+candidates.map(r=>
         '<option value="'+esc(r.id)+'">'+esc([r.ref,r.account,r.label,monetary(r.debit)].join(' · '))+'</option>').join('')+
-        '</select></label><label>Du inclus<input type="date" id="coStart"></label>'+
-        '<label>Au inclus<input type="date" id="coEnd"></label></div>'+
-        '<div class="coHead"><small id="coDetail"></small>'+btn('coYear','Un an dès la pièce','calendar')+'</div>'+
+        '</select></label><label>Début inclus<input type="date" id="coStart"></label>'+
+        '<label>Fin incluse<input type="date" id="coEnd"></label></div>'+
+        '<div class="coHead"><small id="coDetail"></small>'+btn('coYear','Un an à partir de la pièce','calendar')+'</div>'+
         '<div id="coPreview" aria-live="polite"></div><p>Prorata sur les jours calendaires, bornes incluses. Confirmez la répartition avec le cabinet. Aucune TVA ni sortie de trésorerie générée.</p>'+
         '<label class="coCheck"><input id="coConfirm" type="checkbox">J’ai contrôlé la base hors taxe, la couverture uniforme, les comptes et l’absence de double saisie.</label>'+
         '<div class="coHead">'+btn('coCsv','Simulation CSV','download')+

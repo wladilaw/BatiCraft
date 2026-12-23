@@ -1,5 +1,5 @@
 'use strict';
-// FIN-001 à 005 · L’utilisateur choisit sa période et confirme chaque écriture.
+// FIN-001 à 006 · L’utilisateur choisit sa période et confirme chaque écriture.
 const ClosingUI=(()=>{
   const {check}=SalesBook;
   const tabs={review:'Revue',assets:'Immobilisations',stock:'Inventaire',vat:'TVA',cutoff:'Régularisations',carry:'À-nouveaux'};
@@ -165,7 +165,7 @@ const ClosingUI=(()=>{
     const details={
       docs:(docs.length-unfinished.length)+' / '+n(docs.length,'pièce préparée','pièces préparées'),
       bank:n(unmatched.length,'ligne de tiers non lettrée','lignes de tiers non lettrées'),
-      stock:n(stock.rows.length,'ligne de stock','lignes de stock')+' · '+monetary(stock.value)+' HT',
+      stock:stock.rows.length?stock.checked+' / '+stock.rows.length+' lignes comptées · '+n(stock.differences,'écart'):'Aucun stock théorique à cette date',
       assets:n(assets.count,'bien actif','biens actifs')+' · '+monetary(assets.pending)+' de dotations à examiner',
       vat:n(vat.issues.length,'point à examiner','points à examiner')+' · '+n(vat.missing,'achat sans TVA renseignée','achats sans TVA renseignée'),
       books:n(d.count,'écriture')+' · '+(d.opening?'À-nouveaux saisis':'Soldes antérieurs non repris'),
@@ -202,7 +202,9 @@ const ClosingUI=(()=>{
         btnId('clLedger','Ouvrir le grand livre','arrowLink','clLink')+'</section></div></div>'+
       '<details class="hubCard clHistory"><summary>Historique de la revue · '+c.history.length+'</summary>'+
         grid(['Date','Action','Note'],[...c.history].reverse().map(e=>[dateText(e.date)+'<small>'+esc(e.ref)+'</small>',
-          e.op==='clFinish'?'Revue terminée':e.op==='clReopen'?'Réouverture':esc(Closing.tasks[e.data.task])+' · '+(e.data.done?'Vérifié':'À revoir'),
+          e.op==='clFinish'?'Revue terminée':e.op==='clReopen'?'Réouverture':
+          e.op==='clCount'?'Comptage · '+esc(e.data.code)+' · '+esc(e.data.site)+' · '+Supply.qty(e.data.actual)+' sur '+Supply.qty(e.data.theory):
+          esc(Closing.tasks[e.data.task])+' · '+(e.data.done?'Vérifié':'À revoir'),
           esc(e.data.memo||'—')]))+'</details>';
     if($('clFinish'))$('clFinish').disabled=!complete||!!blocks.length;
     listen('clFinish',finishReview);listen('clReopen',reopen);
@@ -215,14 +217,50 @@ const ClosingUI=(()=>{
       return open(from,k);
     });
   }
+  function countStock(r){
+    const qty=q=>Supply.qty(q)+' '+r.unit;
+    panel('Comptage physique','<p><b>'+esc(r.code)+' · '+esc(r.label)+'</b><br>'+esc(r.site)+' · Théorique au '+
+      dateText(c.d.to)+' · '+esc(qty(r.qty))+'</p>'+
+      (r.stale?'<p class="clNotice">Le stock théorique a changé depuis le dernier comptage. Vérifiez la quantité relevée.</p>':'')+
+      '<label>Quantité comptée en '+esc(r.unit)+'<input id="clActual" type="text" inputmode="decimal" autocomplete="off" '+
+      'maxlength="13" placeholder="0,000" required value="'+(r.count?Supply.qty(r.count.data.actual):'')+'"></label>'+
+      '<p id="clDelta" class="clNotice" role="status"></p>'+memo('Explication (obligatoire en cas d’écart)',r.count?.data.memo||'',false)+
+      '<p>Cette saisie documente l’inventaire. Les mouvements et les comptes restent inchangés.</p>',
+      'Enregistrer le comptage',()=>{
+        const actual=scaled($('clActual').value,3);
+        check(actual>=0n&&actual<=999999999999n,'Quantité invalide. Saisissez jusqu’à trois décimales.');
+        const note=$('clMemo').value.trim().replace(/\s+/g,' ');
+        check(actual===r.qty||note,'Expliquez l’écart entre le comptage et le stock théorique.');
+        return post('clCount',{from,code:r.code,site:r.site,theory:String(r.qty),actual:String(actual),memo:note},
+          'Comptage enregistré.','stock');
+      });
+    const input=$('clActual');
+    input.oninput=()=>{
+      const v=scaled(input.value,3),delta=v-r.qty,valid=v>=0n&&v<=999999999999n;
+      $('clMemo').required=valid&&delta!==0n;
+      $('clDelta').textContent=!input.value?'Saisissez la quantité observée, y compris si elle est nulle.':
+        !valid?'Quantité positive ou nulle, trois décimales au maximum.':delta===0n?'Le comptage correspond au stock théorique.':
+        'Écart de '+(delta>0n?'+':'')+qty(delta)+' par rapport au stock théorique.';
+    };
+    input.oninput();input.select();
+  }
   function inventory(root){
-    root.innerHTML='<section class="hubCard"><div class="cabRow"><div><h3>Inventaire théorique au '+dateText(c.d.to)+'</h3>'+
-      '<p class="hubNote">Feuille de comptage par emplacement · '+number(c.stock.value)+' HT</p></div>'+
+    const {rows,issues,checked,differences,value}=c.stock;
+    root.innerHTML='<section class="hubCard"><div class="cabRow"><div><h3>Inventaire au '+dateText(c.d.to)+'</h3>'+
+      '<p class="hubNote" id="clStockSummary">'+checked+' / '+rows.length+' lignes comptées · '+n(differences,'écart')+
+      ' · Valeur théorique '+number(value)+' HT</p></div>'+
       '<div class="hubTools">'+btn('stock','Voir les mouvements','box','btn')+btnId('clCount','Feuille de comptage','download')+'</div></div>'+
-      bullets(c.stock.issues)+grid(['Article','Emplacement','Unité','Quantité','Valeur HT'],c.stock.rows.map(r=>[
-        '<b>'+esc(r.code)+'</b><small>'+esc(r.label)+'</small>',esc(r.site),esc(r.unit),esc(Supply.qty(r.qty)),number(r.value)]),
+      bullets(issues)+grid(['Article','Emplacement','Théorique','Valeur HT','Compté','Écart','Saisie'],rows.map((r,i)=>[
+        '<b>'+esc(r.code)+'</b><small>'+esc(r.label)+'</small>',esc(r.site),Supply.qty(r.qty)+' '+esc(r.unit),number(r.value),
+        r.count?Supply.qty(r.count.data.actual):'—',r.stale?badge('À reprendre','warn'):!r.count?'—':
+        (r.delta?badge((r.delta>0n?'+':'')+Supply.qty(r.delta),'warn'):badge('Conforme','good'))+
+        (r.count.data.memo?'<small class="clCountNote">'+esc(r.count.data.memo)+'</small>':''),
+        c.finish?'Revue terminée':r.qty<0n||r.qty>999999999999n?'À vérifier':
+        '<button type="button" class="clLink" data-count-row="'+i+'" aria-label="Compter '+esc(r.code)+' · '+esc(r.site)+'">'+
+        (r.count?'Recompter':'Compter')+icon('arrowLink')+'</button>']),
         'Aucune quantité à compter à cette date.')+'</section>'+
-      '<p class="clFooter">Le fichier prévoit une colonne pour le comptage réel. Les variations de stock et les travaux en cours restent à évaluer avec le cabinet.</p>';
+      '<p class="clFooter">Les quantités relevées et les écarts figurent dans la feuille de comptage. Les variations de stock et les travaux en cours restent à évaluer avec le cabinet.</p>';
+    for(const b of root.querySelectorAll('[data-count-row]'))b.onclick=guard(()=>countStock(rows[Number(b.dataset.countRow)]));
     listen('clCount',()=>download('Comptage-'+c.d.to+'.csv',new Blob([Closing.countCsv(c)],{type:'text/csv;charset=utf-8'})));
   }
   function carry(root){
