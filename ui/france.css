@@ -289,3 +289,20 @@
     scrollbar-gutter: stable;
   }
 }
+
+#frForm #frConsumer #frAcceptHelp {
+  grid-column: 1 / -1;
+  background: #edf5f2;
+  color: #174f44;
+  padding: 9px 12px;
+  margin: 0;
+}
+.fr-fields [data-label='webRef'],
+.fr-fields [data-label='acceptRef'],
+.fr-fields [data-label='trades'],
+.fr-fields [data-label='qualifications'],
+.fr-fields [data-label='impact'],
+.fr-fields [data-label='partnerInfo'],
+.fr-fields [data-label='annexRef'] {
+  grid-column: 1 / -1;
+}

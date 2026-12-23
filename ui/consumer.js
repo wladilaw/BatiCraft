@@ -21,7 +21,8 @@ const Consumer = (() => {
       unknown: 'À qualifier',
       repair: 'Dépannage, réparation ou entretien visé',
       energy: 'Rénovation liée à des aides énergétiques',
-      ordinary: 'Autre prestation courante',
+      ordinary: 'Rénovation courante ou autre service',
+      newbuild: 'Construction neuve ou transformation importante',
     },
   };
   const labels = {
@@ -48,7 +49,8 @@ const Consumer = (() => {
     !!c &&
     typeof c === 'object' &&
     !Array.isArray(c) &&
-    Object.keys(c).length === keys.length &&
+    Object.keys(c).length === keys.length + Number(Object.hasOwn(c, 'process')) &&
+    Acceptance.valid(c) &&
     keys.every(
       (k) =>
         Object.hasOwn(c, k) &&
@@ -64,7 +66,7 @@ const Consumer = (() => {
   function timeline(w, f) {
     const c = f.contract;
     const iso = (n) => (n ? String(n).replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3') : '');
-    if (!c?.signed || !SalesBook.isDate(c.signed)) return { pay: '', end: '' };
+    if (c?.work === 'newbuild' || !c?.signed || !SalesBook.isDate(c.signed)) return { pay: '', end: '' };
     const start = Number(c.signed.replaceAll('-', ''));
     return {
       pay: c.channel === 'away' ? iso(w.consumer_payment(start)) : '',
@@ -74,6 +76,7 @@ const Consumer = (() => {
   function scope(q) {
     const f = q.france,
       c = f?.contract;
+    if (c?.work === 'newbuild') return Acceptance.issues(q)[0].text;
     if (!c || c.channel === 'unknown')
       return 'Précisez le cadre de conclusion dans Mentions France avant tout règlement.';
     if (c.channel === 'special')
@@ -93,6 +96,8 @@ const Consumer = (() => {
     const c = f.contract,
       problem = scope(q);
     if (problem) return problem;
+    const [missing] = Acceptance.issues(q);
+    if (missing) return missing.text;
     if (date < c.signed) return 'Règlement antérieur à la conclusion du contrat.';
     const { pay, end } = timeline(w, f);
     if (c.channel === 'away' && (!pay || date < pay))
@@ -122,6 +127,8 @@ const Consumer = (() => {
     const issue = scope(q);
     if (issue) return issue;
     const actual = e.france?.performed;
+    const [missing] = Acceptance.issues(q, actual);
+    if (missing) return missing.text;
     if (e.date < c.signed || (actual && actual < c.signed))
       return 'La pièce et les travaux ne peuvent pas précéder la conclusion dans ce parcours.';
     if (e.france?.reception && e.france.reception < c.signed)
@@ -151,6 +158,11 @@ const Consumer = (() => {
       notes.push(
         'Contrat non renseigné. Les délais et la médiation restent à examiner. Aucun nouveau règlement de particulier sans qualification du contrat.',
       );
+      return;
+    }
+    Acceptance.review(q, inv, need, notes);
+    if (c.work === 'newbuild') {
+      notes.push('Qualifier la mission, le régime de construction de maison individuelle, les garanties et la preuve de notification. Aucun appel de fonds généré.');
       return;
     }
     const { end, pay } = timeline(w, f);
@@ -194,7 +206,7 @@ const Consumer = (() => {
         'Vérifier le détail des pièces et des travaux, la publicité préalable des prix et le choix du client sur les pièces remplacées.',
       );
     }
-    if (c.work === 'energy')
+    if (c.work === 'energy' && !c.process)
       need(
         false,
         'Vérifier les qualifications du prestataire et de ses sous-traitants nommés, les conséquences pour les aides et les justificatifs à joindre (L. 224-114 et 115).',
@@ -210,7 +222,7 @@ const Consumer = (() => {
       'Référencer les documents remis. Un défaut d’information sur la rétractation peut prolonger le délai de douze mois (L. 221-20).',
       'notice',
     );
-    if (c.channel === 'online')
+    if (c.channel === 'online' && !c.process)
       need(
         false,
         'Contrôler la fonction gratuite de rétractation sur l’interface de vente, sa confirmation et son accusé de réception. BatiCraft ne les fournit pas.',
@@ -258,6 +270,11 @@ const Consumer = (() => {
     if (!c) return;
     put('Contact', [c.phone, c.email].filter(Boolean).join(' · '));
     put('Médiation de la consommation', [c.mediator, c.website].filter(Boolean).join(' · '));
+    Acceptance.paper(c, put);
+    if (c.work === 'newbuild') {
+      put('Construction', 'Examen spécifique du contrat et des garanties requis avant engagement. Aucun appel de fonds.');
+      return;
+    }
     if (inv) return;
     put('Réclamations et garanties', c.claims);
     if (c.channel !== 'unknown') put('Cadre déclaré', choices.channel[c.channel]);
@@ -284,6 +301,8 @@ const Consumer = (() => {
     const c = f?.contract;
     if (!c)
       return '<p>Choisissez le cadre réel du contrat. Pour un chantier neuf, une transformation importante ou une exception d’urgence, faites examiner le dossier.</p>';
+    if (c.work === 'newbuild')
+      return '<p><b>Construction neuve ou transformation importante</b> · Le calcul ordinaire est suspendu. Distinguez le lot isolé du contrat de construction de maison individuelle. Vérifiez la notification, les garanties et les appels de fonds. Transfert bloqué.</p>';
     if (!protectedSale(c))
       return (
         '<p>' +
@@ -317,7 +336,8 @@ const Consumer = (() => {
     const person = $('fr-kind').value === 'person';
     $('frConsumer').hidden = !person;
     const c = { channel: $('fr-channel').value };
-    show(['notice', 'early'], protectedSale(c));
+    show(['notice', 'early'], protectedSale(c) && $('fr-work').value !== 'newbuild');
+    Acceptance.display(show);
     show(['pricing'], $('fr-work').value === 'repair');
   }
   function read() {
@@ -327,10 +347,12 @@ const Consumer = (() => {
         return [k, el.parentElement.hidden ? base[k] : el.value.trim()];
       }),
     );
-    return keys.some((k) => c[k] !== base[k]) ? c : undefined;
+    Acceptance.read(c);
+    return c.process || keys.some((k) => c[k] !== base[k]) ? c : undefined;
   }
   function reset(f) {
     if (!f?.contract) return;
+    Acceptance.reset(f.contract);
     Object.assign(f.contract, { signed: '', start: '', notice: '', early: '', advance: 'unknown' });
   }
   return {

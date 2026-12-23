@@ -67,10 +67,10 @@ const France = (() => {
     keys.map((k) => [k, checks.includes(k) ? false : choices[k] ? Object.keys(choices[k])[0] : '']),
   );
   base.discount = 'Néant';
-  Object.assign(labels, Consumer.labels);
-  Object.assign(choices, Consumer.choices);
+  Object.assign(labels, Consumer.labels, Acceptance.labels);
+  Object.assign(choices, Consumer.choices, Acceptance.choices);
   const format = (q) =>
-    q.france?.contract ? 'BatiCraft/3' : q.france ? 'BatiCraft/2' : 'BatiCraft/1';
+    q.france?.contract?.process ? 'BatiCraft/4' : q.france?.contract ? 'BatiCraft/3' : q.france ? 'BatiCraft/2' : 'BatiCraft/1';
   // Contrôle de saisie de l'Insee. Ne valide ni l'attribution ni l'activité.
   function validSiren(id) {
     if (typeof id !== 'string' || !/^\d{9}$/.test(id) || id === '000000000') return false;
@@ -144,6 +144,8 @@ const France = (() => {
     }
   }
   const shortcuts = [
+    ['email', 'Accord par e-mail'],
+    ['portal', 'Signature en ligne'],
     ['away', 'Hors établissement'],
     ['remote', 'À distance'],
     ['shop', 'En établissement'],
@@ -160,7 +162,7 @@ const France = (() => {
       shortcuts
         .map(([id, text]) => '<button type="button" data-macro="' + id + '">' + text + '</button>')
         .join('') +
-      '</div><small id="frMacroStatus" role="status">Les trois premiers choix préparent un contrat de particulier. Les justificatifs restent à saisir.</small></div>'
+      '</div><small id="frMacroStatus" role="status">E-mail et signature en ligne préparent un devis de particulier. Vérifiez les circonstances avant de choisir le cadre juridique.</small></div>'
     );
   }
   function bindMacros(q, update, dirty) {
@@ -183,7 +185,7 @@ const France = (() => {
     }
     function refresh() {
       const kind = field('kind').value;
-      for (const k of ['away', 'remote', 'shop']) button(k).disabled = kind === 'pro';
+      for (const k of ['email', 'portal', 'away', 'remote', 'shop']) button(k).disabled = kind === 'pro';
       button('pro').disabled = kind !== 'demo';
       button('undo').disabled = !previous;
       button('free').disabled = kind === 'demo' || !!field('fee').value;
@@ -198,6 +200,7 @@ const France = (() => {
         : 'Il faut un autre devis pour la même entreprise et un SIREN non ambigu.';
     }
     function clearEngagement() {
+      field('acceptRef').value = field('webRef').value = '';
       for (const k of ['signed', 'notice', 'start', 'early', 'advance'])
         field(k).value = Consumer.base[k];
     }
@@ -209,7 +212,16 @@ const France = (() => {
     }
     $('frForm').oninput = (e) => {
       previous = null;
-      if (['fr-kind', 'fr-channel', 'fr-nature'].includes(e.target.id)) clearEngagement();
+      if (['fr-kind', 'fr-channel', 'fr-nature', 'fr-method'].includes(e.target.id)) clearEngagement();
+      if (e.target.id === 'fr-work') {
+        field('acceptRef').value = field('notice').value = field('early').value = '';
+        field('pricing').value = field('webRef').value = '';
+        for (const k of Acceptance.keys.slice(3)) field(k).value = Acceptance.base[k];
+      }
+      if (e.target.id === 'fr-aid') {
+        for (const k of [...Acceptance.dates, 'annexRef']) field(k).value = '';
+      }
+      if (e.target.id === 'fr-partners') field('partnerInfo').value = '';
       if (
         e.target.id === 'fr-sellerId' &&
         q.france?.sellerId &&
@@ -221,7 +233,7 @@ const France = (() => {
         field('reduced').value = '';
       }
       if (e.target.id === 'fr-signed') {
-        field('notice').value = field('early').value = '';
+        field('acceptRef').value = field('notice').value = field('early').value = '';
       }
       if (e.target.id === 'fr-vat') field('subcontract').checked = false;
       if (e.target.id === 'fr-kind') {
@@ -271,7 +283,15 @@ const France = (() => {
         } else if (key === 'free') field('fee').value = 'Gratuit';
         else if (key === 'travel') field('travel').value = 'Inclus dans le prix indiqué';
         else if (key === 'pro') field('kind').value = 'pro';
-        else {
+        else if (['email', 'portal'].includes(key)) {
+          field('kind').value = 'person';
+          if (field('method').value !== key) {
+            clearEngagement();
+            field('channel').value = 'unknown';
+          }
+          field('method').value = key;
+          message = 'Vérifiez le cadre du contrat, notamment après une visite à domicile.';
+        } else {
           field('kind').value = 'person';
           if (field('channel').value !== key) clearEngagement();
           field('channel').value = key;
@@ -655,7 +675,7 @@ const France = (() => {
     return '<div class="fr-paper">' + out.join('') + '</div>';
   }
   function editor(q, frozen) {
-    const current = { ...base, ...q.france, ...Consumer.base, ...q.france?.contract };
+    const current = { ...base, ...q.france, ...Consumer.base, ...q.france?.contract, ...Acceptance.base, ...q.france?.contract?.process };
     const items = (...fields) =>
       fields
         .map((k) => {
@@ -680,7 +700,7 @@ const France = (() => {
                 .join('') +
               '</select>'
             : '<input type="' +
-              (Consumer.dates.includes(k) ? 'date' : 'text') +
+              (Consumer.dates.includes(k) || Acceptance.dates.includes(k) ? 'date' : 'text') +
               '" id="' +
               key +
               '" maxlength="220" value="' +
@@ -719,9 +739,13 @@ const France = (() => {
       '<div id="frConsumer" hidden><section><h3>Contrat du particulier</h3>' +
       '<p>Pour un service courant, vérifiez le mode de conclusion. Isolez les cas particuliers, notamment le neuf, les transformations importantes et les urgences.</p>' +
       '<div class="fr-fields">' +
-      items('channel', 'signed', 'work', 'advance', 'notice', 'start', 'early', 'pricing') +
+      items('work', 'method', 'channel', 'signed', 'advance', 'start', 'acceptRef', 'notice', 'early', 'webRef', 'pricing') +
+      '<p id="frAcceptHelp"></p>' +
       '</div>' +
       '<div id="frDates" aria-live="polite"></div></section>' +
+      '<section id="frEnergy" hidden><h3>Rénovation énergétique et aides</h3>' +
+      '<p>Préparez les justificatifs par lot et vérifiez les critères du financeur. La saisie ne confirme aucune prime et ne modifie pas les montants du devis.</p>' +
+      '<div class="fr-fields">' + items('aid', 'partners', 'trades', 'qualifications', 'impact', 'partnerInfo', 'annexRef', 'offerDate', 'visit', 'receipt', 'award') + '</div></section>' +
       section(
         'Contact, réclamations et médiation',
         'phone',
@@ -837,7 +861,7 @@ const France = (() => {
       .join('');
     return (
       '<label>Date de réalisation<input type="date" id="fr-performed"></label>' +
-      (q.france.contract && Consumer.protectedSale(q.france.contract) && !q.france.contract.early
+      (q.france.contract && q.france.contract.work !== 'newbuild' && Consumer.protectedSale(q.france.contract) && !q.france.contract.early
         ? '<label>Si début anticipé, réf. de la demande expresse et de la reconnaissance du client<input id="fr-earlySale" maxlength="220"></label>'
         : '') +
       (q.france.kind === 'pro'

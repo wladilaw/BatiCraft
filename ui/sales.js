@@ -12,7 +12,8 @@ const Sales = (() => {
   const retainedFormat = 'BatiCraft/Dossier-3';
   const frenchFormat = 'BatiCraft/Dossier-4';
   const contractFormat = 'BatiCraft/Dossier-5';
-  const formats = [standardFormat, retainedFormat, frenchFormat, contractFormat];
+  const acceptanceFormat = 'BatiCraft/Dossier-6';
+  const formats = [standardFormat, retainedFormat, frenchFormat, contractFormat, acceptanceFormat];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
     btn(act, label, pic, cls, 'data-key="' + esc(ref) + '"');
@@ -114,11 +115,15 @@ const Sales = (() => {
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
     check(
-      rows.some((q) => q.france?.contract) === (data.format === contractFormat),
+      rows.some((q) => q.france?.contract?.process) === (data.format === acceptanceFormat),
+      'Les acceptations et aides nécessitent un dossier de version 6.',
+    );
+    check(
+      rows.some((q) => q.france?.contract) === [contractFormat, acceptanceFormat].includes(data.format),
       'Ces contrats nécessitent un dossier de version 5.',
     );
     check(
-      !rows.some((q) => q.france) || [frenchFormat, contractFormat].includes(data.format),
+      !rows.some((q) => q.france) || [frenchFormat, contractFormat, acceptanceFormat].includes(data.format),
       'Ces mentions nécessitent un dossier de version 4.',
     );
     const parsed = replay(wasm, rows, log);
@@ -136,13 +141,15 @@ const Sales = (() => {
   }
   function serialize() {
     // Un lecteur antérieur doit refuser le dossier plutôt qu'ignorer l'échéance différée.
-    const format = docs.some((q) => q.france?.contract)
-      ? contractFormat
-      : docs.some((q) => q.france)
-        ? frenchFormat
-        : includesRetention(events)
-          ? retainedFormat
-          : standardFormat;
+    const format = docs.some((q) => q.france?.contract?.process)
+      ? acceptanceFormat
+      : docs.some((q) => q.france?.contract)
+        ? contractFormat
+        : docs.some((q) => q.france)
+          ? frenchFormat
+          : includesRetention(events)
+            ? retainedFormat
+            : standardFormat;
     return JSON.stringify({ format, docs, events });
   }
   function backup() {

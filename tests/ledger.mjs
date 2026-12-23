@@ -8,6 +8,8 @@ import { runInNewContext } from 'node:vm';
 const load = (path, encoding) => readFile(new URL(path, import.meta.url), encoding);
 const app = await load('../ui/app.js', 'utf8');
 const ledger =
+  (await load('../ui/acceptance.js', 'utf8')) +
+  '\n' +
   (await load('../ui/consumer.js', 'utf8')) +
   '\n' +
   (await load('../ui/france.js', 'utf8')) +

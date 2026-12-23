@@ -379,6 +379,7 @@ def check(browser):
 
     check_france(browser, errors, requests)
     check_consumer(browser, errors, requests)
+    check_work_process(browser, errors, requests)
     assert not errors, errors
     assert not requests, requests
     context.close()
@@ -681,6 +682,87 @@ def check_consumer(browser, errors, requests):
         assert loc('#fr-signed').is_enabled() and loc('#fr-signed').input_value() == ''
         assert loc('#fr-notice').input_value() == ''
         assert loc('#fr-advance').input_value() == 'unknown'
+
+
+def check_work_process(browser, errors, requests):
+    """Le parcours de signature reste indépendant du régime du contrat."""
+    with browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024}) as ctx:
+        ctx.on('request', lambda r: requests.append(r.url) if r.url.startswith('http') else None)
+        page = ctx.new_page()
+        page.on('pageerror', lambda exc: errors.append(str(exc)))
+        page.set_default_timeout(5000)
+        page.clock.set_fixed_time(datetime(2026, 12, 10, 12, tzinfo=timezone.utc))
+        page.goto(URL)
+        loc = page.locator
+        loc('#summary .grand').wait_for()
+        page.clock.set_fixed_time(datetime(2026, 12, 22, 12, tzinfo=timezone.utc))
+
+        def preview_deposit():
+            loc('#quoteCommands [data-act=transferQuote]').click()
+            loc('#saleKind').select_option(value='deposit')
+            loc('#saleDate').fill('2026-12-22')
+            loc('#depositAmount').fill('300')
+            return loc('#salesError').inner_text().strip()
+
+        loc('[data-view=france]').click()
+        loc('[data-macro=email]').click()
+        assert loc('#fr-kind').input_value() == 'person'
+        assert loc('#fr-method').input_value() == 'email'
+        assert loc('#fr-channel').input_value() == 'unknown'
+        loc('#fr-work').select_option(value='repair')
+        loc('#fr-pricing').fill('Dépannage fictif à 60 € TTC par heure')
+        loc('[data-macro=portal]').click()
+        assert loc('#fr-method').input_value() == 'portal'
+        assert loc('#fr-channel').input_value() == 'unknown'
+        loc('#fr-work').select_option(value='energy')
+        assert not loc('#fr-pricing').is_visible()
+        loc('#fr-channel').select_option(value='online')
+        loc('#fr-signed').fill('2026-12-14')
+        loc('#fr-acceptRef').fill('Acceptation fictive X1')
+        loc('#fr-notice').fill('Remise fictive X2')
+        loc('#fr-webRef').fill('Contrôle fictif X3')
+        loc('#fr-aid').select_option(value='cee')
+        loc('#fr-trades').fill('Isolation fictive')
+        loc('#fr-qualifications').fill('Qualification fictive X4')
+        loc('#fr-impact').fill('Conditions fictives de la prime')
+        loc('#fr-annexRef').fill('Annexe fictive X5')
+        loc('#fr-partners').select_option(value='none')
+        loc('#fr-advance').select_option(value='deposit')
+
+        loc('#fr-offerDate').fill('2026-12-15')
+        warnings = [s for s in loc('#frLive li').all_text_contents()
+                    if 'CEE' in s and 'avant' in s.lower()]
+        assert warnings, loc('#frLive').inner_text()
+        loc('#fr-offerDate').fill('2026-12-13')
+        assert not set(warnings).intersection(loc('#frLive li').all_text_contents())
+        loc('[data-act=frApply]').click()
+        with page.expect_download() as exported:
+            loc('#side [data-act=backup]').click()
+        data = json.loads(exported.value.path().read_bytes())
+        assert data['format'] == 'BatiCraft/Dossier-6' and not data['events']
+        contract = data['docs'][0]['france']['contract']
+        assert contract['channel'] == 'online' and contract['work'] == 'energy'
+        assert not contract['pricing']
+        process = contract['process']
+        assert process['method'] == 'portal' and process['aid'] == 'cee'
+        assert process['offerDate'] == '2026-12-13'
+
+        page.reload()
+        loc('#summary .grand').wait_for()
+        error = preview_deposit()
+        assert not error, error
+        assert loc('#saleReview .billReview').is_visible()
+        loc('#modal [data-act=close]').first.click()
+        loc('[data-view=france]').click()
+        assert loc('#fr-offerDate').input_value() == '2026-12-13'
+        loc('#fr-work').select_option(value='newbuild')
+        dates = loc('#frDates').inner_text().lower()
+        assert 'construction' in dates and '28/12/2026' not in dates, dates
+        loc('[data-act=frApply]').click()
+        error = preview_deposit()
+        assert 'construction' in error.lower(), error
+        assert not loc('#saleReview .billReview').is_visible()
+        assert loc('#invoiceCount').text_content() == '0'
 
 
 if __name__ == '__main__':

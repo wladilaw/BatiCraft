@@ -23,13 +23,14 @@ const helpers = [
 });
 const source = [
   ...helpers,
+  await load('../ui/acceptance.js'),
   await load('../ui/consumer.js'),
   await load('../ui/ledger.js'),
   await load('../ui/france.js'),
   await load('../ui/invoice-print.js'),
-  '({France, SalesBook, invoiceSheet, Consumer})',
+  '({France, SalesBook, invoiceSheet, Consumer, Acceptance})',
 ].join('\n');
-const { France, SalesBook, invoiceSheet, Consumer } = runInNewContext(source, { wasm });
+const { France, SalesBook, invoiceSheet, Consumer, Acceptance } = runInNewContext(source, { wasm });
 
 const date = '2026-08-01';
 const profile = (vat = 'normal', kind = 'pro') => ({
@@ -630,4 +631,87 @@ test('EDI-006 · contrôler les fautes de saisie du SIREN, sans créer de numér
     France.report(quote(profile('franchise', 'person'))),
     /obligations de caisse/,
   );
+});
+
+const renovation = (process = {}, contract = {}) => consumerQuote({
+  work: 'energy',
+  channel: 'online',
+  ...contract,
+  process: {
+    ...Acceptance.base,
+    method: 'portal',
+    acceptRef: 'ACCORD-PRIVE',
+    webRef: 'PORTAIL-PRIVE',
+    aid: 'cee',
+    partners: 'none',
+    offerDate: '2026-12-10',
+    trades: 'Isolation <test>',
+    qualifications: 'Qualification fictive',
+    impact: 'Prime à vérifier',
+    annexRef: 'ANNEXE-PRIVEE',
+    ...process,
+  },
+});
+
+test('France · acceptation par courriel, accord sur portail et rétractation', () => {
+  const deposit = consumerDeposit('2026-12-12');
+  const email = renovation({ method: 'email', webRef: '' }, { channel: 'remote' });
+  assert.equal(bill(email, deposit).paid, 3000n);
+  assert.throws(() => bill(renovation({ method: 'email' }), deposit), /portail/i);
+  assert.throws(() => bill(renovation({ webRef: '' }), deposit), /rétractation/);
+  assert.throws(() => bill(renovation({ acceptRef: '' }), deposit), /accord/);
+  const onSite = renovation({ webRef: '' }, { channel: 'away' });
+  assert.throws(() => bill(onSite, deposit), /19\/12\/2026/);
+  const q = renovation();
+  assert.equal(France.format(q), 'BatiCraft/4');
+  assert.equal(France.valid(q.france), true);
+  const copy = France.copy(q, 'D2', '2027-01-08');
+  const p = copy.france.contract.process;
+  assert.equal(p.acceptRef + p.webRef + p.annexRef + p.offerDate + p.qualifications, '');
+  assert.equal(p.method, 'portal');
+  assert.equal(France.valid(copy.france), true);
+  for (const bad of [{ method: 'auto' }, { offerDate: '2026-02-29' }, { secret: true },
+    { visit: '2026-10-10' }, { partnerInfo: 'Données masquées' }, { aid: ['cee'] }])
+    assert.equal(France.valid(renovation(bad).france), false);
+});
+
+test('France · CEE, engagement écrit et début de réalisation restent distincts', () => {
+  const e = consumerInvoice('2026-12-29');
+  const within = renovation({ offerDate: '2026-12-25' });
+  assert.equal(bill(within, e).gross, 22800n);
+  assert.match(France.review(within).notes.join(' '), /avant signature/);
+  assert.throws(() => bill(renovation({ offerDate: '2026-12-26' }), e), /quatorze/);
+  assert.throws(() => bill(renovation({ offerDate: '2026-12-23' }, { start: '2026-12-23' }), e), /CEE/);
+  assert.throws(() => bill(renovation({ annexRef: '' }), e), /justificatifs/);
+  const html = invoiceSheet(bill(within, e));
+  assert.match(html, /Isolation &lt;test&gt;/);
+  assert.doesNotMatch(html, /ACCORD-PRIVE|PORTAIL-PRIVE|ANNEXE-PRIVEE/);
+});
+
+test('France · visite, demande Anah et deux rangs de sous-traitance', () => {
+  const e = consumerInvoice('2026-12-29');
+  const details = {
+    aid: 'mpr', offerDate: '', visit: '2026-06-30', receipt: '2026-11-18',
+    partners: 'two', partnerInfo: 'Partenaire fictif',
+  };
+  const q = renovation(details);
+  assert.match(invoiceSheet(bill(q, e)), /30\/06\/2026/);
+  assert.match(France.review(q).notes.join(' '), /accord Anah/);
+  assert.throws(() => bill(renovation({ ...details, receipt: '2026-12-29' }), e), /Anah/);
+  assert.throws(() => bill(renovation({ ...details, visit: '2026-07-02' }), e), /visite/);
+  assert.throws(() => bill(renovation({ ...details, partners: 'more' }), e), /deux rangs/);
+  assert.throws(() => bill(renovation({ ...details, partnerInfo: '' }), e), /sous-traitant/);
+  assert.throws(() => bill(renovation({ ...details, receipt: '' }), consumerDeposit('2026-12-19')), /Anah/);
+});
+
+test('France · le neuf suspend le calendrier, les transferts et les acomptes ordinaires', () => {
+  const q = consumerQuote({ work: 'newbuild', process: { ...Acceptance.base } });
+  assert.equal(France.valid(q.france), true);
+  assert.equal(Consumer.timeline(wasm, q.france).end, '');
+  assert.equal(Consumer.timeline(wasm, q.france).pay, '');
+  assert.throws(() => bill(q, consumerDeposit('2026-12-28')), /construction/i);
+  assert.throws(() => bill(q, consumerInvoice('2026-12-29')), /construction/i);
+  assert.match(France.review(q).errors.join(' '), /construction/i);
+  delete q.france.contract.process;
+  assert.equal(France.valid(q.france), false);
 });
