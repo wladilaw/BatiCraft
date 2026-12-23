@@ -442,7 +442,8 @@ const France = (() => {
     if (!f) return { errors: ['Renseigner le profil français sur le devis source.'], notes };
     const pro = f.kind === 'pro',
       date = inv?.date || q.date;
-    const lines = q.groups.filter((g) => !g.option).flatMap((g) => g.rows.filter((r) => !r.option && !(typeof Tender!=='undefined'&&Tender.isNote(r))));
+    const lines = q.groups.filter((g) => !g.option).flatMap((g) => g.rows.filter((r) => !r.option && !(typeof Tender!=='undefined'&&Tender.isNote(r))))
+      .concat(inv?.extras || []);
     require(q.business.trim() &&
       q.client.trim(), 'Renseigner le nom du prestataire et celui du client dans l’en-tête.');
     require(f.sellerAddress, 'Compléter l’adresse du prestataire.', 'sellerAddress');

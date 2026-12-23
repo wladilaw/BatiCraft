@@ -93,6 +93,7 @@ const Einvoice = (() => {
         (index + 1) +
         '">' +
         element('Lot', r.group) +
+        (r.amendment ? element('Avenant', r.amendment) : '') +
         element('Reference', r.ref) +
         element('Designation', r.name) +
         element('QuantiteMarche', quantity(r.q)) +

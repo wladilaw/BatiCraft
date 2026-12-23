@@ -188,7 +188,8 @@ function invoiceSheet(inv) {
     ${inv.reason ? `<p class="bp-note"><b>Motif</b> · ${text(inv.reason)}</p>` : ''}
     ${inv.replacedBy ? `<p class="bp-note"><b>Facture remplacée</b> · Voir ${text(inv.replacedBy)}</p>` : ''}
     ${progress ? `<p class="bp-note"><b>Avancement cumulé · ${percent(inv.percent)}</b>${inv.previous ? ' · Cumul précédent ' + percent(inv.previous) : ''}<br>
-      Les quantités et prix unitaires sont ceux du marché. Les montants HT portent sur la période.</p>` : ''}
+      Les quantités et prix unitaires sont ceux du marché. Les montants HT portent sur la période.${inv.extras?.length ?
+      '<br>Avenants inclus dans le marché · ' + inv.extras.map(x => text(x.ref) + ' du ' + dateText(x.approved)).join(' · ') : ''}</p>` : ''}
     ${details}
     ${inv.rows.some(r=>r.hidden)?'<p class="lh-muted">Les lignes masquées restent comprises dans les montants facturés.</p>':''}
     <div class="bp-summary">

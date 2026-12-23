@@ -19,6 +19,8 @@ const Sales = (() => {
   const supplyFormat = 'BatiCraft/Dossier-8';
   const extendedFormat = 'BatiCraft/Dossier-9';
   const detailFormat = 'BatiCraft/Dossier-10';
+  const amendedFormat = 'BatiCraft/Dossier-11';
+  const amended = (log) => log.some((e) => Object.hasOwn(e, 'extras'));
   const detailed = (log) => log.some((e) => Object.hasOwn(e, 'lineBps'));
   const extended = (q) =>
     !!(q.letterhead || q.corrects || q.deductions?.length || q.groups?.some((g) => g.rows.some((r) => r.variants?.length)));
@@ -40,6 +42,7 @@ const Sales = (() => {
     supplyFormat,
     extendedFormat,
     detailFormat,
+    amendedFormat,
   ];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
@@ -262,11 +265,11 @@ const Sales = (() => {
   function checkFormat(data) {
     check(data && typeof data === 'object');
     check(
-      !Object.hasOwn(data, 'purchases') || [supplyFormat, extendedFormat, detailFormat].includes(data.format),
+      !Object.hasOwn(data, 'purchases') || [supplyFormat, extendedFormat, detailFormat, amendedFormat].includes(data.format),
       'Les achats nécessitent le format Dossier-8.',
     );
     check(
-      [siteFormat, supplyFormat, extendedFormat, detailFormat].includes(data.format) ||
+      [siteFormat, supplyFormat, extendedFormat, detailFormat, amendedFormat].includes(data.format) ||
         !['sites', 'slots', 'ops'].some((k) => Object.hasOwn(data, k)),
       'Les chantiers et le planning nécessitent un dossier de version 7.',
     );
@@ -308,8 +311,12 @@ const Sales = (() => {
     check(Array.isArray(data) || formats.includes(data.format));
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
-    const v9 = data.format === extendedFormat || data.format === detailFormat;
-    check(Array.isArray(log) && (data.format === detailFormat || !detailed(log)),
+    const v11 = data.format === amendedFormat;
+    const v10 = v11 || data.format === detailFormat;
+    const v9 = v10 || data.format === extendedFormat;
+    check(Array.isArray(log) && (v11 || !amended(log)),
+      'Les avenants intégrés à une situation nécessitent le format Dossier-11.');
+    check(v10 || !detailed(log),
       'Les situations par poste nécessitent le format Dossier-10.');
     const hasSupply = data.format === supplyFormat || v9;
     const withSites = data.format === siteFormat || hasSupply;
@@ -379,7 +386,7 @@ const Sales = (() => {
     const v9 = needsExtended(docs, events, supply?.log || []);
     if (supply?.log.length || v9)
       return {
-        format: detailed(events) ? detailFormat : v9 ? extendedFormat : supplyFormat,
+        format: amended(events) ? amendedFormat : detailed(events) ? detailFormat : v9 ? extendedFormat : supplyFormat,
         docs,
         events,
         ...operations,
@@ -676,6 +683,8 @@ const Sales = (() => {
   const allowed = new Set([
     'tab',
     'copyQuote',
+    'quotePricing',
+    'marketStatement',
     'clientChoices',
     'collectInvoices',
     'findNext',
@@ -840,11 +849,11 @@ const Sales = (() => {
     const cancel = modal.querySelector('.actions [data-act=close]');
     if (cancel) cancel.textContent = 'Quitter';
   }
-  function invoiceDeduction(q) {
+  function invoiceDeduction(q, revised) {
     const chain = book.chains.get(q.ref);
     const amounts = new Map();
     try {
-      const base = chain?.base || SalesBook.quotation(wasm, q);
+      const base = revised || chain?.base || SalesBook.quotation(wasm, q);
       for (const t of base.taxes) amounts.set(t.rate, t.ht);
       if (chain?.progress)
         for (const p of book.papers.values())
@@ -918,7 +927,8 @@ const Sales = (() => {
     }
     activeQuote = q;
     const correction = Versions.correction(q);
-    const date = maxDate(day(), q.date, (chain || book.carried.get(q.ref))?.last || '', correction?.since || '');
+    const date = maxDate(day(), q.date, (chain || book.carried.get(q.ref))?.last || '',
+      correction?.since || '', prior?.date || '');
     const kinds = chain?.progress ? ['progress'] : correction || q.direct ? ['invoice'] : ['invoice', 'deposit', 'progress'];
     if (chain?.progress) kind = 'progress';
     if (correction || q.direct) kind = 'invoice';
@@ -952,6 +962,22 @@ const Sales = (() => {
       'confirmSale',
       correction ? 'Remplacer la facture' : q.direct ? 'Valider la facture' : 'Valider le transfert',
     );
+    // Une nouvelle base de TVA peut apparaître avec un avenant. Conserver
+    // le motif et le taux choisis, sans réaffecter une déduction en silence.
+    function refreshDeduction(base) {
+      const old = $('mvApply')?.checked && {
+        reason: $('mvReason').value, amount: $('mvAmount').value, rate: $('mvRate').value,
+      };
+      $('saleDeduction').innerHTML = invoiceDeduction(q, base);
+      $('saleDeduction').hidden = !$('mvApply');
+      if (old && $('mvApply')) {
+        $('mvApply').checked = true;
+        $('mvFields').hidden = false;
+        $('mvReason').value = old.reason;
+        $('mvAmount').value = old.amount;
+        $('mvRate').value = old.rate;
+      }
+    }
     const draw = () => {
       const type = $('saleKind').value;
       $('saleRef').value = next({ invoice: 'FA', progress: 'ST', deposit: 'AC' }[type]);
@@ -1002,12 +1028,13 @@ const Sales = (() => {
       if ($('retentionDate')) suggestRelease();
       if (prior && type === 'progress') {
         $('saleKind').disabled = true;
+        if (prior.extras) refreshDeduction(SalesBook.amend(wasm, q, chain, prior.extras, prior.date).base);
         restoreStage(prior);
       }
       France.suggest('saleKind');
       if ($('policy') && chain?.policy) $('policy').disabled = true;
       if (typeof SituationLines !== 'undefined')
-        SituationLines.mount(type === 'progress' ? q : null, chain, updateSale, prior);
+        SituationLines.mount(type === 'progress' ? q : null, chain, updateSale, prior, refreshDeduction);
       updateSale();
     };
     function suggestRelease() {
@@ -1619,6 +1646,7 @@ const Sales = (() => {
         ? action('einvoice', 'Dépôt simulé', ref, 'btn', 'upload')
         : '') +
       action('delivery', 'Livraisons client', ref, 'btn', 'truck') +
+      (inv.kind === 'progress' ? action('marketStatement', 'Décompte du marché', ref) : '') +
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
       (inv.voided || inv.canceled
         ? ''
@@ -1667,7 +1695,7 @@ const Sales = (() => {
         inv.previous +
         ' % à ' +
         inv.percent +
-        ' % · Montants de la période</p>'
+        ' % · Montants de la période' + (inv.extras?.length ? ' · Marché avec avenants' : '') + '</p>'
       : '';
     let content = '';
     if (tab === 'head')
@@ -1682,6 +1710,8 @@ const Sales = (() => {
             ['Lieu', esc(q.site)],
             ['Date', dateText(inv.date)],
             [q.direct ? 'Saisie d’origine' : 'Devis initial', esc(q.ref)],
+            ...(inv.extras || []).map(x => ['Avenant ' + esc(x.ref), esc(x.name) + ' · Accord du ' +
+                dateText(x.approved) + ' · Réf. interne ' + esc(x.proof)]),
             ['Pièce liée', inv.source ? link(inv.source) : '—'],
             ...(inv.replaces ? [['Remplace', link(inv.replaces.ref) + ' du ' + dateText(inv.replaces.date)]] : []),
             ...(inv.replacedBy ? [['Remplacée par', link(inv.replacedBy)]] : []),

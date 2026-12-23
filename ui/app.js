@@ -1444,6 +1444,8 @@ function act(k, el) {
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
+    QuotePricing.handle(k, el) ||
+    MarketStatement.handle(k, el) ||
     Choices.handle(k, el) ||
     Collection.handle(k, el) ||
     FollowUp.handle(k, el) ||

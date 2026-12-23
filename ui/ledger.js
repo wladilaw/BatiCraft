@@ -174,6 +174,63 @@ const SalesBook = (() => {
   }
   const at = (n, p) => (n * BigInt(p) + 5000n) / 10000n;
   const isPost = (r) => !r.note && !r.deduction;
+  // FAC-013. Seuls des travaux supplémentaires approuvés entrent dans le
+  // marché. Aucun prix calculé, total ou taux d'avancement fourni par la
+  // pièce ne peut se substituer au recalcul depuis ces huit champs.
+  function extraRows(w, q, additions, date, earlier = []) {
+    check(Array.isArray(additions) && additions.length + earlier.length <= 50,
+      'Le marché accepte au maximum 50 postes d’avenant.');
+    const keys = ['ref', 'name', 'q', 'unit', 'price', 'tax', 'approved', 'proof'];
+    const clean = (s, n) => s && s.length <= n && s === s.trim() && !/[\x00-\x1f\x7f]/.test(s);
+    const refs = new Set(earlier.map(x => x.ref));
+    return Array.from(additions, x => {
+      check(x && typeof x === 'object' && !Array.isArray(x) &&
+        Object.keys(x).length === keys.length &&
+        keys.every(k => Object.hasOwn(x, k) && typeof x[k] === 'string'),
+        'Les données du poste d’avenant sont incomplètes ou incorrectes.');
+      check(code(x.ref) && !refs.has(x.ref),
+        'Choisissez une référence d’avenant unique sur ce devis, de 1 à 32 caractères.');
+      refs.add(x.ref);
+      check(clean(x.name, 220) && units.includes(x.unit),
+        'Indiquez la désignation et l’unité du poste d’avenant.');
+      check(clean(x.proof, 240) && isDate(x.approved) && isDate(date) &&
+        (!q || x.approved >= q.date) && x.approved <= date,
+        'Indiquez la référence de l’accord et sa date, entre le devis et la situation.');
+      check(vat.includes(x.tax) && (!q || x.tax === France.tax(q, x)),
+        'Vérifiez le taux de TVA de l’avenant et le régime du devis.');
+      const qty = scaled(x.q, 3), price = scaled(x.price, 2);
+      check(clean(x.q, 17) && clean(x.price, 17) && qty > 0n && price > 0n,
+        'La quantité et le prix de l’avenant doivent être positifs, avec 3 et 2 décimales au maximum.');
+      const net = w.variant_net(qty, price, 0n);
+      check(net > 0n, 'Montant HT d’avenant nul ou hors limites.');
+      return {
+        amendment: x.ref, group: 'Avenant · ' + x.ref, ref: x.ref,
+        name: x.name, q: x.q, unit: x.unit, price: x.price, disc: '0', tax: x.tax, net,
+      };
+    });
+  }
+  // La remise et les moins-values d'origine ne sont jamais redistribuées
+  // aux avenants. Ceux-ci partent de zéro même après un premier taux global.
+  function amend(w, q, chain, additions, date) {
+    const original = chain?.base || quotation(w, q);
+    const earlier = chain?.extras || [];
+    const prior = chain?.lineBps?.slice() || original.rows.filter(isPost).map(() => chain?.progress || 0);
+    const added = extraRows(w, q, additions, date, earlier);
+    if (!added.length)
+      return { base: original, prior, previous: chain?.progress || 0, extras: earlier.slice() };
+    check(!chain?.final && !q.direct && prior.length + added.length <= 1500,
+      'Ajoutez l’avenant sur un devis non soldé, dans la limite de 1 500 postes retenus.');
+    const rows = [...original.rows, ...added];
+    const { taxes } = period(rows, 0, 10000);
+    const gross = sum(taxes, t => t.ttc);
+    check(gross > original.gross && gross <= MAX, 'Montant TTC du marché révisé hors limites.');
+    prior.push(...added.map(() => 0));
+    // Changer le dénominateur peut faire baisser le taux d'ensemble, jamais
+    // le cumul monétaire déjà facturé ni l'avancement d'un poste existant.
+    const previous = lineProgress(rows, prior);
+    const extras = [...earlier, ...additions.map(x => ({ ...x }))];
+    return { base: { rows, gross, taxes }, prior, previous, extras };
+  }
   // FAC-011. Le pourcentage de synthèse est un indicateur. Ne jamais le
   // réappliquer au marché pour reconstruire les montants des postes.
   function lineProgress(rows, rates, previous = 0) {
@@ -324,6 +381,21 @@ const SalesBook = (() => {
     check(!low && !high && !left, 'Ventilation des acomptes incomplète.');
     return result;
   }
+  // Changer de marché en cours de chaîne fige les déductions antérieures.
+  // Le nouveau prorata ne s'applique qu'aux acomptes et au TTC restants.
+  function rebaseDeposits(chain, active, papers) {
+    const remaining = new Map(active.map(a => [a.ref, a.gross]));
+    let gross = chain.base.gross;
+    for (const inv of papers.values()) {
+      if (inv.quote !== chain.quote || inv.kind !== 'progress') continue;
+      gross -= inv.gross;
+      for (const a of inv.advances) remaining.set(a.ref, remaining.get(a.ref) - a.amount);
+    }
+    chain.residual = Array.from(remaining, ([ref, gross]) => ({ ref, gross })).filter(a => a.gross > 0n);
+    check(gross > 0n && sum(chain.residual, a => a.gross) <= gross, 'Solde des acomptes supérieur au marché restant.');
+    chain.remainingGross = gross;
+    chain.billedGross = 0n;
+  }
   // Les bons sont dans un journal distinct. Rejouer uniquement les livraisons
   // des devis concernés, une seule fois, sans accepter de HT fourni par l’avoir.
   function returnSlips(purchases, quotes, ledger, linked) {
@@ -412,6 +484,12 @@ const SalesBook = (() => {
       check(typeof e.op === 'string', 'Le type d’opération doit être une chaîne de caractères.');
       check(isDate(e.date), 'Date de pièce incorrecte.');
       const billable = e.op === 'invoice' || e.op === 'progress';
+      if (Object.hasOwn(e, 'extras')) {
+        check(e.op === 'progress' && Object.hasOwn(e, 'lineBps') && Array.isArray(e.extras) && e.extras.length,
+          'Déclarez les avenants sur une situation par poste uniquement.');
+        // Après retrait, le devis peut avoir changé de date ou de régime fiscal.
+        if (withdrawn.has(index)) extraRows(w, null, e.extras, e.date);
+      }
       if (Object.hasOwn(e, 'lineBps'))
         check(e.op === 'progress' && Array.isArray(e.lineBps) && e.lineBps.length > 0 &&
           e.lineBps.length <= 1500 && Array.from(e.lineBps).every((p) => Number.isInteger(p) && p >= 0 && p <= 10000),
@@ -451,7 +529,7 @@ const SalesBook = (() => {
         const stack = onHold.get(e.quote) || [];
         const prior = events[stack.at(-1)];
         check(!prior || (prior.op === 'progress' && e.op === 'progress' &&
-          (prior.bps < e.bps || (e.lineBps && prior.bps === e.bps)) && prior.date <= e.date),
+          (prior.bps < e.bps || (e.lineBps && (prior.bps === e.bps || e.extras))) && prior.date <= e.date),
           'Reprenez d’abord la dernière facture de ce devis.');
         stack.push(index);
         onHold.set(e.quote, stack);
@@ -755,6 +833,12 @@ const SalesBook = (() => {
       };
       const active = chain.advances.filter((a) => !a.voided);
       const deposits = sum(active, (a) => a.gross);
+      const change = e.extras && amend(w, q, chain, e.extras, e.date);
+      if (change) {
+        chain.base = change.base;
+        chain.extras = change.extras;
+      }
+      if (chain.extras && e.op === 'progress') inv.extras = chain.extras;
       const base = chain.base;
       if (e.op === 'credit') {
         const src = papers.get(e.source);
@@ -854,9 +938,10 @@ const SalesBook = (() => {
             to = e.bps;
             if (e.lineBps || chain.lineBps) {
               check(e.lineBps || to === 10000, 'Poursuivez par poste ou soldez tous les postes à 100 %.');
-              const prior = chain.lineBps || base.rows.filter(isPost).map(() => chain.progress);
+              const prior = change?.prior || chain.lineBps || base.rows.filter(isPost).map(() => chain.progress);
+              const previous = change?.previous ?? chain.progress;
               const rates = e.lineBps || prior.map(() => 10000);
-              check(lineProgress(base.rows, rates, chain.progress) === to && to > 0 && to >= chain.progress,
+              check(lineProgress(base.rows, rates, previous) === to && to > 0 && to >= previous,
                 'Le cumul HT ne correspond pas à l’avancement des postes.');
               check(prior.every((p, i) => rates[i] >= p), 'L’avancement d’un poste ne peut pas diminuer.');
               chain.lineAnchor ??= chain.progress;
@@ -867,7 +952,7 @@ const SalesBook = (() => {
               'L’avancement cumulé doit augmenter sans dépasser 100 %.',
             );
             inv.percent = String(to / 100).replace('.', ',');
-            inv.previous = String(chain.progress / 100).replace('.', ',');
+            inv.previous = String((change?.previous ?? chain.progress) / 100).replace('.', ',');
           } else check(!chain.progress, 'Poursuivez la chaîne de situations jusqu’à 100 %.');
           if (Object.hasOwn(e, 'replaces')) {
             const old = papers.get(e.replaces);
@@ -892,7 +977,9 @@ const SalesBook = (() => {
           // Les anciennes chaînes gardent leurs arrondis par versement.
           // Une première situation historiquement impossible peut être
           // corrigée sans réécrire de pièce antérieure.
-          if (detail && chain.policy === 'proportional' && chain.billedGross === undefined) {
+          if (change && chain.progress && chain.policy === 'proportional') {
+            rebaseDeposits(chain, active, papers);
+          } else if (detail && chain.policy === 'proportional' && chain.billedGross === undefined) {
             // Passage d'une ancienne chaîne globale au détail. Conserver les
             // imputations historiques et répartir le solde sur le TTC restant.
             if (chain.progress) {
@@ -1085,5 +1172,5 @@ const SalesBook = (() => {
       holder,
     };
   }
-  return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, allocate, quotation, lineProgress };
+  return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, allocate, quotation, lineProgress, amend };
 })();

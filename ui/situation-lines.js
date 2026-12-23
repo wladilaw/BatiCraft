@@ -38,7 +38,7 @@ const SituationLines = (() => {
     return { rates };
   }
   let read;
-  function mount(q, chain, refresh, prior = null) {
+  function mount(q, chain, refresh, prior = null, refreshDeduction) {
     read = null;
     const host = $('slEditor');
     host.hidden = !q;
@@ -47,13 +47,23 @@ const SituationLines = (() => {
     modal.classList.remove('slDialog');
     if (!q) return;
     const global = $('progress'), fixed = !!chain?.lineBps;
-    let fallback = global.value;
+    let fallback = global.value, added = prior?.extras?.slice() || [], edit;
+    const kind = $('saleKind'), kindFixed = kind.disabled;
     host.innerHTML = '<div class="slTop"><label><input id="slMode" type="checkbox" aria-controls="slPanel"' +
       (fixed ? ' checked disabled' : prior?.lineBps ? ' checked' : '') + '> Avancement par poste</label>' +
-      '<span>Quantités réalisées ou pourcentages cumulés par tranche</span></div><div id="slPanel" hidden></div>';
+      button('slAdd', 'Ajouter un avenant') + '</div><div id="adEditor" hidden></div><div id="slPanel" hidden></div>';
     const mode = $('slMode'), panel = $('slPanel');
-    function build() {
-      const base = chain?.base || SalesBook.quotation(wasm, q);
+    const editor = $('adEditor');
+    function lock() {
+      mode.disabled = fixed || !!added.length || !editor.hidden;
+      kind.disabled = kindFixed || !!added.length || !editor.hidden;
+      $('slAdd').disabled = !editor.hidden || (chain?.extras?.length || 0) + added.length >= 50;
+      panel.inert = !editor.hidden;
+    }
+    function build(current = prior?.lineBps || [], market) {
+      const { base, prior: before, previous, extras } = market ||
+        SalesBook.amend(wasm, q, chain, added, $('saleDate').value);
+      lock();
       const posts = [], groups = [];
       let index = 0;
       for (const [a, group] of q.groups.entries()) {
@@ -67,22 +77,39 @@ const SituationLines = (() => {
           lot.items.push(id);
           posts.push({ index: i, name: row.name, unit: row.unit, hidden: row.hidden,
             qty: scaled(row.q, 3), net: r.net - (r.share || 0n),
-            before: chain?.lineBps?.[id] ?? chain?.progress ?? 0 });
+            before: before[id] });
         }
         if (lot.items.length) groups.push(lot);
       }
       if (!posts.length || posts.length > 1500) throw Error('Saisissez entre 1 et 1 500 postes retenus.');
-      const study = studyRates(q, posts);
+      const study = extras.length ? {} : studyRates(q, posts);
+      const initialCount = posts.length, frozen = chain?.extras?.length || 0;
+      if (extras.length) {
+        const lot = { title: 'Avenants au marché', items: [] };
+        for (const [j, x] of extras.entries()) {
+          const id = posts.length;
+          lot.items.push(id);
+          const row = base.rows[base.rows.length - extras.length + j];
+          posts.push({ name: x.name, unit: x.unit, qty: scaled(x.q, 3), net: row.net,
+            before: before[id], amendment: x, draft: j >= frozen ? j - frozen : null });
+        }
+        groups.push(lot);
+      }
       const rowHTML = i => {
         const p = posts[i];
-        return '<tr><th scope="row">' + esc(p.name) + (p.hidden ? ' · poste masqué au client' : '') +
-          '<small>' + esc(fmt(p.qty, 3) + ' ' + p.unit) + ' · ' + monetary(p.net) + ' HT</small></th>' +
+        const extra = p.amendment;
+        const actions = p.draft != null ? '<div class="adActions">' +
+          button('adEdit' + p.draft, 'Modifier') + button('adRemove' + p.draft, 'Retirer') + '</div>' : '';
+        return '<tr><th scope="row">' + (extra ? '<small>' + esc(extra.ref) + ' · Accord du ' +
+          dateText(extra.approved) + (p.draft != null ? ' · À intégrer' : '') + '</small>' : '') +
+          esc(p.name) + (p.hidden ? ' · poste masqué au client' : '') +
+          '<small>' + esc(fmt(p.qty, 3) + ' ' + p.unit) + ' · ' + monetary(p.net) + ' HT</small>' + actions + '</th>' +
           '<td>' + fmt(p.before) + ' %</td><td>' +
           input('slQty' + i, 'Quantité cumulée · ' + p.name, fmt(part(p.qty, p.before), 3), !p.qty) +
           '</td><td>' + input('slRate' + i, 'Cumul en % · ' + p.name, fmt(p.before)) +
           '</td><td id="slNet' + i + '"></td></tr>';
       };
-      panel.innerHTML =
+      panel.innerHTML = Addenda.recap(q, base, extras, previous, added.length, chain) +
         '<div class="slControls"><label>Cumul à appliquer (%) ' + input('slTarget', 'Cumul à appliquer (%)', '100') +
         '</label>' + button('slAll', 'Appliquer partout') + button('slReset', 'Revenir au précédent') +
         (study.rates ? button('slStudy', 'Reprendre l’étude') : '') + '</div>' +
@@ -143,20 +170,67 @@ const SituationLines = (() => {
         if (m) update(Number(m[2]), m[1] === 'Qty');
       };
       all.forEach(i => {
-        if (prior?.lineBps) fields[i].rate.value = fmt(prior.lineBps[i]);
+        if (current[i] != null) fields[i].rate.value = fmt(current[i]);
         update(i, false);
+      });
+      function replace(next, revised, rates) {
+        added = next;
+        editor.hidden = true;
+        editor.replaceChildren();
+        build(rates, revised);
+        refreshDeduction(revised.base);
+        refresh();
+      }
+      function snapshot() {
+        if (!posts.some(p => p.rate == null)) return posts.map(p => p.rate);
+        issue.textContent = 'Corrigez les cumuls invalides avant de modifier les avenants.';
+        return null;
+      }
+      edit = index => {
+        const rates = snapshot();
+        if (!rates) return;
+        const position = initialCount + frozen + index;
+        Addenda.edit({ q, chain, added, index, rate: rates[position] ?? 0,
+          done(next, revised, bps) {
+            rates[position] = bps;
+            replace(next, revised, rates);
+            $('slRate' + position).focus();
+          },
+          cancel() {
+            editor.hidden = true;
+            editor.replaceChildren();
+            lock();
+            refresh();
+            $('slAdd').focus();
+          },
+        });
+        lock();
+        refresh();
+      };
+      added.forEach((item, i) => {
+        $('adEdit' + i).onclick = () => edit(i);
+        $('adRemove' + i).onclick = () => {
+          const rates = snapshot();
+          if (!rates) return;
+          const next = added.filter((_, n) => n !== i);
+          rates.splice(initialCount + frozen + i, 1);
+          try {
+            replace(next, SalesBook.amend(wasm, q, chain, next, $('saleDate').value), rates);
+          } catch (e) { issue.textContent = e.message; }
+        };
       });
       read = () => {
         global.value = '';
+        if (!editor.hidden) throw Error('Intégrez le poste ou annulez sa saisie avant de valider la situation.');
         const bad = posts.find(p => p.rate == null);
         if (bad) throw Error('Vérifiez le cumul de « ' + bad.name + ' ». Il doit respecter la situation précédente et le marché.');
         const lineBps = posts.map(p => p.rate);
-        const bps = SalesBook.lineProgress(base.rows, lineBps, chain?.progress || 0);
+        const bps = SalesBook.lineProgress(base.rows, lineBps, previous);
         global.value = fmt(bps);
         if (!posts.some(p => p.rate > p.before && p.net > 0n)) throw Error('Augmentez le cumul d’au moins un poste facturable.');
         const approx = posts.find(p => p.rounded);
         if (approx) notice.textContent = 'Quantité arrondie pour « ' + approx.name + ' ». Le calcul utilise ' + fmt(approx.rate) + ' %.';
-        return { lineBps, bps };
+        return added.length ? { lineBps, bps, extras: added } : { lineBps, bps };
       };
     }
     function toggle() {
@@ -174,6 +248,10 @@ const SituationLines = (() => {
         }
       }
     }
+    $('slAdd').onclick = () => {
+      if (!mode.checked) { mode.checked = true; toggle(); }
+      if (edit) edit(added.length);
+    };
     mode.oninput = toggle;
     if (mode.checked) toggle();
   }
