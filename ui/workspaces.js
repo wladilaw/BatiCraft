@@ -3,8 +3,7 @@
 const Workspaces = (() => {
   const prefix = 'baticraft.dossier.2',
     main = 'PRINCIPAL';
-  const localName = (value) =>
-    typeof value === 'string' && /^[A-Z0-9][A-Z0-9_-]{0,29}$/.test(value);
+  const localName = (value) => typeof value === 'string' && /^[A-Z0-9][A-Z0-9_-]{0,29}$/.test(value);
   function selected(hash) {
     const code = hash?.match(/^#dossier-([A-Z0-9][A-Z0-9_-]{0,29})$/)?.[1];
     return localName(code) ? code : main;
@@ -44,8 +43,7 @@ const Workspaces = (() => {
     v.query.length <= 140;
   const pref = (name = '') => 'baticraft.vues.' + current + '.' + name;
   function load(name) {
-    if (privateTrial)
-      return memory.profile === name || !name ? memory : { ...empty(), profile: name };
+    if (privateTrial) return memory.profile === name || !name ? memory : { ...empty(), profile: name };
     try {
       const id = name || localStorage.getItem(pref()) || 'BUREAU';
       if (!localName(id)) return empty();
@@ -56,8 +54,7 @@ const Workspaces = (() => {
     }
   }
   function write(p) {
-    if (!clean(p))
-      throw Error('Indiquez un profil avec 1 à 30 lettres, chiffres, tirets ou soulignés.');
+    if (!clean(p)) throw Error('Indiquez un profil avec 1 à 30 lettres, chiffres, tirets ou soulignés.');
     if (privateTrial) {
       memory = p;
       return;
@@ -105,8 +102,7 @@ const Workspaces = (() => {
       throw Error('Choisissez un identifiant de 1 à 30 caractères sans accents ni espaces.');
     if (fresh && (id === main || id === current || localStorage.getItem(slot(id)) !== null))
       throw Error('Ce dossier existe déjà. Choisissez un autre identifiant.');
-    if (!privateTrial && !storeDoc())
-      throw Error('Exportez votre dossier avant de changer de société.');
+    if (!privateTrial && !storeDoc()) throw Error('Exportez votre dossier avant de changer de société.');
     window.location.hash = 'dossier-' + id;
     window.location.reload();
   }
@@ -163,20 +159,35 @@ const Workspaces = (() => {
     );
   }
   function filter(rows, p, search, status) {
-    const q = search.trim().toLocaleLowerCase('fr');
+    const q = FollowUp.normalize(search.trim());
     const visible = rows
       .map((d, i) => ({ d, i, state: status(d) }))
       .filter(({ d, state }) =>
-        [d.ref, d.title, d.client, d.site, state].join(' ').toLocaleLowerCase('fr').includes(q),
+        FollowUp.normalize([d.ref, d.title, d.client, d.site, state].join(' ')).includes(q),
       );
     const field = (x) => (p.sort === 'state' ? x.state : x.d[p.sort]);
     return visible.sort(
       (a, b) =>
         (p.descending ? -1 : 1) *
-        (p.sort === 'recent'
-          ? a.i - b.i
-          : field(a).localeCompare(field(b), 'fr', { numeric: true })),
+        (p.sort === 'recent' ? a.i - b.i : field(a).localeCompare(field(b), 'fr', { numeric: true })),
     );
+  }
+  function quotesCSV(list) {
+    const rows = [
+      ['Devis', 'Date', 'Client', 'Chantier', 'Lieu', 'État', 'HT retenu', 'TTC retenu', 'Prochain rappel'],
+      ...list.map(({ d, state, price, next }) => [
+        d.ref,
+        d.date,
+        d.client,
+        d.title,
+        d.site,
+        state,
+        price?.ht,
+        price?.ttc,
+        next,
+      ]),
+    ];
+    return '\uFEFF' + rows.map((row) => row.map(InvoiceBatch.cell).join(';')).join('\r\n') + '\r\n';
   }
   function quotes() {
     const p = load();
@@ -185,39 +196,99 @@ const Workspaces = (() => {
       '<div class="workFilters"><input type="search" id="filterDoc" maxlength="140" placeholder="Numéro, chantier ou client" aria-label="Filtrer les devis" value="' +
         esc(p.query) +
         '">' +
+        '<select id="qState" aria-label="État des devis"><option value="all">Tous les états</option><option value="draft">Brouillons</option><option value="waiting">En attente du client</option><option value="ready">À relancer</option><option value="accepted">Acceptés</option><option value="ongoing">En cours de réalisation</option><option value="billed">Facturés</option><option value="declined">Refusés</option></select>' +
         btn('viewEdit', 'Ma vue · ' + p.profile, 'menu', 'btn') +
-        '</div><div id="results"></div>',
+        '<button class="btn" type="button" id="qCSV" title="Exporter les devis filtrés">' +
+        icon('download') +
+        'CSV</button></div>' +
+        '<div class="fuFilters"><label>Du <input type="date" id="qFrom"></label><label>au <input type="date" id="qUntil"></label>' +
+        '<select id="qSort" aria-label="Ordre de la liste"><option value="profile">Tri du profil</option><option value="ttc">TTC décroissant</option><option value="date">Plus récents</option><option value="reminder">Prochain rappel</option></select>' +
+        '<span class="spacer"></span><span id="qAmount" aria-live="polite"></span></div><div id="results"></div>',
       'new',
       'Nouveau devis',
       true,
     );
+    modal.className = 'qDirectory';
+    const details = new Map(docs.map((d) => [d, { ...FollowUp.quoteState(d), price: Hub.quote(d) }]));
+    let found = [];
     const update = () => {
-      const found = filter(docs, p, $('filterDoc').value, (d) =>
-        Sales.locked(d) ? 'Verrouillé' : 'Brouillon',
-      );
+      const state = $('qState').value,
+        from = $('qFrom').value,
+        until = $('qUntil').value;
+      const invalid = from && until && from > until;
+      found = filter(docs, p, $('filterDoc').value, (d) => details.get(d).state)
+        .map((row) => ({ ...row, ...details.get(row.d) }))
+        .filter(
+          (x) =>
+            (state === 'all' || state === x.group || (state === 'ready' && x.ready)) &&
+            (!from || x.d.date >= from) &&
+            (!until || x.d.date <= until),
+        );
+      const sort = $('qSort').value;
+      if (sort === 'ttc') found.sort((a, b) => Number((b.price?.ttc ?? -1n) - (a.price?.ttc ?? -1n)));
+      if (sort === 'date') found.sort((a, b) => b.d.date.localeCompare(a.d.date));
+      if (sort === 'reminder') found.sort((a, b) => (a.next || 'z').localeCompare(b.next || 'z'));
+      const incomplete = found.filter((x) => !x.price).length;
+      $('qCSV').disabled = !found.length;
+      $('qAmount').textContent =
+        found.length +
+        ' devis · ' +
+        monetary(SalesBook.sum(found, (x) => x.price?.ttc || 0n)) +
+        ' TTC cumulés' +
+        (incomplete ? ' · ' + incomplete + ' à compléter' : '');
       $('results').innerHTML = found.length
         ? grid(
-            [...p.columns.map((k) => columns[k]), ''],
-            found.map(({ d, i, state }) => [
-              ...p.columns.map((k) =>
-                k === 'ref'
-                  ? btn('switch', d.ref, '', '', 'data-idx="' + i + '"')
-                  : k === 'date'
-                    ? dateText(d.date)
-                    : esc(k === 'state' ? state : d[k]),
-              ),
-              btn(
-                'transferIndex',
-                Sales.snapshot().chains.has(d.ref) ? 'Pièces' : 'Transférer',
-                '',
-                '',
-                'data-key="' + i + '"',
-              ),
-            ]),
+            [...p.columns.map((k) => columns[k]), 'HT / TTC', 'Actions'],
+            found.map(({ d, i, state, group, price, next, ready }) => {
+              const attr = 'data-key="' + esc(d.ref) + '"';
+              return [
+                ...p.columns.map((k) =>
+                  k === 'ref'
+                    ? btn('switch', d.ref, '', '', 'data-idx="' + i + '"') +
+                      (next
+                        ? '<small class="fuHint ' +
+                          (ready ? 'fuDue' : '') +
+                          '">Rappel ' +
+                          dateText(next) +
+                          '</small>'
+                        : '')
+                    : k === 'date'
+                      ? dateText(d.date)
+                      : k === 'state'
+                        ? '<span class="fuTag fu-' + group + '">' + esc(state) + '</span>'
+                        : esc(d[k]),
+                ),
+                price
+                  ? '<span class="qPrice">' + monetary(price.ht) + '<b>' + monetary(price.ttc) + '</b></span>'
+                  : 'À compléter',
+                '<div class="qActs">' +
+                  btn('followQuote', 'Suivi', '', '', attr) +
+                  btn(
+                    'transferIndex',
+                    Sales.snapshot().chains.get(d.ref)?.final ? 'Facture' : 'Transférer',
+                    '',
+                    '',
+                    'data-key="' + i + '"',
+                  ) +
+                  btn('reviseQuote', 'Nouvel indice', '', '', attr) +
+                  btn('compareQuote', 'Comparer', '', '', attr) +
+                  '</div>',
+              ];
+            }),
           )
-        : '<p class="empty">Aucun devis ne correspond à ce filtre.</p>';
+        : '<p class="empty">' +
+          (invalid ? 'La date de début dépasse la date de fin.' : 'Aucun devis ne correspond à ce filtre.') +
+          '</p>';
     };
     $('filterDoc').oninput = update;
+    for (const id of ['qState', 'qFrom', 'qUntil', 'qSort']) $(id).onchange = update;
+    $('qCSV').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([quotesCSV(found)], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'BatiCraft-devis-' + day() + '.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    };
     update();
     $('filterDoc').focus();
   }
@@ -239,8 +310,7 @@ const Workspaces = (() => {
         case 'viewSwitch':
         case 'viewSave': {
           const profile = $('viewProfile').value.trim().toUpperCase();
-          if (!localName(profile))
-            throw Error('Saisissez un nom de profil sans espaces ni accents.');
+          if (!localName(profile)) throw Error('Saisissez un nom de profil sans espaces ni accents.');
           const value =
             k === 'viewSwitch'
               ? load(profile)
@@ -250,9 +320,7 @@ const Workspaces = (() => {
                   descending: $('viewDirection').value === 'desc',
                   query: $('viewFilter').value.trim(),
                   shortcut: $('viewStar').checked,
-                  columns: [...modal.querySelectorAll('.viewChoices input:checked')].map(
-                    (e) => e.value,
-                  ),
+                  columns: [...modal.querySelectorAll('.viewChoices input:checked')].map((e) => e.value),
                 };
           write(value);
           refresh();
@@ -271,5 +339,5 @@ const Workspaces = (() => {
     }
     return true;
   }
-  return { handle, refresh, quotes, selected, slot, localKey, current, main, filter };
+  return { handle, refresh, quotes, selected, slot, localKey, current, main, filter, quotesCSV };
 })();

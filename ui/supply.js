@@ -64,6 +64,7 @@ const Supply = (() => {
     );
   };
   const types = {
+    clientTouch: 'data',
     preDeposit: 'data',
     dropDeposit: 'data',
     assetNew: 'data',
@@ -127,6 +128,8 @@ const Supply = (() => {
       fieldNotes = [],
       appointments = new Map(slots.map((s) => [s.id, s.ref])),
       approvals = new Map(),
+      touches = new Map(),
+      quoteByRef = new Map(rows.map(q => [q.ref, q])),
       filings = [],
       filingState = new Map(),
       deliveries = typeof Fulfilment === 'undefined' ? null : Fulfilment.create(),
@@ -270,6 +273,11 @@ const Supply = (() => {
     const supplierDeliveries = new Map();
     for (const [i, e] of log.entries()) {
       if (e.op === 'void') continue;
+      if (e.op === 'clientTouch') {
+        check(typeof FollowUp !== 'undefined', 'Suivi commercial indisponible.');
+        FollowUp.apply(touches, e, quoteByRef, ledger);
+        continue;
+      }
       if (e.op === 'preDeposit' || e.op === 'dropDeposit') {
         check(typeof Advances !== 'undefined', 'Préparations d’acompte indisponibles.');
         continue; // Le rapprochement avec les reçus intervient une fois le journal relu.
@@ -645,6 +653,7 @@ const Supply = (() => {
       log,
       cabinet,
       advanceRefs,
+      touches,
       accounting,
       assets,
       closing,

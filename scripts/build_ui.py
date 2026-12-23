@@ -53,7 +53,7 @@ def assemble():
     fields = {
         "{{STYLE}}": "\n".join(
             (UI / name).read_text(encoding="utf-8")
-            for name in ("style.css", "sales.css", "invoice-print.css", "letterhead.css", "france.css",
+            for name in ("style.css", "sales.css", "invoice-batch.css", "invoice-print.css", "letterhead.css", "france.css",
                          "hub.css", "sites.css", "planning.css",
                          "supply-ui.css", "purchases.css", "stock.css", "catalog-ui.css",
                          "assemblies.css", "tender.css", "contacts.css", "journals.css",
@@ -61,11 +61,11 @@ def assemble():
                          "fulfilment.css", "progress.css", "adjust.css", "reports.css", "field.css",
                          "reconcile.css", "cabinet.css", "general.css",
                          "statements.css", "matching.css", "fec.css", "closing.css", "assets.css", "vat-control.css", "cutoff.css",
-                         "variants.css", "advances.css")
+                         "variants.css", "advances.css", "follow-up.css", "revision.css", "reuse.css")
         ),
         "{{SCRIPT}}": "\n".join(
             (UI / name).read_text(encoding="utf-8")
-            for name in ("acceptance.js", "consumer.js", "france.js", "ledger.js", "letterhead.js", "invoice-print.js", "sales.js",
+            for name in ("acceptance.js", "consumer.js", "france.js", "ledger.js", "letterhead.js", "invoice-print.js", "invoice-batch.js", "sales.js",
                          "supply.js", "supply-ui.js", "hub.js", "sites.js", "planning.js",
                          "purchases.js", "stock.js", "catalog-ui.js",
                          "assemblies.js", "tender.js", "contacts.js", "journals.js",
@@ -74,7 +74,8 @@ def assemble():
                          "postings.js", "aged.js", "reconcile.js", "practice.js", "cab-pack.js",
                          "cabinet.js", "general.js", "matching.js", "statements.js",
                          "fec.js", "general-ui.js", "assets.js", "vat-control.js", "carry.js",
-                         "cutoff.js", "closing.js", "closing-ui.js", "variants.js", "advances.js", "app.js")
+                         "cutoff.js", "closing.js", "closing-ui.js", "variants.js", "advances.js",
+                         "follow-up.js", "revision.js", "reuse.js", "app.js")
         ),
         "{{WASM}}": base64.b64encode(WASM.read_bytes()).decode("ascii"),
     }

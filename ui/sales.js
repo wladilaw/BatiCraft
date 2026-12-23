@@ -23,7 +23,7 @@ const Sales = (() => {
   const needsExtended = (rows, log, purchases) =>
     rows.some(extended) ||
     log.some((e) => Object.hasOwn(e, 'deduction') || Object.hasOwn(e, 'preDeposit') || Object.hasOwn(e, 'depositBasis')) ||
-    purchases.some((e) => ['preDeposit', 'dropDeposit'].includes(e?.op));
+    purchases.some((e) => ['preDeposit', 'dropDeposit', 'clientTouch'].includes(e?.op));
   const formats = [
     standardFormat,
     retainedFormat,
@@ -294,7 +294,7 @@ const Sales = (() => {
     if (typeof Advances !== 'undefined') Advances.verify(log, purchases);
     check(
       v9 || Array.isArray(data) || !needsExtended(rows, log, purchases),
-      'Ces options, en-têtes, moins-values ou opérations sur acomptes nécessitent le format Dossier-9.',
+      'Le suivi client, les options, en-têtes, moins-values ou opérations sur acomptes nécessitent le format Dossier-9.',
     );
     check(
       data.format !== standardFormat || !includesRetention(log),
@@ -569,7 +569,7 @@ const Sales = (() => {
       .join(' · ');
     document
       .querySelectorAll(
-        '#rows input,#rows select,#headerForm input,#headerForm button,#notes,[data-act=section],[data-act=add],[data-act=catalog],[data-act=measure],[data-act=price],[data-act=info],[data-act=menu],[data-act=gmenu],[data-act=rename],[data-act=study],[data-act=revise],[data-act=image],[data-act=removeImage]',
+        '#rows input,#rows select,#headerForm input,#headerForm button,#notes,[data-act=section],[data-act=reuseLines],[data-act=add],[data-act=catalog],[data-act=measure],[data-act=price],[data-act=info],[data-act=menu],[data-act=gmenu],[data-act=rename],[data-act=study],[data-act=revise],[data-act=image],[data-act=removeImage]',
       )
       .forEach((x) => {
         x.disabled = !!frozen;
@@ -1162,6 +1162,12 @@ const Sales = (() => {
     const filter = invoices
       ? [
           ['all', 'Toutes les pièces'],
+          ['invoice', 'Factures directes'],
+          ['progress', 'Situations'],
+          ['late', 'En retard'],
+          ['partial', 'Partiellement réglées'],
+          ['retained', 'Retenues ouvertes'],
+          ['reversal', 'Avoirs sur acompte'],
           ['unpaid', 'À régler'],
           ['paid', 'Soldées'],
           ['credit', 'Avoirs'],
@@ -1228,8 +1234,10 @@ const Sales = (() => {
             '',
           ) +
           '</div>') +
+      (invoices ? InvoiceBatch.tools(inp, menu) : '') +
       '<div class="saleList" id="saleRows"></div><div class="footTotal" id="saleTotals"></div>';
-    const renderList = () => {
+    const batch = invoices && InvoiceBatch.directory({data, link, status, payment, hasPapers: book.papers.size});
+    const renderList = (event) => {
       if (bank) {
         $('saleRows').innerHTML = data(
           ['Bordereau', 'Date', 'Banque', 'Chèques', 'Références', 'Montant'],
@@ -1271,59 +1279,8 @@ const Sales = (() => {
       const total = (label, n) => '<span>' + label + ' <b>' + monetary(n) + '</b></span>';
       let html, foot, n;
       if (invoices) {
-        const list = [...book.papers.values()]
-          .reverse()
-          .filter(
-            (i) =>
-              matches(i) &&
-              (state === 'all' ||
-                i.kind === state ||
-                (['invoice', 'progress'].includes(i.kind) &&
-                  (state === 'paid' ? !i.balance : state === 'unpaid' && i.balance > 0n))),
-          );
-        const debts = list.filter((i) => i.dues.length);
-        html = data(
-          [
-            'N° pièce',
-            'Date',
-            'Type',
-            'Devis',
-            'Client',
-            'Chantier',
-            'TTC',
-            'Acompte',
-            'Reste dû',
-            'État',
-          ],
-          list.map((i) => [
-            link(i.ref),
-            dateText(i.date),
-            esc(i.label),
-            esc(i.quote.ref),
-            esc(i.quote.client),
-            esc(i.quote.site || i.quote.title),
-            monetary(i.gross),
-            i.deposit ? monetary(i.deposit) : '—',
-            i.kind === 'credit' ? '—' : monetary(i.balance),
-            status(i),
-          ]),
-          book.papers.size
-            ? 'Aucun résultat pour ces filtres.'
-            : 'Transférez un devis pour créer une première facture de simulation.',
-        );
-        foot =
-          total(
-            'Avoirs disponibles',
-            sum(
-              list.filter((i) => i.kind === 'credit'),
-              (i) => i.balance,
-            ),
-          ) +
-          total(
-            'Reste à encaisser',
-            sum(debts, (i) => i.balance),
-          );
-        n = list.length;
+        const rows = [...book.papers.values()].reverse().filter(i => matches(i, i.label + ' ' + i.source));
+        return batch(rows, state, event?.target?.id === 'ibSort');
       } else if (payments) {
         const list = [...book.receipts.values()]
           .reverse()
@@ -1446,6 +1403,12 @@ const Sales = (() => {
         foot;
     };
     for (const el of $('sales').querySelectorAll('input,select')) el.oninput = renderList;
+    if (invoices) $('ibReset').onclick = () => {
+      for (const key of ['saleSearch', 'filterParty', 'filterSite', 'ibFrom', 'ibUntil']) $(key).value = '';
+      $('saleState').value = 'all';
+      $('ibSort').value = 'recent';
+      renderList();
+    };
     renderList();
   }
   function detail(ref, tab = 'foot') {
@@ -1461,6 +1424,7 @@ const Sales = (() => {
     const tools =
       action('invoices', 'Liste des factures', '', 'btn', 'folder') +
       action('sourceQuote', 'Devis ' + q.ref, ref) +
+      InvoiceBatch.follow(ref) +
       action('frCheck', 'Contrôle France', ref) +
       action('cabSale', 'Comptabilité', ref, 'btn', 'book') +
       (['invoice', 'progress'].includes(inv.kind)
@@ -1646,15 +1610,16 @@ const Sales = (() => {
       'Aucun règlement lié.',
     );
   }
-  function payment(ref = '', credit = '', id = '') {
-    const open = openItems(),
+  function payment(ref = '', credit = '', id = '', scope = null) {
+    // Une sélection ne peut jamais imputer un règlement sur une autre facture.
+    const open = openItems().filter(d => !scope || scope.has(d.invoice)),
       owners = [...new Set(open.map((d) => d.party))];
     const initial = book.papers.get(ref || credit)?.party || owners[0];
     check(owners.includes(initial), 'Aucune échéance ouverte pour ce client.');
-    draft = { ref, credit, id };
+    draft = { ref, credit, id, scope };
     const party = owners.map((k) => [k, k + ' · ' + book.accounts.get(k)]);
     dialog(
-      'Règlements clients · Régler',
+      scope ? 'Régler la sélection · ' + scope.size + ' pièce(s)' : 'Règlements clients · Régler',
       '<div class="saleFields">' +
         menu('payParty', 'Tiers', party, initial) +
         menu('payMode', 'Mode de paiement', [...modes, 'Avoir'], credit ? 'Avoir' : 'Virement') +
@@ -1752,8 +1717,9 @@ const Sales = (() => {
   }
   function inTarget(d) {
     if (draft.id) return d.id === draft.id;
+    if (draft.scope && !draft.scope.has(d.invoice)) return false;
     if (d.retained && (d.pending || d.date > $('payDate').value)) return false;
-    return !draft.ref || d.invoice === draft.ref;
+    return !!draft.scope || !draft.ref || d.invoice === draft.ref;
   }
   function allocate() {
     let rest = scaled($('payAmount').value, 2);
@@ -1798,6 +1764,8 @@ const Sales = (() => {
     const parts = allocationFields()
       .map((el) => ({ id: el.dataset.due, amount: String(scaled(el.value || '0', 2)) }))
       .filter((x) => x.amount !== '0');
+    if (draft.scope)
+      check(parts.every(p => draft.scope.has(book.dues.get(p.id)?.invoice)), 'Échéance hors de la sélection.');
     return {
       op: 'payment',
       ref: next('RG'),
@@ -1938,6 +1906,7 @@ const Sales = (() => {
   const checked = () => [...modal.querySelectorAll('.bankItem:checked')].map((el) => el.value);
   function printContent() {
     if (!screen) return null;
+    if (modal.open && $('ibSheets')) return $('ibSheets').innerHTML;
     if (!selected) return 'Ouvrez une facture pour en imprimer la simulation.';
     return invoiceSheet(book.papers.get(selected));
   }
@@ -2057,6 +2026,11 @@ const Sales = (() => {
             'Imprimer / PDF',
             true,
           );
+          break;
+        case 'printBatch':
+          check(modal.open && $('ibSheets'), 'Rouvrez la sélection.');
+          $('paper').innerHTML = printContent();
+          window.print();
           break;
         case 'printBill':
           $('paper').innerHTML = printContent();

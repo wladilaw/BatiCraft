@@ -303,13 +303,15 @@ function remember(recheck = true) {
 }
 function linkedChange(patch) {
   if (patch.ref !== doc.ref && Sales.supply().advanceRefs?.has(doc.ref)) return true;
+  if (Sales.supply().touches?.has('quote:' + doc.ref) &&
+      ['date', 'ref', 'client', 'business'].some(k => patch[k] !== doc[k])) return true;
   return (
     Sales.supply().sources.has(doc.ref) &&
     ['ref', 'client', 'business'].some((k) => patch[k] !== doc[k])
   );
 }
 const linkedMessage =
-  'Ce devis est lié à une fiche client, à une préparation d’acompte ou à une commande. Dupliquez-le pour changer la référence, le client ou l’entreprise.';
+  'Ce devis a un suivi, un acompte ou une pièce liée. Créez un nouvel indice pour modifier son identité ou sa date.';
 function rewind(redo) {
   const from = redo ? future : past;
   if (!from.length) return;
@@ -1353,6 +1355,8 @@ function act(k, el) {
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
+    FollowUp.handle(k, el) ||
+    Revision.handle(k, el) ||
     Advances.handle(k, el) ||
     ClosingUI.handle(k, el) ||
     GeneralUI.handle(k, el) ||
@@ -1382,7 +1386,7 @@ function act(k, el) {
   if (k === 'varPreview') return preview();
   if (k === 'varLine') return Variants.handle(k, el);
   if (Sales.protect(k)) return tell('Ce devis est verrouillé. Dupliquez-le pour le modifier.');
-  if (Variants.handle(k, el)) return;
+  if (Reuse.handle(k, el) || Variants.handle(k, el)) return;
   switch (k) {
     case 'frApply':
       return changeView('lines');
@@ -1805,6 +1809,11 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (commitHeader()) save();
     return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' &&
+      !e.target.closest('input,textarea,select,[contenteditable]')) {
+    e.preventDefault();
+    return act(e.shiftKey ? 'redo' : 'undo');
   }
   if (e.target === $('find') && e.key === 'Enter') {
     e.preventDefault();

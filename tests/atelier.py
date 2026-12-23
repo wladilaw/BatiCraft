@@ -38,6 +38,10 @@ from immobilisations import check_assets
 from controle_tva import check_vat_control
 from cloture import check_closing
 from entetes import check_letterhead
+from invoice_batch import check_invoice_batch
+from revision import check_revision
+from reuse import check_reuse
+from follow_up import check_follow_up
 from variantes import check_variants
 from moins_facture import check_invoice_deduction
 from acomptes_attente import check_advances
@@ -119,7 +123,8 @@ def check(browser):
     requests = []
     # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
     failures = []
-    for scenario in (check_letterhead, check_invoice_deduction, check_advances,
+    for scenario in (check_follow_up, check_invoice_batch, check_revision, check_reuse,
+                     check_letterhead, check_invoice_deduction, check_advances,
                      check_closing, check_variants, check_assets, check_vat_control,
                      check_general, check_matching, check_statements, check_fec, check_ttc,
                      check_cabinet, check_reconcile, check_journals, check_measures, check_einvoice, check_folders,
