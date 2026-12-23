@@ -114,6 +114,99 @@ test('FAC-005 · situations cumulées à 30, 65 et 100 %', () => {
   assert.throws(() => replay(docs, [steps[0], invoice()]));
 });
 
+const retention = { bp: 500, date: '2029-01-31' };
+
+test('FAC-007 · différer 100 € sur 2 000 €, encaisser par étapes et rouvrir le dossier', () => {
+  const docs = [quote('D1', [row('2000')])];
+  const events = [{ ...invoice(), count: 2, retention }];
+  const inv = replay(docs, events).papers.get('F1');
+  assert.equal(inv.retained, 10000n);
+  assert.equal(inv.due, 200000n);
+  assert.equal(inv.balance, inv.due);
+  assert.deepEqual(
+    Array.from(inv.dues, (d) => [d.id, d.date, d.amount, !!d.retained]),
+    [
+      ['F1#1', date, 95000n, false],
+      ['F1#2', '2028-02-29', 95000n, false],
+      ['F1#RG', retention.date, 10000n, true],
+    ],
+  );
+  events.push(payment('R1', '95000'), {
+    ...payment('R2', '95000', 'F1#2'),
+    date: '2028-02-29',
+    cashed: '2028-02-29',
+  });
+  assert.equal(replay(docs, events).papers.get('F1').balance, 10000n);
+  const release = (ref, amount) => ({
+    ...payment(ref, amount, 'F1#RG'),
+    date: retention.date,
+    cashed: retention.date,
+  });
+  events.push(release('R3', '4000'));
+  const reopened = replay(docs, JSON.parse(JSON.stringify(events)));
+  assert.equal(reopened.dues.get('F1#RG').balance, 6000n);
+  assert.equal(reopened.papers.get('F1').balance, 6000n);
+  assert.throws(() => replay(docs, [...events, release('R4', '6001')]), /dépasse le solde/);
+  events.push(release('R4', '6000'));
+  assert.equal(replay(docs, events).papers.get('F1').balance, 0n);
+  events.push({ ...cancel('V1', 'R4'), date: retention.date });
+  assert.equal(replay(docs, events).papers.get('F1').balance, 6000n);
+});
+
+test('FAC-007 · calculer sur le TTC de la situation sans reporter la retenue', () => {
+  const state = replay(
+    [quote('D1', [row('2000', '20')])],
+    [
+      { ...invoice('S1'), op: 'progress', bps: 4000, retention },
+      { ...invoice('S2'), op: 'progress', bps: 10000 },
+    ],
+  );
+  assert.equal(state.papers.get('S1').retained, 4800n);
+  assert.equal(state.dues.get('S1#1').amount, 91200n);
+  assert.equal(state.papers.get('S2').retained, 0n);
+  assert.equal(state.dues.get('S2#1').amount, 144000n);
+  assert.ok(!state.dues.has('S2#RG'));
+});
+
+test('FAC-007 · plafonner la garantie au net après acompte sans créer de terme nul', () => {
+  const docs = [quote('D1', [row('2000')])];
+  const bill = { ...invoice(), retention };
+  const withDeposit = (n) => replay(docs, [deposit('AC1', n), bill]);
+  assert.equal(withDeposit('50000').dues.get('F1#1').amount, 140000n);
+  const state = withDeposit('190000');
+  assert.deepEqual([...state.dues.keys()], ['F1#RG']);
+  assert.equal(state.dues.get('F1#RG').amount, 10000n);
+  assert.equal(state.papers.get('F1').balance, 10000n);
+  assert.throws(() => withDeposit('190001'), /retenue/);
+  assert.throws(() => withDeposit('200000'), /retenue/);
+  assert.throws(() => replay([quote('D1', [row('0.01')])], [bill]), /retenue/);
+});
+
+test('FAC-007 · rejeter les taux, dates, types de pièces et champs de garantie falsifiés', () => {
+  const docs = [quote()];
+  const bill = { ...invoice(), count: 2 };
+  for (const rg of [
+    null,
+    false,
+    [],
+    {},
+    { ...retention, amount: '1' },
+    ...[0, -1, 10001, 500.5, '500', [500], 2 ** 32 + 500].map((bp) => ({ ...retention, bp })),
+    ...[date, '2028-02-28', '2028-02-29', '2029-02-29', [retention.date]].map((date) => ({
+      ...retention,
+      date,
+    })),
+  ]) {
+    assert.throws(() => replay(docs, [{ ...bill, retention: rg }]), /retenue/i);
+  }
+  assert.throws(() => replay(docs, [{ ...bill, retained: '1' }]), /retenue/i);
+  for (const op of ['deposit', 'credit', 'reversal', 'payment', 'void', 'bank']) {
+    assert.throws(() => replay(docs, [{ ...bill, op, retention }]), /retenue/i);
+  }
+  const full = { ...invoice(), retention: { ...retention, bp: 10000 } };
+  assert.deepEqual([...replay(docs, [full]).dues.keys()], ['F1#RG']);
+});
+
 test('REG-001 · imputer 150 € à un seul tiers et refuser le mélange de clients', () => {
   const docs = [quote(), quote('D2')];
   const invoices = [invoice(), invoice('F2', 'D2')];

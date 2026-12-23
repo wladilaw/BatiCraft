@@ -47,6 +47,12 @@ L’aide situe le choix du mode sur la première situation. À vérifier sur la 
 
 **Choix proposé.** À chaque ligne du tableau associer pièce, date de facture, échéance, reste avant, affectation et reste après. Un paiement unique peut couvrir plusieurs échéances d’un même client. Vérifier la somme des affectations en centimes et refuser tout dépassement sans écriture partielle. L’utilisateur choisit les lignes. Quitter avant validation conserve les soldes. Distinguer une imputation d’avoir d’un encaissement bancaire.
 
+### 5. Différer le règlement d’une retenue
+
+L’aide Sage sur la [retenue de garantie](https://sagebatigest.online-help.sage.fr/wp-static-content/static-pages/fr_FR/pe/_popups/retenue_de_garantie.htm) la rattache à la seule facture ou situation concernée. Elle décrit un calcul sur le TTC net. Le taux de 5 % et le délai d’un an sont des exemples.
+
+Dans BatiCraft, le taux initial est nul. À la saisie d’un taux, la date proposée est l’anniversaire de la facture, modifiable. La base du prototype est le TTC de la période avant déduction des acomptes. Le moteur arrondit le montant au centime et refuse une retenue supérieure au solde après acompte. L’échéance de garantie est séparée des échéances mensuelles et postérieure à celles-ci. La répartition automatique laisse de côté les retenues futures. Pour enregistrer une libération anticipée, choisir explicitement l’échéance. Le taux et la date ne se reportent pas sur la situation suivante. Ces choix doivent être rapprochés des conditions du chantier et de la version cible avant tout usage réel.
+
 ## Cas de contrôle à automatiser
 
 Les identifiants renvoient au [catalogue](parite.csv). Les conventions d’arrondi et l’ordre de priorité ci-dessous sont proposés pour les tests. Les résultats devront être comparés sur un dossier de démonstration autorisé.
@@ -55,6 +61,7 @@ Les identifiants renvoient au [catalogue](parite.csv). Les conventions d’arron
 | --- | --- | --- |
 | FAC-003 et FAC-014 | Devis de 1 000 € HT à 20 %, acompte payé de 300 € TTC, puis transfert | L’avance représente 250 € HT et 50 € de TVA. Il reste 900 € TTC. Ni la réouverture ni la réimpression ne doublent la déduction. |
 | FAC-004 | Avance de 120 € annulée par un avoir avant imputation finale | Retrouver la dette initiale sur les travaux. Suivre séparément le crédit éventuel du client et son remboursement. |
+| FAC-007 | Travaux de 2 000 € TTC avec retenue de 5 % | Après règlement des 1 900 € ordinaires, conserver 100 € à la date de libération, y compris après restauration du dossier. |
 | FAC-015 | Avoir disponible de 40 € sur une échéance de 150 € | Le solde passe à 110 €. Un second usage du même crédit est refusé. |
 | REG-001 | Deux factures de 100 €, paiement de 150 € affecté à la première puis à la seconde | Soldes de 0 € et 50 €. Une seule entrée de trésorerie et deux affectations. |
 | REG-002 | Trois parts égales demandées sur 100 € | Proposer 33,33 €, 33,33 € et 33,34 €. Ne jamais perdre le dernier centime. |

@@ -63,6 +63,7 @@ function invoiceSheet(inv) {
     if (inv.deposit > 0n) summary.push(line('Acompte déduit', inv.deposit));
     summary.push(
       line('Net à payer', inv.due),
+      ...(inv.retained ? [line('Dont retenue de garantie', inv.retained)] : []),
       line('Règlements imputés', inv.paid),
       line('Reste dû', inv.balance, 'bp-final'),
     );
@@ -74,7 +75,7 @@ function invoiceSheet(inv) {
   const schedule = !credit && !reversal && inv.dues.length
     ? `<table class="bp-schedule"><caption>Échéancier de règlement</caption>
         <thead><tr><th>Échéance</th><th>Montant</th><th>Reste dû</th></tr></thead>
-        <tbody>${inv.dues.map((d) => `<tr><td>${when(d.date)}</td><td>${money(d.amount)}</td>
+        <tbody>${inv.dues.map((d) => `<tr><td>${when(d.date)}${d.retained ? '<br>Retenue de garantie' : ''}</td><td>${money(d.amount)}</td>
           <td>${money(d.balance)}</td></tr>`).join('')}</tbody></table>`
     : '';
   return `<article class="page billpaper">

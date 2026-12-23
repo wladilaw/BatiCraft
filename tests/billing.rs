@@ -1,5 +1,7 @@
 //! Conservation des montants sur des échéanciers et règlements fictifs.
-use baticraft::billing::{MAX_SAFE_INTEGER as MAX, allocation, installment, invoice_due, prorata};
+use baticraft::billing::{
+    MAX_SAFE_INTEGER as MAX, allocation, installment, invoice_due, prorata, retention,
+};
 
 #[test]
 fn all_installments_are_positive_and_the_last_one_absorbs_every_spare_cent() {
@@ -96,5 +98,29 @@ fn invalid_inputs_are_rejected_before_arithmetic() {
     }
     for index in [i32::MIN, -1, 12, i32::MAX] {
         assert!(installment(MAX, 12, index).is_err());
+    }
+}
+
+#[test]
+fn retention_rounds_the_invoice_before_deposits_and_stays_within_gross() {
+    assert_eq!(retention(200_000, 500), Ok(10_000));
+    assert_eq!(retention(9, 500), Ok(0));
+    assert_eq!(retention(10, 500), Ok(1));
+    for gross in [1, 10, 33_333, MAX] {
+        let mut previous = 0;
+        for bp in 0..=10_000 {
+            let withheld = retention(gross, bp).unwrap();
+            assert!((previous..=gross).contains(&withheld));
+            let error = i128::from(withheld) * 10_000 - i128::from(gross) * i128::from(bp);
+            assert!((-4_999..=5_000).contains(&error));
+            previous = withheld;
+        }
+        assert_eq!(previous, gross);
+    }
+    for bp in [i32::MIN, -1, 10_001, i32::MAX] {
+        assert!(retention(MAX, bp).is_err());
+    }
+    for gross in [i64::MIN, -1, 0, MAX + 1, i64::MAX] {
+        assert!(retention(gross, 500).is_err());
     }
 }

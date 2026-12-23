@@ -153,6 +153,26 @@ const SalesBook = (() => {
       // Object.hasOwn convertirait un tableau à un élément en nom de pièce.
       check(typeof e.op === 'string', 'Le type d’opération doit être une chaîne de caractères.');
       check(isDate(e.date), 'Date de pièce incorrecte.');
+      const billable = e.op === 'invoice' || e.op === 'progress';
+      check(!Object.hasOwn(e, 'retained'), 'Le montant de la retenue est calculé automatiquement.');
+      if (Object.hasOwn(e, 'retention')) {
+        const rg = e.retention;
+        check(
+          billable &&
+            rg &&
+            typeof rg === 'object' &&
+            !Array.isArray(rg) &&
+            Object.keys(rg).length === 2 &&
+            Object.hasOwn(rg, 'bp') &&
+            Object.hasOwn(rg, 'date') &&
+            Number.isInteger(rg.bp) &&
+            rg.bp >= 1 &&
+            rg.bp <= 10000 &&
+            isDate(rg.date) &&
+            rg.date > e.date,
+          'Retenue de garantie invalide. Vérifiez le type de pièce, le taux et la date de libération.',
+        );
+      }
       refs.add(e.ref);
       if (e.op === 'payment') {
         check(
@@ -300,6 +320,7 @@ const SalesBook = (() => {
         dues: [],
         paid: 0n,
         deposit: 0n,
+        retained: 0n,
         credited: 0n,
         voided: '',
       };
@@ -414,29 +435,49 @@ const SalesBook = (() => {
         inv.balance = 0n;
         inv.due = 0n;
       }
-      if ((e.op === 'invoice' || e.op === 'progress') && inv.due) {
-        check(
-          Number.isInteger(e.count) &&
-            e.count >= 1 &&
-            e.count <= 12 &&
-            isDate(e.first) &&
-            e.first >= e.date,
-          'Vérifiez le nombre et la première date d’échéance.',
-        );
-        for (let i = 0; i < e.count; i++) {
-          const amount = w.installment(inv.due, e.count, i);
+      if (billable) {
+        // La garantie diffère une part du TTC de cette pièce, sans réduire le solde.
+        if (e.retention) {
+          inv.retained = w.retention(inv.gross, e.retention.bp);
+          check(
+            inv.retained > 0n && inv.retained <= inv.due,
+            'La retenue de garantie est nulle ou dépasse le net après acomptes.',
+          );
+        }
+        const regular = inv.due - inv.retained;
+        const addDue = (suffix, date, amount) => {
           check(amount > 0n, 'Le montant est trop faible pour cet échéancier.');
           const d = {
-            id: inv.ref + '#' + (i + 1),
+            id: inv.ref + '#' + suffix,
             invoice: inv.ref,
             party: e.party,
             issued: e.date,
-            date: month(e.first, i),
+            date,
             amount,
             balance: amount,
           };
+          if (suffix === 'RG') d.retained = true;
           inv.dues.push(d);
           dues.set(d.id, d);
+        };
+        if (regular) {
+          check(
+            Number.isInteger(e.count) &&
+              e.count >= 1 &&
+              e.count <= 12 &&
+              isDate(e.first) &&
+              e.first >= e.date,
+            'Vérifiez le nombre et la première date d’échéance.',
+          );
+          for (let i = 0; i < e.count; i++)
+            addDue(i + 1, month(e.first, i), w.installment(regular, e.count, i));
+        }
+        if (inv.retained) {
+          check(
+            e.retention.date > (inv.dues.at(-1)?.date || e.date),
+            'La libération de la retenue doit suivre la dernière échéance.',
+          );
+          addDue('RG', e.retention.date, inv.retained);
         }
       }
       papers.set(inv.ref, inv);

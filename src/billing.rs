@@ -13,6 +13,7 @@ pub enum BillingError {
     Overpayment,
     InvalidSchedule,
     InvalidProrata,
+    InvalidRetentionRate,
 }
 
 impl fmt::Display for BillingError {
@@ -22,6 +23,7 @@ impl fmt::Display for BillingError {
             Self::ZeroInvoice => "le total de la facture doit être positif",
             Self::Overpayment => "les versements dépassent le total de la facture",
             Self::InvalidSchedule => "nombre, rang ou montant des échéances invalide",
+            Self::InvalidRetentionRate => "taux de retenue hors de la plage de 0 à 100 %",
             Self::InvalidProrata => "base, montant à répartir ou cumuls invalides",
         })
     }
@@ -49,6 +51,21 @@ pub fn invoice_due(gross: i64, deposit: i64, paid: i64) -> Result<i64, BillingEr
         .and_then(|due| due.checked_sub(paid))
         .map(|due| due as i64)
         .ok_or(BillingError::Overpayment)
+}
+
+/// Retenue de garantie sur le TTC de la facture avant déduction des acomptes.
+/// Le taux est en points de base. La plage technique de 0 à 100 % ne
+/// présume pas du taux autorisé pour un marché donné.
+pub fn retention(gross: i64, bp: i32) -> Result<i64, BillingError> {
+    let gross = cents(gross)?;
+    if gross == 0 {
+        return Err(BillingError::ZeroInvoice);
+    }
+    let rate = u64::try_from(bp).map_err(|_| BillingError::InvalidRetentionRate)?;
+    // Un seul arrondi du cumul au centime, demi-centime vers le haut.
+    period_net(gross, crate::SCALE, 0, rate)
+        .map(|amount| amount as i64)
+        .map_err(|_| BillingError::InvalidRetentionRate)
 }
 
 /// De 1 à 12 échéances positives, numérotées à partir de zéro.

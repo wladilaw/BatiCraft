@@ -7,7 +7,7 @@ import { beforeEach, test } from "node:test";
 const bytes = await readFile(new URL("../target/bridge.wasm", import.meta.url));
 const { instance } = await WebAssembly.instantiate(bytes, {});
 const { reset, add, total, wall, cost_line, ratio } = instance.exports;
-const { invoice_due, installment, allocation, prorata } = instance.exports;
+const { invoice_due, installment, allocation, prorata, retention } = instance.exports;
 const INVALID_RATIO = -(1n << 63n);
 const MAX = BigInt(Number.MAX_SAFE_INTEGER);
 const totals = (optional = 0) => [0, 1, 2].map(field => total(optional, field));
@@ -163,6 +163,21 @@ test("FAC-003 · déduire une seule fois l’acompte et préserver les deux pani
   assert.equal(invoice_due(gross, 30000n, balance + 1n), -1n);
   assert.deepEqual(totals(), [100000n, 20000n, 120000n]);
   assert.deepEqual(totals(1), [5000n, 500n, 5500n]);
+});
+
+test("FAC-007 · retenir 5 % du TTC avant acompte et contrôler les bornes", () => {
+  const gross = 200000n;
+  const withheld = retention(gross, 500);
+  assert.equal(withheld, 10000n);
+  assert.equal(invoice_due(gross, 30000n, 0n) - withheld, 160000n);
+  assert.equal(retention(9n, 500), 0n);
+  assert.equal(retention(10n, 500), 1n);
+  assert.equal(retention(MAX, 0), 0n);
+  assert.equal(retention(MAX, 5000), (MAX + 1n) / 2n);
+  assert.equal(retention(MAX, 10000), MAX);
+  for (const [value, bp] of [[-1n, 0], [0n, 500], [MAX + 1n, 0], [1n, -1], [1n, 10001]]) {
+    assert.equal(retention(value, bp), -1n);
+  }
 });
 
 test("REG-001 · imputer 150 € sur deux factures de 100 € par priorité", () => {

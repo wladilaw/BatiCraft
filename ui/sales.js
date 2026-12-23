@@ -8,7 +8,10 @@ const Sales = (() => {
     draft,
     activeQuote,
     restore;
-  const fmt = 'BatiCraft/Dossier-2';
+  const standardFormat = 'BatiCraft/Dossier-2';
+  const retainedFormat = 'BatiCraft/Dossier-3';
+  const formats = [standardFormat, retainedFormat];
+  const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
     btn(act, label, pic, cls, 'data-key="' + esc(ref) + '"');
   const link = (ref, act = 'invoiceRow', label = ref) => action(act, label, ref, 'saleLink');
@@ -67,6 +70,8 @@ const Sales = (() => {
   const line = (label, n, cls = '') =>
     '<div class="pair ' + cls + '"><span>' + esc(label) + '</span><b>' + monetary(n) + '</b></div>';
   const tag = (label, cls = '') => '<span class="saleTag ' + cls + '">' + esc(label) + '</span>';
+  const dueLabel = (d) =>
+    dateText(d.date) + (d.retained ? '<br><small>Retenue de garantie</small>' : '');
   function status(inv) {
     if (inv.voided) return tag('Annulée');
     if (inv.kind === 'reversal') return tag('Contrepassé');
@@ -74,6 +79,8 @@ const Sales = (() => {
       return inv.balance ? tag('Disponible', 'partial') : tag('Imputé', 'ok');
     if (!inv.balance) return tag('Soldée', 'ok');
     if (inv.dues.some((d) => d.balance && d.date < day())) return tag('En retard', 'late');
+    if (inv.retained && inv.dues.every((d) => d.retained || !d.balance))
+      return tag('Retenue seule');
     return inv.paid ? tag('Partielle', 'partial') : tag('À régler');
   }
   function next(prefix) {
@@ -95,10 +102,14 @@ const Sales = (() => {
   }
   function init(data) {
     const rows = Array.isArray(data) ? data : data.docs;
-    check(Array.isArray(data) || data.format === fmt);
+    check(Array.isArray(data) || formats.includes(data.format));
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
     const parsed = replay(wasm, rows, log);
+    check(
+      data.format !== standardFormat || !includesRetention(log),
+      'Les retenues nécessitent un dossier de version 3.',
+    );
     return { rows, log, parsed };
   }
   function load(data) {
@@ -108,7 +119,9 @@ const Sales = (() => {
     return rows;
   }
   function serialize() {
-    return JSON.stringify({ format: fmt, docs, events });
+    // Un lecteur antérieur doit refuser le dossier plutôt qu'ignorer l'échéance différée.
+    const format = includesRetention(events) ? retainedFormat : standardFormat;
+    return JSON.stringify({ format, docs, events });
   }
   function backup() {
     const a = document.createElement('a');
@@ -118,7 +131,7 @@ const Sales = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
   function inspectArchive(obj) {
-    if (obj.format !== fmt) return false;
+    if (!formats.includes(obj.format)) return false;
     const { rows, log, parsed } = init(obj);
     // N’autoriser qu’un journal identique ou un prolongement strict, jamais un retour en arrière.
     check(
@@ -376,13 +389,26 @@ const Sales = (() => {
               'Échéances mensuelles',
               Array.from({ length: 12 }, (_, i) => String(i + 1)),
               '1',
-            );
+            ) +
+            money('retentionRate', 'Retenue de garantie (% du TTC)', '0') +
+            inp('retentionDate', 'Date de libération', '', 'date', 'disabled');
+      if ($('retentionDate')) suggestRelease();
       if ($('policy') && chain?.policy) $('policy').disabled = true;
       updateSale();
     };
+    function suggestRelease() {
+      const field = $('retentionDate');
+      if (!field || field.dataset.manual) return;
+      const date = $('saleDate').value;
+      field.value = isDate(date) && date < '9999-01-01' ? SalesBook.month(date, 12) : '';
+    }
     $('saleKind').onchange = draw;
     modal.querySelector('.content').oninput = (e) => {
       if (e.target.id === 'saleKind') return;
+      if (e.target.id === 'retentionDate') e.target.dataset.manual = '1';
+      if (e.target.id === 'saleDate') suggestRelease();
+      if (e.target.id === 'retentionRate')
+        $('retentionDate').disabled = scaled(e.target.value, 2) <= 0n;
       if (e.target.id === 'saleDate' && $('firstDue') && $('firstDue').value < e.target.value)
         $('firstDue').value = e.target.value;
       updateSale();
@@ -410,6 +436,12 @@ const Sales = (() => {
       e.bps = Number(scaled($('progress').value, 2));
       if ($('policy')) e.policy = $('policy').value;
     }
+    const rate = scaled($('retentionRate').value.trim() || '0', 2);
+    check(
+      rate >= 0n && rate <= 10000n,
+      'Saisissez un taux de retenue de 0 à 100 % avec deux décimales au maximum.',
+    );
+    if (rate) e.retention = { bp: Number(rate), date: $('retentionDate').value };
     return { ...e, count: +$('dueCount').value, first: $('firstDue').value };
   }
   function updateSale() {
@@ -425,12 +457,20 @@ const Sales = (() => {
         line('Total TTC', inv.gross) +
         (inv.kind === 'deposit'
           ? line('Encaissé', inv.paid)
-          : line('Acomptes déduits', inv.deposit) + line('Net à payer', inv.due, 'grand')) +
+          : line('Acomptes déduits', inv.deposit) +
+            (inv.retained
+              ? line('Retenue différée', inv.retained) +
+                line('Hors retenue', inv.due - inv.retained, 'grand')
+              : line('Net à payer', inv.due, 'grand'))) +
         '</div>' +
         (inv.dues.length
           ? data(
               ['Échéance', 'Date', 'Montant TTC'],
-              inv.dues.map((d, i) => [String(i + 1), dateText(d.date), monetary(d.amount)]),
+              inv.dues.map((d, i) => [
+                d.retained ? 'Retenue de garantie' : String(i + 1),
+                dateText(d.date),
+                monetary(d.amount),
+              ]),
             )
           : '');
     } catch (err) {
@@ -482,6 +522,7 @@ const Sales = (() => {
             ['all', 'Toutes'],
             ['unpaid', 'Non soldées'],
             ['late', 'En retard'],
+            ['retained', 'Retenues de garantie ouvertes'],
             ['paid', 'Soldées'],
           ];
     $('sales').innerHTML =
@@ -685,7 +726,9 @@ const Sales = (() => {
             (state === 'all' ||
               (state === 'paid'
                 ? !d.balance
-                : d.balance > 0n && (state !== 'late' || d.date < day()))),
+                : d.balance > 0n &&
+                  (state !== 'late' || d.date < day()) &&
+                  (state !== 'retained' || d.retained))),
         );
         html = data(
           [
@@ -705,7 +748,7 @@ const Sales = (() => {
             return [
               link(d.invoice),
               dateText(d.issued),
-              dateText(d.date),
+              dueLabel(d),
               esc(i.quote.client),
               esc(i.quote.site || i.quote.title),
               monetary(d.amount),
@@ -757,11 +800,16 @@ const Sales = (() => {
     const q = inv.quote,
       chain = book.chains.get(q.ref),
       credit = inv.kind === 'credit';
+    const retentionDue = inv.dues.find((d) => d.retained && d.balance);
     const tools =
       action('invoices', 'Liste des factures', '', 'btn', 'folder') +
       action('sourceQuote', 'Devis ' + q.ref, ref) +
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
-      (inv.dues.length && inv.balance ? action('settle', 'Régler', ref, 'btn primary') : '') +
+      (retentionDue && retentionDue.balance === inv.balance
+        ? action('payDue', 'Régler la retenue', retentionDue.id, 'btn primary')
+        : inv.dues.length && inv.balance
+          ? action('settle', 'Régler', ref, 'btn primary')
+          : '') +
       (inv.kind === 'deposit' &&
       !inv.voided &&
       !chain.progress &&
@@ -786,7 +834,7 @@ const Sales = (() => {
       ? data(
           ['Échéance', 'Montant TTC', 'Réglé', 'Reste dû'],
           inv.dues.map((d) => [
-            dateText(d.date),
+            dueLabel(d),
             monetary(d.amount),
             monetary(d.amount - d.balance),
             monetary(d.balance),
@@ -872,6 +920,7 @@ const Sales = (() => {
             ? line('Montant annulé', inv.gross)
             : line('Acomptes déduits', inv.deposit) +
               line('Net à payer', inv.due) +
+              (inv.retained ? line('Dont retenue de garantie', inv.retained) : '') +
               line('Règlements', inv.paid)) +
         '<div class="pair grand"><span>' +
         (credit ? 'Disponible' : 'Reste dû') +
@@ -931,7 +980,7 @@ const Sales = (() => {
         inp('payMemo', 'Référence ou commentaire') +
         '<div id="creditBox"></div></div><div class="topline"><h3>Échéances non soldées</h3><div class="spacer"></div>' +
         action('allocate', 'Répartir le montant') +
-        '</div><div id="payRows"></div><div id="paySummary" class="billReview"></div><small>La répartition automatique suit la date d’échéance. Modifiez les affectations pour choisir les factures à régler.</small>',
+        '</div><div id="payRows"></div><div id="paySummary" class="billReview"></div><small>La répartition automatique suit la date d’échéance. Une retenue future doit être choisie explicitement. Les affectations restent modifiables.</small>',
       'confirmPay',
       'Valider le règlement',
     );
@@ -954,15 +1003,11 @@ const Sales = (() => {
         credit,
       );
       const lines = open.filter((d) => d.party === owner);
-      const targets = lines.filter((d) => (id ? d.id === id : ref ? d.invoice === ref : false));
-      $('payAmount').value = decimal(
-        targets.length ? sum(targets, (d) => d.balance) : lines[0].balance,
-      );
-      const date = maxDate(
-        day(),
-        ...targets.map((d) => d.issued),
-        ...(targets.length ? [] : [lines[0].issued]),
-      );
+      $('payDate').value = day();
+      const eligible = lines.filter(inTarget);
+      const targets = draft.id || draft.ref ? eligible : eligible.slice(0, 1);
+      $('payAmount').value = decimal(sum(targets, (d) => d.balance));
+      const date = maxDate(day(), ...targets.map((d) => d.last || d.issued));
       $('payDate').value = date;
       $('payCashed').value = date;
       $('payRows').innerHTML = grid(
@@ -970,7 +1015,7 @@ const Sales = (() => {
         lines.map((d) => [
           esc(d.invoice),
           dateText(d.issued),
-          dateText(d.date),
+          dueLabel(d),
           esc(book.papers.get(d.invoice).quote.site || '—'),
           monetary(d.balance),
           '<input class="allocation" inputmode="decimal" maxlength="17" aria-label="Affectation ' +
@@ -990,12 +1035,12 @@ const Sales = (() => {
       $('payCashed').disabled = using;
       if (using) {
         const av = book.papers.get($('creditPick').value);
+        if (av) $('payDate').value = maxDate($('payDate').value, av.date);
         const target = sum(
           open.filter((d) => d.party === $('payParty').value && inTarget(d)),
           (d) => d.balance,
         );
         $('payAmount').value = av ? decimal(wasm.allocation(av.balance, target)) : '';
-        if (av) $('payDate').value = maxDate($('payDate').value, av.date);
       }
       allocate();
     }
@@ -1003,16 +1048,28 @@ const Sales = (() => {
     $('payMode').onchange = changeMode;
     $('payDate').oninput = () => {
       if ($('payCashed').value < $('payDate').value) $('payCashed').value = $('payDate').value;
+      const fields = allocationFields();
+      if (!fields.some((el) => el.dataset.manual)) return allocate();
+      for (const el of fields) {
+        const d = book.dues.get(el.dataset.due);
+        if (!el.dataset.manual && d.retained && !inTarget(d)) el.value = '0,00';
+      }
+      paymentSummary();
     };
     $('payAmount').oninput = allocate;
-    $('payRows').oninput = paymentSummary;
+    $('payRows').oninput = (e) => {
+      e.target.dataset.manual = '1';
+      paymentSummary();
+    };
     draw();
   }
   function allocationFields() {
     return [...modal.querySelectorAll('.allocation')];
   }
   function inTarget(d) {
-    return draft.id ? d.id === draft.id : !draft.ref || d.invoice === draft.ref;
+    if (draft.id) return d.id === draft.id;
+    if (d.retained && d.date > $('payDate').value) return false;
+    return !draft.ref || d.invoice === draft.ref;
   }
   function allocate() {
     let rest = scaled($('payAmount').value, 2);
@@ -1021,6 +1078,7 @@ const Sales = (() => {
     for (const el of fields) {
       const d = book.dues.get(el.dataset.due);
       const part = rest > 0n && inTarget(d) ? wasm.allocation(rest, d.balance) : 0n;
+      delete el.dataset.manual;
       el.value = decimal(part);
       rest -= part;
     }

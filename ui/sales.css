@@ -72,6 +72,9 @@
   gap: 10px 14px;
   margin: 12px 0;
 }
+.saleFields:has(#retentionRate) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .saleFields:has(#partyCode) {
   grid-template-columns: 1.35fr 1fr 1fr 1fr;
 }

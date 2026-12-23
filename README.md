@@ -31,6 +31,8 @@ Sous Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient
 4. **Créer un avoir** génère un crédit disponible. **Imputer l’avoir** permet de choisir quelle dette du client réduire. **Relances** filtre les retards sans rien envoyer. **Remises en banque** regroupe les chèques de simulation uniquement.
 5. Sauvegarder avec **Dossier** pour conserver tous les devis, les pièces et les règlements. **Enregistrer** exporte le devis seul. Pour relire un dossier, revenir sur un devis puis utiliser **Ouvrir JSON**. L’application recalcule les soldes à partir du journal. Un historique divergent est refusé pour préserver les opérations locales. Conserver ces fichiers en lieu sûr, ils sont en clair.
 
+**Retenue de garantie.** Sur une facture ou une situation, saisir le taux puis contrôler la date de libération proposée. Par exemple, 5 % sur 2 000 € TTC sans acompte donne 1 900 € sur les échéances ordinaires et 100 € à une date distincte. La facture reste ouverte pour les 100 € après le règlement des 1 900 €. Le filtre **Échéances → Retenues de garantie ouvertes** permet de les retrouver. La présence d’une retenue fait passer le dossier au format Dossier-3 pour que les anciennes versions ne lisent pas un échéancier incomplet. Les fichiers Dossier-2 restent lisibles.
+
 Une seule entreprise émettrice par dossier. Vérifier le code tiers, notamment pour les homonymes. Le stockage local du navigateur doit être disponible pour valider des pièces. Les [observations et cas de contrôle](docs/facturation-reglements.md) distinguent les fonctions documentées chez Sage des choix propres au prototype.
 
 ## Chiffrer un chantier

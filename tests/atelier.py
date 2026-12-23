@@ -1,5 +1,6 @@
 """Parcours utilisateur sur le fichier livré, sans serveur ni données réelles."""
 import base64
+from datetime import date
 import json
 from pathlib import Path
 import tempfile
@@ -305,6 +306,72 @@ def check(browser):
         click('invoices', '#side')
         invoice_row(ref).click()
         balance(expected)
+
+    # FAC-007. La retenue a sa propre échéance et ne se règle pas par défaut.
+    click('sourceQuote', '#sales')
+    click('copyQuote', '#side')
+    total('207,35')
+    click('transferQuote', '#quoteCommands')
+    retained_ref = loc('#saleRef').input_value()
+    loc('#retentionRate').fill('5')
+    issued = date.fromisoformat(loc('#saleDate').input_value())
+    release = date.fromisoformat(loc('#retentionDate').input_value())
+    anniversary = 28 if (issued.month, issued.day) == (2, 29) else issued.day
+    assert release == issued.replace(year=issued.year + 1, day=anniversary)
+    click('confirmSale', '#modal')
+    balance('207,35')
+
+    def check_retention():
+        row = loc('#sales tr').filter(has_text='Retenue de garantie').inner_text()
+        assert '10,37' in row and release.strftime('%d/%m/%Y') in row, row
+        assert '196,98' in loc('#sales').inner_text()
+
+    check_retention()
+    click('invoicePreview', '#sales')
+    preview = loc('#modal .page').first.inner_text()
+    assert 'Retenue de garantie' in preview and '10,37' in preview
+    click('close', '#modal')
+    click('settle', '#sales')
+    assert loc('#payAmount').input_value() == '196,98'
+    guarantee = loc(f'#payRows [data-due="{retained_ref}#RG"]')
+    loc('#payAmount').fill('207,35')
+    assert guarantee.input_value() == '0,00'
+    loc('#payDate').fill(release.isoformat())
+    assert guarantee.input_value() == '10,37'
+    loc('#payDate').fill(issued.isoformat())
+    assert guarantee.input_value() == '0,00'
+    loc('#payCashed').fill(issued.isoformat())
+    loc('#payAmount').fill('196,98')
+    click('confirmPay', '#modal')
+    balance('10,37')
+
+    with page.expect_download() as saved:
+        click('backup', '#side')
+    archive = saved.value.path().read_bytes()
+    assert json.loads(archive)['format'] == 'BatiCraft/Dossier-3'
+    page.reload()
+    loc('#summary .grand').wait_for()
+    click('invoices', '#side')
+    invoice_row(retained_ref).click()
+    balance('10,37')
+    check_retention()
+
+    # Un profil vierge évite qu’une restauration défaillante relise le dossier local.
+    with browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024}) as fresh:
+        fresh.on('request', lambda r: requests.append(r.url) if r.url.startswith('http') else None)
+        page = fresh.new_page()
+        page.set_default_timeout(5000)
+        page.on('pageerror', lambda exc: errors.append(str(exc)))
+        page.goto(URL)
+        loc = page.locator
+        loc('#summary .grand').wait_for()
+        loc('#loadfile').set_input_files({
+            'name': 'dossier.json', 'mimeType': 'application/json', 'buffer': archive,
+        })
+        click('restoreLedger', '#modal')
+        invoice_row(retained_ref).click()
+        balance('10,37')
+        check_retention()
 
     assert not errors, errors
     assert not requests, requests

@@ -177,3 +177,8 @@ pub extern "C" fn allocation(remaining_payment: i64, due: i64) -> i64 {
 pub extern "C" fn prorata(amount: i64, before: i64, after: i64, base: i64) -> i64 {
     billing::prorata(amount, before, after, base).unwrap_or(ERROR)
 }
+
+#[no_mangle]
+pub extern "C" fn retention(gross: i64, bp: i32) -> i64 {
+    billing::retention(gross, bp).unwrap_or(ERROR)
+}
