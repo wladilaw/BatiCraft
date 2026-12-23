@@ -1,0 +1,195 @@
+.cabBar, .cabRow, .cabPeriod, .cabTabs, .cabParty, .cabAmounts, .cabForm .cabCheck {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap
+}
+.cabWrap .btn, .cabDialog .btn { white-space:normal;max-width:100%;overflow-wrap:anywhere }
+.cabBar, .cabRow, .cabParty { justify-content:space-between }
+.cabBar { border-bottom:1px solid #d5dfe1;align-items:flex-end;gap:8px }
+.cabTabs { gap:20px }
+.cabTab {
+  padding:10px 0 14px;
+  border:none;
+  border-bottom:3px solid transparent;
+  color:#4c6369;
+  font-size:14px;
+  font-weight:580;
+  border-radius:0;
+  background:transparent
+}
+.cabTab[aria-pressed=true] { color:#056747;border-color:#087352;font-weight:680 }
+.cabPeriod {
+  margin-bottom:8px;
+  gap:2px;
+  max-width:100%;
+  background:#fff;
+  border:1px solid #d3dddf;
+  border-radius:8px;
+  flex-wrap:nowrap
+}
+.cabPeriod .mini:first-child i { transform:rotate(180deg) }
+.cabPeriod #cabMonth {
+  background:transparent;
+  border:none;
+  width:164px;
+  min-width:0;
+  margin:0;
+  font-weight:600;
+  min-height:36px;
+  font-size:13px
+}
+.cabRow { padding:16px 18px;font-size:13px }
+.cabRow .hubTools { min-width:0 }
+.cabRow input, .cabRow select { max-width:100%;min-width:0 }
+.cabRow #cabSearch { width:205px }
+.cabRow h3, .cabForm h3 { font-weight:655;letter-spacing:-.02em;font-size:16px }
+.cabRow.cabEnd { justify-content:flex-end;gap:18px;border-top:1px solid var(--hub-stroke) }
+.cabMetrics { display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) }
+.cabMetric {
+  padding:18px 20px;
+  display:grid;
+  gap:7px;
+  align-content:start;
+  color:#49615d;
+  font-size:13px;
+  font-weight:550
+}
+.cabMetric + .cabMetric { border-left:1px solid var(--hub-stroke) }
+.cabMetric strong {
+  font-variant-numeric:tabular-nums;
+  color:#142e32;
+  letter-spacing:-.03em;
+  font-size:clamp(20px,2.1cqi,28px);
+  line-height:1.28
+}
+.cabMetric small, .cabTable small { display:block;color:var(--muted);font-size:12px;font-weight:400 }
+.cabMetric.highlight { background:#e8f6ef;color:#07563e }
+.cabMetric.highlight strong { color:inherit }
+.cabMetric.warn strong { color:#915900 }
+.cabMetric progress {
+  display:block;
+  width:100%;
+  height:7px;
+  border:0;
+  border-radius:6px;
+  overflow:hidden;
+  background:#cee5da;
+  accent-color:var(--accent);
+  margin-top:5px
+}
+.cabMetric progress::-webkit-progress-bar { background:#cee5da }
+.cabMetric progress::-webkit-progress-value { background:var(--accent) }
+.cabMoney { font-variant-numeric:tabular-nums;white-space:nowrap }
+.cabTable .hubLink { font-weight:640;color:var(--accent);min-height:24px;padding:0 }
+.cabTable tr > *:nth-child(n) { min-width:0;padding:14px }
+.cabTable tr > *:nth-child(n+3) { text-align:end }
+.cabTable tr > *:first-child { padding-left:18px }
+.cabTable tr > *:last-child { padding-right:18px }
+.cabTable tr:hover { background:#f8fbfa }
+.cabTable td small { margin-top:3px }
+.cabTable td .btn { font-size:12px;min-height:30px }
+.cabBadge {
+  display:inline-flex;
+  font-size:12px;
+  font-weight:600;
+  line-height:1.4;
+  padding:4px 9px;
+  border-radius:6px;
+  background:#eff2f5;
+  color:#465768
+}
+.cabBadge.ready { background:#dcf6e8;color:#04533b }
+.cabBadge.ask { color:#344e86;background:#e6eeff }
+.cabBadge.missing { background:#fff1d2;color:#8a5100 }
+.cabHint, .cabIssues, .cabNotice { font-size:13px;color:#425853;line-height:1.55 }
+.cabHint { border-top:1px solid var(--hub-stroke);padding:14px 18px;margin:0;background:#fafcfc }
+.cabIssues, .cabNotice { padding:12px 16px;border:1px solid #ead8ae;border-radius:9px;color:#6b4609;background:#fff9ed }
+.cabIssues summary { font-weight:650;cursor:pointer }
+.cabIssues ul { margin:8px 0 0;padding-left:22px;max-height:210px;overflow:auto }
+.cabIssues li+li { margin-top:6px }
+.cabDialog.financeDialog { width:min(720px,95vw) }
+.cabForm {
+  display:grid;
+  gap:15px;
+  grid-template-columns:minmax(0,1fr);
+  padding-block:6px;
+  font-size:13px;
+  overflow-wrap:anywhere
+}
+.cabForm p { line-height:1.55;margin:0;color:#455f66 }
+.cabForm label { display:grid;gap:6px;font-weight:610;min-width:0 }
+.cabForm input, .cabForm select { width:100%;font-weight:450;min-width:0;max-width:100%;min-height:36px;padding:7px 9px }
+.cabForm .cabCheck input { width:auto;margin:0;min-height:18px }
+.cabForm .cabCheck { display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:8px }
+.cabFields, .cabAmounts { display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end }
+.cabAmounts { padding:16px;background:#eff7f4;border-radius:10px;color:#264e43;align-items:center }
+.cabAmounts strong { display:block;font-size:17px;margin-top:4px }
+.cabForm #cabPayments {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:9px;
+  padding:15px;
+  border:1px solid #cededb;
+  border-radius:10px;
+  background:#f7faf9
+}
+.cabPayHead {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px 10px;
+  color:#45605a;
+  font-size:12px
+}
+.cabPayHead > :first-child { margin-right:auto;min-width:0 }
+.cabPayHead h3 { margin-block:0;color:#163b31;font-size:15px }
+.cabPayHead b,.cabPayHead strong { color:#1e433b;font-size:13px;font-weight:650 }
+.cabPayment { display:grid;gap:9px;padding-top:12px;border-top:1px solid #d5e4df }
+.cabPayment + .cabPayment { margin-top:5px }
+.cabPayment .cabFields { grid-template-columns:minmax(0,1fr) minmax(155px,1fr) minmax(0,1.3fr);gap:10px }
+.cabPayment input { background:white;font-variant-numeric:tabular-nums }
+.cabPayClear { color:#136450;text-decoration:underline;text-underline-offset:3px;min-height:26px }
+.cabPayHelp { font-size:12px }
+.cabForm #cabDialogError, #cabError { color:#ab3026 }
+#cabDialogError:empty,#cabError:empty { display:none }
+@container hub (max-width:890px) {
+  .cabMetrics { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .cabMetric:nth-child(odd) { border-left:0 }
+  .cabMetric:nth-child(n+3) { border-top:1px solid var(--hub-stroke) }
+  .cabBar { flex-direction:column-reverse;align-items:start }
+  .cabTabs { gap:4px 14px }
+  .cabTab { font-size:13px;padding:8px 0 }
+  .cabTable,.cabTable tbody { display:block }
+  .cabTable thead { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%) }
+  .cabTable tr { display:grid;border-top:1px solid var(--hub-stroke);padding:9px 14px }
+  .cabTable tr > td:nth-child(n) {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:6px;
+    text-align:right;
+    padding:5px 0;
+    border:none
+  }
+  .cabTable td::before { content:attr(data-label);font-size:12px;color:var(--muted) }
+  .cabTable td div { min-width:0;max-width:100% }
+  .cabTable .cabMoney { white-space:normal }
+  .cabMetric { padding:13px }
+}
+@container hub (max-width:440px) {
+  .cabWrap .hubTools { width:100% }
+  .cabRow #cabSearch, .cabRow select { width:100% }
+  .cabMetric strong { font-size:17px }
+  .cabMetric { font-size:12px;padding:10px }
+  .cabTabs { display:grid;grid-template-columns:1fr 1fr;width:100% }
+}
+@media (max-width:620px) {
+  .cabFields,.cabAmounts,.cabPayment .cabFields { grid-template-columns:minmax(0,1fr) }
+  .cabForm #cabPayments { padding:11px }
+  .cabPayHead > div { flex-basis:100% }
+  .cabPayment { grid-template-columns:minmax(0,1fr) }
+  .cabPayment .cabMoney { white-space:normal }
+  .cabDialog .actions { flex-wrap:wrap }
+}

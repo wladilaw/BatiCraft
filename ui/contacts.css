@@ -1,0 +1,159 @@
+/* Fiches clients et historique */
+.ctFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) repeat(2, minmax(0, 1fr));
+  padding: 15px 20px;
+  gap: 12px;
+}
+.ctFilters label,
+.ctForm label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.ctForm :is(input, textarea),
+.ctFilters :is(input, select) {
+  border-color: #819396;
+  font-size: 14px;
+  font-weight: 420;
+}
+.ctPage .hubTable :is(th, td) {
+  padding: 10px 12px;
+}
+.ctPage strong {
+  font-weight: 620;
+}
+.ctPage .hubTable .hubLink {
+  white-space: normal;
+  text-align: start;
+}
+.ctForm small,
+.ctPage small,
+#ctInfo {
+  font-size: 12px;
+  color: var(--muted);
+  display: block;
+}
+.ctPage input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.ctPage .hubTable tr > *:first-child {
+  min-width: 100px;
+  padding-left: 20px;
+}
+.ctPage .hubTable:has(#ctAll) tr > *:first-child {
+  min-width: 50px;
+  width: 50px;
+}
+.ctPage .hubTable tr > *:last-child {
+  padding-right: 20px;
+}
+.ctPage .hubTable tr > *:nth-last-child(2) {
+  text-align: start;
+}
+.ctPage .hubTable tbody tr:hover {
+  background: #f8fbfa;
+}
+.ctPage .hubTable tr:has(.ctPick:checked) {
+  background: #effaf4;
+}
+#ctInfo {
+  padding: 0 20px 14px;
+}
+#ctCount {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #ffffff25;
+}
+#ctDates {
+  padding-top: 2px;
+}
+.ctDialog {
+  width: min(980px, 96vw);
+}
+.ctForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+.ctForm summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.ctForm details p,
+.ctForm details small {
+  margin-top: 5px;
+}
+.ctForm .hubLink {
+  font-size: 12px;
+  white-space: normal;
+  text-align: start;
+}
+.ctForm .error:empty {
+  display: none;
+}
+.ctMail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.ctPreview {
+  padding: 14px;
+  background: #f3f6f7;
+  border-radius: 8px;
+  align-self: start;
+}
+.ctPreview h3 {
+  margin: 0 0 12px;
+}
+#ctLetters {
+  max-height: 430px;
+  overflow: auto;
+}
+#ctLetters article {
+  padding: 20px;
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.55;
+  background: white;
+  border: 1px solid var(--hub-stroke);
+}
+#ctLetters article + article {
+  margin-top: 12px;
+}
+@container hub (max-width:650px) {
+  .ctFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px;
+  }
+  .ctFilters label:first-child {
+    grid-column: 1/-1;
+  }
+  #ctInfo {
+    padding: 0 12px 12px;
+  }
+}
+@media (max-width: 720px) {
+  .ctMail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ctForm :is(input, textarea),
+  .ctFilters :is(input, select) {
+    font-size: 16px;
+  }
+  .ctDialog .actions .btn {
+    white-space: normal;
+  }
+  .ctDialog .content {
+    padding: 14px;
+  }
+}

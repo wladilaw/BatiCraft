@@ -1,0 +1,121 @@
+/* Pièces de vente. L’en-tête, les lignes et le pied communs sont dans letterhead.css. */
+.billpaper dl,
+.billpaper dd {
+  margin: 0;
+}
+.billpaper .bp-item,
+.billpaper .bp-amounts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1em;
+}
+.billpaper caption,
+.billpaper .bp-caption {
+  padding-bottom: 0.3em;
+  text-align: left;
+  font-size: 0.93em;
+  font-weight: 650;
+  color: var(--lh-ink);
+  break-after: avoid;
+}
+.billpaper .bp-caption {
+  margin-top: 1.1em;
+}
+.billpaper .bp-bank {
+  margin: 0;
+  font-size: 0.93em;
+}
+.billpaper .bp-note,
+.billpaper .bp-item {
+  margin: 1em 0;
+  border-left: 0.25em solid var(--lh-tone);
+  padding-left: 0.8em;
+  white-space: pre-line;
+  break-inside: avoid;
+}
+.billpaper .bp-item {
+  padding: 0.4em 1em 0.4em 0.8em;
+  font-size: 1.1em;
+}
+.billpaper .bp-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 43%;
+  gap: 2.4em;
+  margin: 1.4em 0 1.2em;
+  break-inside: avoid;
+}
+.billpaper .bp-tax,
+.billpaper .bp-schedule {
+  margin: 0;
+  table-layout: auto;
+}
+.billpaper .bp-schedule {
+  margin-top: 1.2em;
+  break-inside: avoid;
+}
+.lh-page :is(.bp-tax, .bp-schedule) :is(th, td) {
+  width: auto;
+  padding: 0.4em 0 0.4em 1em;
+  font-size: 0.93em;
+  font-weight: 400;
+  vertical-align: top;
+  border-bottom-color: var(--lh-line);
+}
+.lh-page :is(.bp-tax, .bp-schedule) :is(th, td):first-child {
+  padding-left: 0;
+}
+.lh-page .bp-schedule :is(th, td):last-child {
+  padding-right: calc(1em / 0.93);
+}
+.lh-page :is(.bp-tax, .bp-schedule) thead th {
+  color: var(--lh-muted);
+  border-bottom: 1px solid var(--lh-ink);
+}
+.billpaper .bp-amounts > div {
+  padding: 0.3em 1em;
+  break-inside: avoid;
+}
+.billpaper .bp-caption + .bp-amounts > div {
+  padding-inline: 0;
+  font-size: 0.93em;
+}
+.billpaper .bp-amounts dt {
+  color: var(--lh-muted);
+}
+.billpaper .bp-amounts dd {
+  text-align: right;
+}
+.billpaper .bp-amounts .bp-strong {
+  margin-top: 0.2em;
+  font-weight: 650;
+  border-top: 1px solid var(--lh-line);
+}
+.billpaper .bp-amounts .bp-strong dt {
+  color: var(--lh-ink);
+}
+/* Le retrait suit la taille du texte : les montants restent alignés */
+.billpaper .bp-amounts .bp-final {
+  margin: 0.3em 0;
+  padding: 0.5em calc(1em / 1.36);
+  font-size: 1.36em;
+  font-weight: 700;
+  color: #fff;
+  background: var(--lh-tone);
+}
+.billpaper .bp-amounts .bp-final dt {
+  color: inherit;
+}
+.lh-style-plain .bp-amounts .bp-final {
+  color: var(--lh-ink);
+  background: none;
+  border-block: 0.12em solid var(--lh-ink);
+}
+@media screen and (max-width: 680px) {
+  .billpaper .bp-summary {
+    display: block;
+  }
+  .billpaper .bp-amounts {
+    margin-top: 1em;
+  }
+}

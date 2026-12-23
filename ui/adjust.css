@@ -1,0 +1,143 @@
+.adjustDialog {
+  width: min(920px, 96vw);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.adjustDialog .dialogbar h2 {
+  font-size: 18px;
+}
+.adjustIntro,
+.adjustHint,
+.adjustNote {
+  font-size: 13px;
+  color: var(--muted);
+}
+.adjustIntro {
+  margin-bottom: 16px;
+}
+.adjustLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.adjustInputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+.adjustInputs label {
+  font-size: 13px;
+  min-width: 0;
+  font-weight: 560;
+}
+.adjustInputs input:not([type='checkbox']),
+.adjustInputs select {
+  display: block;
+  margin-top: 4px;
+  border-color: #819396;
+  font-size: 14px;
+  font-weight: 430;
+  text-overflow: ellipsis;
+}
+.adjustDialog .adjustHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+#adjustRestriction,
+.adjustNote {
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: #824308;
+  background: #fff3e0;
+}
+.adjustGrant {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  align-self: center;
+  cursor: pointer;
+}
+#adjustGrant {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+#adjustSummary {
+  border-radius: 10px;
+  background: #f5f8fa;
+  padding: 10px 15px;
+}
+#adjustSummary:empty,
+#adjustError:empty,
+#adjustRows:empty {
+  display: none;
+}
+.adjustPair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 5px 0;
+}
+.adjustPair b {
+  color: var(--ink);
+  font-weight: 630;
+}
+.adjustStage {
+  border-top: 1px solid var(--hub-stroke);
+  margin-top: 3px;
+  padding-top: 9px;
+}
+.adjustFinal {
+  margin: 7px -6px;
+  padding: 10px 6px;
+  border-radius: 7px;
+  background: #e2f4ec;
+  color: #14543e;
+  font-weight: 600;
+}
+#adjustFinal {
+  font-size: 17px;
+  color: #0a553b;
+}
+#adjustRows {
+  margin-top: 16px;
+}
+#adjustRows .hubScroll {
+  max-height: 250px;
+}
+#adjustRows summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 590;
+  font-size: 13px;
+  padding: 10px 0;
+}
+.adjustDialog #adjustError {
+  margin: 12px 0 0;
+}
+@media (max-width: 755px) {
+  .adjustLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adjustDialog .content,
+  .adjustDialog .actions {
+    padding: 13px;
+  }
+  .adjustInputs {
+    gap: 10px;
+  }
+}
+@media (max-width: 430px) {
+  .adjustInputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -45,3 +45,11 @@ Le terme « e-market » est interprété ici comme la place de marché Sage et l
 Relever la version, les options, la précision des quantités et des prix, les règles de taxe et les états configurés. Rejouer DEV-002, DEV-012, DEV-015, PRX-004, FAC-011 et STK-003. Pour chaque essai conserver une référence de version, des données fictives, l’action effectuée, la valeur attendue et celle relevée. Utiliser le [protocole](perimetre.md) avant toute promotion en statut vérifié.
 
 Deux tutoriels ont été repérés pour préparer cette comparaison, [la saisie d’un devis chez BBS](https://www.youtube.com/watch?v=YUVv3X91kmk) et [une facture de situation](https://www.youtube.com/watch?v=UQ3-hcmZtfM). Seules leurs fiches publiques ont été examinées. Aucune mesure n’est attribuée aux images des vidéos.
+
+## Rejouer les calculs en Rust
+
+Lancer `cargo run --locked --example chantier` pour voir quatre exemples indépendants. Exécuter `cargo test --locked --test study` pour les contrôles de limites. Les tests emploient uniquement des données fictives.
+
+- [Chiffrage et situations](../src/study.rs) traite des parts de frais par catégorie et des situations d’une seule ligne en HT. Les centimes de frais résiduels suivent les plus grands restes avec priorité à la première catégorie en cas d’égalité. Les montants des périodes sont des différences de cumuls arrondis. Ce sont deux hypothèses à valider.
+- [Sections](../src/sections.rs) totalise les lignes ordinaires et les options dans deux groupes, avec six niveaux de titres possibles. DEV-004 reste ouvert pour l’impression. Le code calcule déjà les montants des variantes. Il restera à unifier ce modèle avec les déplacements de lots de DEV-003.
+- [Tests de calcul](../tests/study.rs) vérifie aussi le refus d’avancements décroissants, les pertes sur prix imposé et les débordements. Aucun de ces tests ne prouve la compatibilité des fichiers ou la conformité des factures.

@@ -1,0 +1,187 @@
+/* DOC-001 / DOC-002 · Papier à en-tête A4. Toutes les tailles suivent celle de
+   la page : l’aperçu à l’écran et l’impression gardent les mêmes proportions. */
+.lh-page {
+  --lh-tone:#154c40;
+  --lh-soft:#ecf4f0;
+  --lh-line:#c9d8d2;
+  --lh-ink:#1c2430;
+  --lh-muted:#57616e;
+  color:var(--lh-ink);
+  line-height:1.42;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.lh-page.lh-navy { --lh-tone:#203d64;--lh-soft:#ecf1f8;--lh-line:#ccd5e2 }
+.lh-page.lh-clay { --lh-tone:#873e2b;--lh-soft:#faf0e9;--lh-line:#e2cfc8 }
+.page.lh-page { font-size:13px }
+
+/* En-tête de l’entreprise */
+.lh-mast { display:flex;justify-content:space-between;align-items:center;gap:2em;
+  padding-bottom:1.5em;border-bottom:.3em solid var(--lh-tone);break-inside:avoid }
+.lh-company { display:flex;align-items:center;gap:1.2em;min-width:0 }
+.lh-company > div { min-width:0 }
+.lh-company strong { display:block;font-size:2em;line-height:1.08;font-weight:700;letter-spacing:-.015em;color:var(--lh-tone) }
+.lh-trade { margin-top:.35em;font-size:1.04em;color:var(--lh-muted) }
+.lh-page .lh-logo { width:auto;height:auto;max-width:15em;max-height:5.6em;object-fit:contain;display:block;margin:0;flex:none }
+.lh-mark { display:grid;place-items:center;flex:none;width:2.4em;aspect-ratio:1;font-size:1.65em;line-height:1;
+  font-weight:700;color:#fff;background:var(--lh-tone) }
+.lh-contact { flex:none;max-width:44%;text-align:right;font-size:.92em;line-height:1.55;color:var(--lh-muted) }
+.lh-contact .lh-phone { font-weight:650;color:var(--lh-ink) }
+
+/* Objet de la pièce à gauche, client en face de la fenêtre d’enveloppe */
+.lh-meta { display:grid;grid-template-columns:minmax(0,1fr) 43%;gap:2.4em;margin:2em 0 1.6em;break-inside:avoid }
+.lh-page .lh-identity h2 { margin:0;font-size:1.6em;line-height:1.2;font-weight:700;letter-spacing:-.01em;color:var(--lh-ink) }
+.lh-identity h2 span { white-space:nowrap }
+.lh-title { margin-top:.2em;font-size:1.18em }
+.lh-dates { margin-top:.75em;font-size:.95em;color:var(--lh-muted) }
+.lh-replaces { margin-top:.7em;font-size:.95em;font-weight:650 }
+.lh-client { align-self:start;min-height:6.6em;padding:.95em 1.1em;font-size:1.05em;line-height:1.5;background:var(--lh-soft) }
+.lh-client b { display:block }
+.lh-subref,.lh-muted { font-size:.88em;color:var(--lh-muted) }
+.lh-subref { margin-top:.3em }
+.lh-state { display:inline-block;margin-top:.8em;padding:.2em .6em;font-size:.82em;font-weight:600;
+  color:#7a3f12;background:#fdf1e0;border:1px solid #ecd0a8;border-radius:.25em }
+
+/* Lignes du devis et de ses pièces */
+.lh-page :is(.lh-lines,.bp-lines) { margin:0;table-layout:auto;width:100% }
+.lh-page :is(.lh-lines,.bp-lines) :is(th,td) { width:auto;padding:.62em 0 .62em 1.3em;font-size:1em;font-weight:400;
+  vertical-align:top;white-space:nowrap;text-align:right;border-bottom:1px solid var(--lh-line) }
+.lh-page :is(.lh-lines,.bp-lines) :is(th,td):first-child { width:100%;padding-left:0;text-align:left;white-space:normal }
+/* Lignes, options et totaux finissent sur la même verticale */
+.lh-page :is(.lh-lines,.bp-lines) :is(th,td):last-child { padding-right:1em }
+.lh-page :is(.lh-lines,.bp-lines) thead tr:last-child th { padding-bottom:.5em;padding-top:0;
+  color:var(--lh-muted);border-bottom:.12em solid var(--lh-ink) }
+.lh-page :is(.lh-lines,.bp-lines) .sub { background:none;break-after:avoid }
+.lh-page :is(.lh-lines,.bp-lines) .sub > * { padding-top:.95em;font-weight:700 }
+.lh-item { display:flex }
+.lh-num { flex:none;width:2.7em;font-weight:400;color:var(--lh-muted) }
+.lh-page :is(.lh-extra,.lh-choices) .lh-num { display:none }
+.lh-page :is(.lh-lines,.bp-lines) small { display:block;margin-top:.15em;font-size:.88em;color:var(--lh-muted) }
+.lh-page :is(.lh-lines,.bp-lines) .lh-note td { color:var(--lh-ink);white-space:pre-line;text-align:left }
+.lh-page.lh-quote .lh-base .lh-note td { padding-left:2.7em }
+.lh-page.lh-quote.lh-style-band .lh-base .lh-note td { padding-left:3.7em }
+.lh-detail { margin-top:.25em;font-size:.92em;line-height:1.45;white-space:pre-line;color:var(--lh-muted) }
+.lh-page .lh-deduction small { display:inline }
+
+/* Options : chiffrées, à cocher, jamais additionnées */
+.lh-page .lh-gap td { padding:0;height:1.3em;border:0 }
+.lh-page :is(.lh-extra,.lh-choices) { border:1px dashed var(--lh-tone) }
+.lh-page :is(.lh-extra,.lh-choices) td:first-child { padding-left:1em }
+.lh-page :is(.lh-extra,.lh-choices) .sub > * { border:0;padding-block:.5em 0 }
+.lh-page :is(.lh-extra,.lh-choices) .sub:first-child > * { padding-top:.65em;color:var(--lh-tone) }
+.lh-page :is(.lh-extra,.lh-choices) tr:last-child > td { border-bottom:0 }
+.lh-pick { display:flex;flex-wrap:wrap;gap:.2em 1.6em;margin-top:.35em;font-size:.95em }
+.lh-page .lh-lines .lh-delta { font-weight:650;color:var(--lh-tone) }
+.lh-tick { display:inline-flex;align-items:center;gap:.55em }
+.lh-tick::before { content:"";flex:none;width:.95em;height:.95em;border:1px solid var(--lh-ink) }
+
+/* Conditions, totaux et signature */
+.lh-summary { display:grid;grid-template-columns:minmax(0,1fr) 43%;gap:2.4em;margin-top:1.3em;break-inside:avoid }
+.lh-summary p,.lh-page .lh-summary section.breaks { margin:.8em 0 0;font-size:.93em;color:var(--lh-muted) }
+.lh-summary p b { color:var(--lh-ink) }
+.lh-ask p { max-width:62ch;margin:0 0 .8em }
+.lh-tax { padding-top:.3em }
+.lh-schedule { margin-top:.9em;font-size:.93em }
+.lh-schedule > div { display:flex;justify-content:space-between;gap:1em;margin-top:.2em;color:var(--lh-muted) }
+.lh-schedule > div b { font-weight:500;color:var(--lh-ink) }
+.lh-tax-line { display:flex;justify-content:space-between;gap:1em;font-size:.93em;color:var(--lh-muted) }
+.lh-tax-line b { font-weight:500 }
+.lh-page .printTotals { width:auto;min-width:0;margin:0 }
+.lh-page .printTotals .pair { display:flex;justify-content:space-between;align-items:baseline;gap:1em;padding:.3em 1em;font-size:1em }
+.lh-page .printTotals .pair span { font-size:inherit;color:var(--lh-muted) }
+.lh-page .printTotals .pair b { font-weight:500;text-align:right;color:var(--lh-ink) }
+/* Le retrait suit la taille du texte : les montants restent alignés */
+.lh-page .printTotals .grand { margin:.3em 0;padding:.5em calc(1em / 1.36);font-size:1.36em;border:0;background:var(--lh-tone) }
+.lh-page .printTotals .grand :is(span,b) { font-size:inherit;font-weight:700;color:#fff }
+.lh-page .printTotals .lh-left { border-top:.12em solid var(--lh-ink) }
+.lh-page .printTotals .lh-left :is(span,b) { font-weight:700;color:var(--lh-ink) }
+.lh-accord { display:grid;grid-template-columns:minmax(0,1fr) 43%;gap:2.4em;margin-top:1.4em;break-inside:avoid;break-before:avoid }
+.lh-accord p { margin:0;font-size:.93em;color:var(--lh-muted) }
+.lh-sign { height:7em;padding:.7em 1em;font-size:.93em;color:var(--lh-muted);border:1px solid var(--lh-line) }
+.lh-sign b { color:var(--lh-ink) }
+.lh-page .fr-paper { margin:1.4em 0 0;padding-top:.7em;font-size:.88em;color:var(--lh-muted);border-color:var(--lh-line) }
+.lh-page .fr-paper b { color:var(--lh-ink) }
+.page.lh-page footer { margin-top:2em;padding-top:.7em;font-size:.82em;line-height:1.5;color:var(--lh-muted);
+  border-top:1px solid var(--lh-line);break-inside:avoid }
+.lh-page .lh-cgv { margin-top:2.4em;padding-top:1em;border-top:1px solid var(--lh-line) }
+.lh-cgv h3 { margin:0 0 .8em;font-size:1.1em;color:var(--lh-ink) }
+.lh-cgv div { columns:2;column-gap:2.4em;font-size:.8em;line-height:1.45;white-space:pre-line;color:var(--lh-muted) }
+.lh-page table tr.quotePrintHeader th:first-child { padding:0 0 .6em;border:0;font-weight:650;color:var(--lh-tone) }
+.lh-running { display:none }
+
+/* Style « Bandeau » : l’identité sur un aplat de la couleur choisie */
+.lh-style-band .lh-mast { padding:1.35em 1.5em;color:#fff;background:var(--lh-tone);border:0 }
+.lh-style-band :is(.lh-company strong,.lh-trade,.lh-contact,.lh-contact .lh-phone) { color:#fff }
+.lh-style-band .lh-logo { padding:.45em;background:#fff }
+.lh-style-band .lh-mark { color:var(--lh-tone);background:#fff }
+.lh-page.lh-style-band :is(.lh-lines,.bp-lines) thead tr:last-child th { padding-block:.55em;color:#fff;background:var(--lh-tone);border:0 }
+.lh-page.lh-style-band :is(.lh-lines,.bp-lines) thead tr:last-child th:first-child { padding-left:1em }
+.lh-page.lh-style-band :is(.lh-lines,.bp-lines) tbody :is(th,td):first-child { padding-left:1em }
+
+/* Style « Sobre » : du texte et des filets, sans aplat, économe en encre */
+.lh-style-plain .lh-mast { border-bottom:1px solid var(--lh-ink) }
+.lh-style-plain .lh-client { background:none;border:1px solid var(--lh-line) }
+.lh-page.lh-style-plain .printTotals .grand { background:none;border-block:.12em solid var(--lh-ink) }
+.lh-page.lh-style-plain .printTotals .grand :is(span,b) { color:var(--lh-ink) }
+
+/* Réglage du papier */
+.lh-modal { width:min(760px,96vw) }
+#lhProof { position:sticky;top:56px;z-index:1;padding:18px 20px 6px;font-size:10.5px;color:var(--lh-ink);background:#fff;
+  border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 14px -10px rgba(20,34,46,.45) }
+#lhProof .lh-meta { margin:1.5em 0 .9em }
+#lhProof .lh-client { min-height:0 }
+#lhEditor .lh-tools { display:flex;align-items:flex-end;gap:10px;margin:14px 0;font-size:13px }
+#lhEditor .lh-tools label { flex:1;min-width:0;font-weight:550 }
+#lhFile { padding:6px;margin-top:4px;font-weight:400 }
+#lhEditor .fields { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#lhEditor .lh-color { display:flex;align-items:flex-end;gap:14px }
+#lhEditor .lh-color label { display:block }
+#lhColor { width:64px;height:36px;padding:3px;cursor:pointer }
+#lhTones { display:flex;align-items:center;gap:8px;min-height:36px;font-size:12px;color:var(--muted) }
+#lhTones button { width:30px;height:30px;padding:0;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px var(--line);cursor:pointer }
+#lhTones button[aria-pressed=true] { box-shadow:0 0 0 2px #1c2430 }
+#lhEditor [hidden] { display:none }
+#lhCgv { width:100%;font:inherit;resize:vertical }
+#lhEditor .lh-hint { padding:10px 0;font-size:12px;color:var(--muted) }
+#lhEditor .lh-all { display:flex;align-items:center;gap:8px;padding-bottom:14px;font-size:13px }
+#lhEditor .lh-all input { width:auto }
+#lhError:empty { display:none }
+.lh-invite { display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px;padding:12px 16px;
+  font-size:13px;background:#fff;border-radius:8px }
+
+@media screen and (max-width:680px) {
+  .lh-page .lh-mast { flex-direction:column;align-items:flex-start;gap:1em }
+  .lh-page .lh-contact { max-width:none;text-align:left }
+  .lh-page :is(.lh-meta,.lh-summary,.lh-accord) { grid-template-columns:minmax(0,1fr);gap:1.2em }
+  .page.lh-page { font-size:12px }
+  .lh-table-wrap { max-width:100%;overflow-x:auto }
+  .lh-page :is(.lh-lines,.bp-lines) { min-width:520px }
+  .lh-page :is(.lh-lines,.bp-lines) :is(th,td) { font-size:11.5px }
+  #lhEditor .fields { grid-template-columns:minmax(0,1fr) }
+  #lhEditor .lh-tools,.lh-invite { flex-direction:column;align-items:stretch }
+  #lhProof { position:static;padding:12px }
+  .lh-cgv div { columns:1 }
+}
+
+/* Impression : pied, pagination et titre de suite dans les marges du papier */
+.lh-page { page:piece }
+@page piece {
+  size:A4;
+  margin:14mm 15mm 21mm;
+  @top-left { font:7.6pt "Segoe UI","Helvetica Neue",Arial,sans-serif;color:#57616e;vertical-align:bottom;padding-bottom:3.5mm }
+  @bottom-left { font:7.6pt/1.45 "Segoe UI","Helvetica Neue",Arial,sans-serif;color:#57616e;white-space:pre-line;
+    vertical-align:top;padding-top:3mm }
+  @bottom-right { content:"Page " counter(page) " sur " counter(pages);font:7.6pt/1.45 "Segoe UI","Helvetica Neue",Arial,sans-serif;
+    color:#57616e;white-space:nowrap;vertical-align:top;padding:3mm 0 0 8mm }
+}
+@media print {
+  .lh-page { print-color-adjust:exact;-webkit-print-color-adjust:exact }
+  .page.lh-page { font-size:9.5pt }
+  .lh-page :is(.lh-lines,.bp-lines) :is(th,td) { font-size:1em }
+  .lh-owned:not(.billpaper) .lh-state { display:none }
+  .lh-page .lh-cgv { margin:0;padding:0;border:0;break-before:page }
+  .lh-page table .lh-running { display:table-row }
+  .lh-page table .lh-running th { padding:0 0 .8em;border:0 }
+  .lh-page table .lh-running div { display:flex;justify-content:space-between;gap:1em;font-size:.8em;color:var(--lh-muted) }
+  .lh-margins .lh-page table .lh-running,.lh-margins .lh-page footer { display:none }
+}

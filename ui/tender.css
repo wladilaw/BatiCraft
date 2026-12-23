@@ -1,0 +1,141 @@
+/* Consultation locale, chiffrage et reprise dans le devis */
+dialog.tenderDialog {
+  width: min(1020px, 96vw);
+}
+.tenderPanel,
+#tenderReview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.tenderPanel :is(p, details) {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tenderPanel summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+}
+.tenderPanel label {
+  display: grid;
+  gap: 5px;
+  font-weight: 570;
+  font-size: 13px;
+  min-width: 0;
+}
+.tenderPanel :is(input, textarea, select) {
+  border-color: #819396;
+  font-weight: 400;
+}
+.tenderPanel textarea {
+  font:
+    13px/1.6 ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre;
+  overflow: auto;
+  background: #f8fafb;
+}
+.tenderActions {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tenderActions label:first-child {
+  flex: 1;
+}
+.tenderActions input[type='file'] {
+  padding: 6px;
+  max-width: 100%;
+}
+.tenderActions select {
+  max-width: 190px;
+}
+#tenderReview:empty,
+#tenderError:empty {
+  display: none;
+}
+#tenderError {
+  background: #fff1ec;
+  padding: 10px;
+  border-radius: 6px;
+  scroll-margin-block: 86px;
+}
+#tenderReview {
+  scroll-margin-block-start: 80px;
+  border-top: 1px solid var(--hub-stroke);
+  padding-top: 16px;
+}
+#tenderReview h3 {
+  margin: 0;
+}
+#tenderReview .hubScroll {
+  max-height: 46vh;
+  border: 1px solid var(--hub-stroke);
+  border-radius: 8px;
+}
+#tenderReview :is(th, td) {
+  min-width: 78px;
+  text-align: start;
+  padding: 9px 10px;
+}
+#tenderReview th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+#tenderReview tr > *:first-child {
+  min-width: 48px;
+  color: var(--muted);
+}
+#tenderReview tr > *:nth-child(3) {
+  min-width: 173px;
+}
+#tenderReview tr > *:nth-last-child(-n + 2):not([colspan]) {
+  text-align: right;
+  min-width: 119px;
+}
+#tenderReview td small {
+  display: block;
+  color: var(--muted);
+}
+#tenderReview .tenderPrice {
+  text-align: right;
+  scroll-margin-block: 55px;
+}
+#tenderReview .tenderActions {
+  justify-content: space-between;
+  align-items: center;
+}
+#tenderTotal {
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 640;
+}
+.tenderPanel .tenderCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#tenderZero {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+@media (max-width: 620px) {
+  .tenderDialog .content {
+    padding: 14px;
+  }
+  .tenderActions label:first-child {
+    flex-basis: 100%;
+  }
+  .tenderPanel :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .tenderDialog .actions button {
+    white-space: normal;
+  }
+}

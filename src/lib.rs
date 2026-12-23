@@ -4,7 +4,13 @@
 //! vers le haut. Un arrondi après remise par ligne, puis un par taux de TVA
 //! appliqué à la somme des montants HT nets correspondants.
 
+pub mod billing;
+pub mod cutoff;
+pub mod france;
+pub mod inventory;
 pub mod measure;
+pub mod sections;
+pub mod study;
 
 use std::{collections::BTreeMap, fmt};
 
@@ -16,6 +22,7 @@ pub enum QuoteError {
     ZeroQuantity,
     InvalidDiscount,
     InvalidVat,
+    InvalidDeduction,
     Overflow,
 }
 
@@ -26,6 +33,7 @@ impl fmt::Display for QuoteError {
             Self::ZeroQuantity => "la quantité doit être positive",
             Self::InvalidDiscount => "remise hors limites (0 à 10000)",
             Self::InvalidVat => "TVA hors limites (0 à 10000)",
+            Self::InvalidDeduction => "moins-value hors limites pour ce taux de TVA",
             Self::Overflow => "montant trop élevé",
         })
     }
@@ -47,7 +55,7 @@ fn rounded(numerator: u128, divisor: u128) -> Result<u64, QuoteError> {
 }
 
 impl Line {
-    fn net_cents(self) -> Result<u64, QuoteError> {
+    pub fn net_cents(self) -> Result<u64, QuoteError> {
         if self.quantity_milli == 0 {
             return Err(QuoteError::ZeroQuantity);
         }
@@ -83,6 +91,22 @@ impl Quote {
         let net = line.net_cents()?;
         let base = self.net_by_vat.entry(line.vat_bps).or_default();
         *base = base.checked_add(net).ok_or(QuoteError::Overflow)?;
+        Ok(())
+    }
+
+    /// Déduit un montant HT de la seule base concernée, avant l’arrondi de TVA.
+    /// Une erreur ne peut ni créer une base absente ni entamer les autres taux.
+    pub fn deduct(&mut self, cents: u64, vat_bps: u64) -> Result<(), QuoteError> {
+        if cents == 0 {
+            return Err(QuoteError::InvalidDeduction);
+        }
+        let base = self
+            .net_by_vat
+            .get_mut(&vat_bps)
+            .ok_or(QuoteError::InvalidDeduction)?;
+        *base = base
+            .checked_sub(cents)
+            .ok_or(QuoteError::InvalidDeduction)?;
         Ok(())
     }
 
@@ -150,6 +174,25 @@ mod tests {
                 total_cents: 11
             })
         );
+    }
+
+    #[test]
+    fn deductions_affect_only_the_selected_rate_before_rounding() {
+        let mut quote = Quote::default();
+        quote.add_line(line(6, 1000)).unwrap();
+        quote.add_line(line(100, 2000)).unwrap();
+        quote.deduct(2, 1000).unwrap();
+        let totals = quote.totals().unwrap();
+        assert_eq!(
+            (totals.net_cents, totals.vat_cents, totals.total_cents),
+            (104, 20, 124)
+        );
+        for (cents, rate) in [(0, 1000), (1, 550), (5, 1000), (u64::MAX, 2000)] {
+            assert_eq!(quote.deduct(cents, rate), Err(QuoteError::InvalidDeduction));
+            assert_eq!(quote.totals().unwrap(), totals);
+        }
+        quote.deduct(4, 1000).unwrap();
+        assert_eq!(quote.totals().unwrap().total_cents, 120);
     }
 
     #[test]
