@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 const load = (name, enc='utf8') => readFile(new URL('../'+name,import.meta.url), enc);
 const {instance} = await WebAssembly.instantiate(await load('target/bridge.wasm',null));
-const files = ['acceptance','consumer','france','ledger','tender','texts','variants','revision','choices','app'];
+const files = ['acceptance','consumer','france','ledger','tender','texts','variants','revision','invoice-print','letterhead','choices','app'];
 const scripts = await Promise.all(files.map(name=>load('ui/'+name+'.js')));
 const {Choices:C,Revision,Variants,France} = runInNewContext(
   scripts.join('\n').replace(/\nstart\(\);\s*$/,'')+'\nwasm=bridge; ({Choices,Revision,Variants,France})',
@@ -107,4 +107,41 @@ test('DEV-027 · autoliquidation et moins-value à 0 % orientent vers le parcour
   assert.equal(help.includes('Mentions France'),true);
   assert.equal(help.includes('Options et moins-values'),true);
   assert.equal(Variants.totals(q).gross,228000n);
+});
+
+test('DEV-027 · fiche client imprimable avec en-tête, deux prix, variantes et aucune donnée interne',()=>{
+  const q = quote();
+  q.letterhead = {business:q.business,accent:'navy',logo:'',trade:'Maçonnerie & taille de pierre',
+    contact:'Luc Martin',address:'12 rue du Port, 51100 Reims',email:'mur@example.invalid',phone:''};
+  q.notes = 'INTERNE_notes';
+  q.printHeading = 'INTERNE_entete';
+  Object.assign(q.groups[0].rows[0],{name:'Mur <jardin>',ref:'INTERNE_code',supplies:'8888',labour:'7777',fees:'6666'});
+  q.groups[0].rows.push({...line,hidden:true,name:'INTERNE_ligne',detail:'INTERNE_descriptif',q:'1',price:'12'});
+  q.groups.push({name:'INTERNE_lot',option:false,rows:[{...line,hidden:true,name:'INTERNE_pose',price:'0'}]});
+  const original = JSON.stringify(q);
+  const base = Revision.create(q,[q],'2026-12-23'), s = C.initial(base);
+  s[0].rows[1].pick = 1;
+  s[0].rows[2].include = true;
+  const result = C.plan(base,s), proposed = JSON.stringify(result.next);
+  const html = C.sheet(q,result);
+  for (const label of ['Fiche de choix','Simulation sans accord client','Entreprise B','Client A','Maçonnerie &amp;',
+    'mur@example.invalid','lh-navy','Devis DV-54 du 01/12/2026','Mur &lt;jardin&gt;','Béton','Tuiles','Lissé','Pose croisée',
+    'Variante retenue','Option retenue','Option non retenue','Nettoyage assuré par le client','−100,00 €',
+    '−60,00 €','+24,00 €','HT','TVA','TTC','prestations retenues non détaillées']) {
+    assert.equal(html.includes(label),true,label);
+  }
+  for(const secret of ['INTERNE','<jardin>','8888','7777','6666','DV-54-R01','Accord consigné','Déboursé','Marge'])
+    assert.equal(html.includes(secret),false,secret);
+  assert.equal(JSON.stringify(q),original);
+  assert.equal(JSON.stringify(result.next),proposed);
+});
+
+test('DEV-027 · fiche d’une prestation écartée, sans exposer les finitions non choisies',()=>{
+  const q = quote(), s = C.initial(q);
+  s[0].rows[1].include=false;
+  const html = C.sheet(q,C.plan(q,s));
+  assert.equal(html.includes('Écarté'),true);
+  assert.equal(html.includes('−480,00 €'),true);
+  assert.equal(html.includes('−576,00 €'),true);
+  assert.equal(html.includes('Tuiles'),false);
 });

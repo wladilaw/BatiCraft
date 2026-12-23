@@ -53,6 +53,33 @@ def check_choices(browser, url, errors, requests):
         assert loc('#choiceApply').is_disabled()
         assert '2300,00€460,00€2760,00€' in compact('#choiceTotals')
         assert '+24,00€' in compact('#choiceTotals')
+
+        # Laisser le dialogue ouvert, déclencher le même événement que l’impression
+        # et vérifier la feuille qui serait transmise au navigateur, sans PDF réel.
+        stored = page.evaluate('localStorage.getItem("baticraft.dossier.2")')
+        title = page.title()
+        page.evaluate("""() => {
+            const original = window.print;
+            window.print = () => {
+                window.print = original;
+                window.dispatchEvent(new Event('beforeprint'));
+                window.dispatchEvent(new Event('afterprint'));
+            };
+        }""")
+        loc('#choicePrint').click()
+        paper = loc('#paper .choicePaper').text_content()
+        for label in ('Maison Delcourt', 'Camille Martin', 'Simulation sans accord client',
+                      'Couvertines en béton', 'Couvertines en tuiles', 'Évacuation assurée',
+                      'Protection hydrofuge', 'Option retenue', 'Variante retenue'):
+            assert label in paper, label
+        assert '+24,00€' in ''.join(paper.split())
+        assert page.title() == title
+        assert loc('#choicePanel').is_visible()
+        assert pick.input_value() == '1' and option.is_checked()
+        assert not loc('#choiceConfirm').is_checked()
+        assert page.evaluate('localStorage.getItem("baticraft.dossier.2")') == stored
+        total('2736,00')
+
         for width in (960, 390, 320, 1440):
             page.set_viewport_size({'width': width, 'height': 1150})
             assert loc('#choicePanel').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), width
@@ -62,6 +89,7 @@ def check_choices(browser, url, errors, requests):
         for lot in loc('.choiceLot input').all():
             lot.uncheck()
         assert loc('#choiceError').inner_text() and loc('#choiceConfirm').is_disabled()
+        assert loc('#choicePrint').is_disabled()
         run('close', '#modal .dialogbar')
         total('2736,00')
         run('clientChoices', '#quoteCommands')

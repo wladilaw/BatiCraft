@@ -135,6 +135,55 @@ const Choices = (() => {
     return '<div><b>Prix</b><b>HT</b><b>TVA</b><b>TTC</b></div>'+
       row('Départ',prev)+row('Choix',now)+row('Écart',now.map((n,i)=>n-prev[i]),true);
   }
+  // Le devis client garde ses références et son papier à en-tête. Les coûts,
+  // les références internes et les finitions non choisies restent à l’atelier.
+  function sheet(source,{next,totals}) {
+    const before = Variants.totals(source);
+    const heading = {...source,france:source.france && {...source.france,order:''}};
+    const cell = (q,row,included,label) =>
+      '<td><small>'+label+'</small><b>'+esc(row.name || 'Poste sans désignation')+'</b>'+
+      Texts.block(row)+'<span>'+esc(row.q+' '+row.unit)+' · '+esc(France.vatLabel(q,France.tax(q,row)))+'</span>'+
+      '<strong>'+(included ? monetary(Variants.net(row)) : 'Hors total')+'</strong></td>';
+    let hidden = false;
+    const items = source.groups.map((group,a)=>{
+      const lot = next.groups[a];
+      const rows = group.rows.map((row,b)=>{
+        const proposed = lot.rows[b];
+        if (row.hidden || proposed.hidden) { hidden = true; return ''; }
+        if (!visible(row) || !visible(proposed)) return '';
+        const was = !group.option && !row.option, now = !lot.option && !proposed.option;
+        const changed = ['name','q','unit','price','disc','tax','detail'].some(k=>row[k]!==proposed[k]);
+        const label = !now ? (was?'Écarté':'Option non retenue') :
+          changed ? 'Variante retenue' : was ? 'Conservé' : 'Option retenue';
+        const delta = (now?Variants.net(proposed):0n)-(was?Variants.net(row):0n);
+        return '<tr>'+cell(source,row,was,was?'Retenu':'En option')+
+          cell(next,proposed,now,label)+'<td>'+(delta>0n?'+':'')+monetary(delta)+'</td></tr>';
+      }).join('');
+      if (!rows) return '';
+      return '<tbody><tr class="sub"><th colspan="3" scope="rowgroup">'+
+        esc([...(group.path||[]),group.name].join(' › ')||'Prestations')+'</th></tr>'+rows+'</tbody>';
+    }).join('');
+    const deductions = (next.deductions||[]).map(d=>{
+      const amount = monetary(-BigInt(d.amount));
+      const deduction = q => '<td><b>'+esc(d.reason)+'</b><span>'+esc(France.vatLabel(q,d.rate))+'</span>'+
+        '<strong>'+amount+'</strong></td>';
+      return '<tr>'+deduction(source)+deduction(next)+'<td>'+monetary(0n)+'</td></tr>';
+    }).join('');
+    return '<article class="page lh-page choicePaper '+documentAccent(source)+'" data-file="'+
+      esc('Simulation des choix · '+source.ref+' · '+day())+'"'+documentTone(source)+'>'+
+      documentHeading(heading,null,false,'Fiche de choix')+
+      '<p class="choiceWarning">Simulation sans accord client · Ce document ne modifie pas le devis et ne vaut ni commande ni facture.</p>'+
+      '<table><thead><tr class="choiceRunning"><th colspan="3">Simulation · Devis '+esc(source.ref)+'</th></tr>'+
+      '<tr><th>Devis de départ HT</th><th>Sélection simulée HT</th><th>Écart HT</th></tr></thead>'+
+      items+(deductions?'<tbody><tr class="sub"><th colspan="3" scope="rowgroup">Moins-values déduites des deux totaux HT</th></tr>'+
+        deductions+'</tbody>':'')+'</table>'+
+      '<div class="choiceFinal">'+
+      (hidden?'<p>Les totaux tiennent compte des prestations retenues non détaillées sur cette fiche.</p>':'')+
+      (source.france?.vat==='reverse' && next.france?.vat==='normal'?
+        '<p>La simulation reprend la TVA des lignes. L’autoliquidation du devis de départ reste à vérifier.</p>':'')+
+      '<div class="choiceSummary">'+summary(before,totals)+'</div>'+
+      '<p>Montants en euros, avant déduction des acomptes. Aucun envoi ni accord n’est enregistré.</p></div></article>';
+  }
   function taxHelp(source,base) {
     if (source.france?.vat!=='reverse' || base.france?.vat!=='normal' || !base.deductions?.length) return '';
     return '<div id="choiceTaxHelp" hidden><p>Les moins-values conservent leur taux d’origine. '+
@@ -155,24 +204,26 @@ const Choices = (() => {
       esc(source.client || source.title)+'</b><button type="button" class="btn" id="choiceReset">Réinitialiser</button></div>'+
       '<p>Cochez les travaux à retenir et choisissez la finition. Les postes décochés restent en option, hors total.</p>'+
       '<div id="choiceList">'+list(base)+'</div>'+Variants.footer(base)+
-      '<div id="choiceTotals" aria-live="polite"></div><div class="error" role="alert" id="choiceError"></div>'+
+      '<div id="choiceTotals" class="choiceSummary" aria-live="polite"></div><div class="error" role="alert" id="choiceError"></div>'+
       (independent?'<p class="notice">Nouveau brouillon indépendant. Les accords, acomptes et factures restent sur '+
         esc(source.ref)+'. '+(source.france?.vat==='reverse'?'Autoliquidation à confirmer de nouveau. Les prix proposés reprennent la TVA des lignes.':'Revérifiez les mentions et la TVA.')+'</p>':'')+
       taxHelp(source,base)+
       '<label><input type="checkbox" id="choiceConfirm" required>Je confirme cette sélection. Aucun accord client ne sera enregistré.</label>'+
       '<div class="choiceTools">'+btn('close','Annuler','','btn')+
+      '<button type="button" class="btn" id="choicePrint" disabled>Imprimer la simulation</button>'+
       '<button class="btn primary" type="submit" id="choiceApply" disabled>'+action+'</button></div></form>');
     modal.className = 'choicesDialog';
     const form = $('choicePanel'), confirm = $('choiceConfirm'), apply = $('choiceApply');
-    const help = $('choiceTaxHelp');
+    const help = $('choiceTaxHelp'), print = $('choicePrint');
     function refresh() {
       if (help) help.hidden = true;
-      apply.disabled = confirm.disabled = true;
+      print.disabled = apply.disabled = confirm.disabled = true;
       $('choiceTotals').innerHTML = '';
       $('choiceError').textContent = '';
       try {
         const result = plan(base,read(base));
         $('choiceTotals').innerHTML = summary(before,result.totals);
+        print.disabled = false;
         confirm.disabled = !result.changes;
         apply.disabled = !result.changes || !confirm.checked;
         return result;
@@ -186,14 +237,29 @@ const Choices = (() => {
       refresh();
     };
     $('choiceReset').onclick = () => { form.reset(); refresh(); };
+    function ensureCurrent() {
+      check(docs.includes(source) && JSON.stringify(source)===original && independent===separate(source) &&
+        (!independent || (Revision.create(source,docs,day()).ref===base.ref && !Sales.locked(base))),
+        'Le dossier a changé. Rouvrez les choix du client.');
+    }
+    print.onclick = () => {
+      try {
+        const result = refresh();
+        if (!result) return;
+        ensureCurrent();
+        const paper = sheet(source,result);
+        pendingPrint = () => paper;
+        try { window.print(); } finally { pendingPrint = null; }
+      } catch (error) {
+        $('choiceError').textContent = error.message;
+      }
+    };
     form.onsubmit = event => {
       event.preventDefault();
       try {
         const result = refresh();
         if (!result || apply.disabled) return;
-        check(docs.includes(source) && JSON.stringify(source)===original && independent===separate(source) &&
-          (!independent || (Revision.create(source,docs,day()).ref===base.ref && !Sales.locked(base))),
-          'Le dossier a changé. Rouvrez les choix du client.');
+        ensureCurrent();
         save(source,result.next,independent);
       } catch (error) {
         if ($('choiceError')) $('choiceError').textContent = error.message;
@@ -208,5 +274,5 @@ const Choices = (() => {
     catch (error) { tell(error.message); }
     return true;
   }
-  return {initial,plan,linkedWork,taxHelp,handle};
+  return {initial,plan,linkedWork,taxHelp,sheet,handle};
 })();

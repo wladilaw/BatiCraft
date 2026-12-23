@@ -14,12 +14,12 @@ dialog.choicesDialog {width:min(920px,96vw)}
 #choiceList b {grid-column:3;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
 #choiceList small {grid-column:1/-1;color:#516173;white-space:pre-line;font-size:12px}
 #choiceList section>small {display:block;padding:6px 12px}
-#choiceTotals:not(:empty) {border:1px solid var(--line);border-radius:8px;overflow:hidden;font-variant-numeric:tabular-nums}
-#choiceTotals>div {display:grid;grid-template-columns:.75fr repeat(3,minmax(0,1fr));gap:6px;padding:7px 12px;text-align:right}
-#choiceTotals>div>:first-child {text-align:left}
-#choiceTotals>div:first-child {background:var(--nav);color:white}
-#choiceTotals>div:nth-child(3) {background:#e2f5ee;color:#00513b;font-weight:650}
-#choiceTotals>div:last-child {color:#31516c}
+.choiceSummary:not(:empty) {border:1px solid var(--line);border-radius:8px;overflow:hidden;font-variant-numeric:tabular-nums}
+.choiceSummary>div {display:grid;grid-template-columns:.75fr repeat(3,minmax(0,1fr));gap:6px;padding:7px 12px;text-align:right}
+.choiceSummary>div>:first-child {text-align:left}
+.choiceSummary>div:first-child {background:var(--nav);color:white}
+.choiceSummary>div:nth-child(3) {background:#e2f5ee;color:#00513b;font-weight:650}
+.choiceSummary>div:last-child {color:#31516c}
 #choiceError:empty {display:none}
 #choiceApply {max-width:100%;white-space:normal;height:auto;min-height:36px}
 @media (max-width:680px) {
@@ -27,5 +27,38 @@ dialog.choicesDialog {width:min(920px,96vw)}
   #choiceList .choiceItem {grid-template-columns:minmax(0,3fr) minmax(0,2fr);padding:10px}
   #choiceList b {grid-column:2;grid-row:1}
   #choiceList select {grid-column:1/-1}
-  #choiceTotals>div {padding:7px 5px;gap:3px;font-size:11px}
+  .choiceSummary>div {padding:7px 5px;gap:3px;font-size:11px}
 }
+
+/* Fiche de choix A4. La référence et le statut accompagnent chaque page de travaux. */
+.choicePaper .choiceWarning {
+  margin:0 0 1em;
+  padding:.65em 1em;
+  border-left:3pt solid var(--lh-tone);
+  background:var(--lh-soft);
+  color:var(--lh-tone);
+  font-weight:650;
+  break-after:avoid;
+}
+.choicePaper table {margin:1em 0}
+.choicePaper :is(th,td) {
+  padding:.55em .75em;
+  border-bottom:1px solid var(--lh-line);
+  text-align:left;
+  vertical-align:top;
+  font-size:1em;
+}
+.choicePaper :is(th,td):first-child {width:40%}
+.choicePaper :is(th,td):last-child:not(:only-child) {width:20%;text-align:right;font-weight:650}
+.choicePaper th[colspan] {width:auto;text-align:left}
+.choicePaper thead {color:var(--lh-tone)}
+.choicePaper .choiceRunning th {font-size:.85em;color:var(--lh-muted);border:0}
+.choicePaper .sub {background:var(--lh-soft);color:var(--lh-tone)}
+.choicePaper td :is(small,b,span,strong) {display:block}
+.choicePaper td small {font-size:.85em;color:var(--lh-tone);font-weight:600}
+.choicePaper td span,.choicePaper .choiceFinal p {font-size:.88em;color:var(--lh-muted)}
+.choicePaper .choiceFinal {break-inside:avoid}
+.choicePaper .choiceSummary {border-color:var(--lh-line);border-radius:0}
+.choicePaper .choiceSummary>div:first-child {background:var(--lh-tone)}
+.choicePaper .choiceSummary>div:nth-child(3) {background:var(--lh-soft);color:var(--lh-tone)}
+.choicePaper .choiceSummary>div:last-child {color:var(--lh-ink)}
