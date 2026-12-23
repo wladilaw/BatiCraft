@@ -4,6 +4,7 @@ const Sales = (() => {
   let book,
     supply,
     events = [],
+    markets = [],
     operations = { sites: [], slots: [] },
     screen = '',
     selected = '',
@@ -20,6 +21,9 @@ const Sales = (() => {
   const extendedFormat = 'BatiCraft/Dossier-9';
   const detailFormat = 'BatiCraft/Dossier-10';
   const amendedFormat = 'BatiCraft/Dossier-11';
+  const marketFormat = 'BatiCraft/Dossier-12';
+  const reduced = (log) => log.some(e => Array.isArray(e?.extras) &&
+    e.extras.some(x => x && Object.hasOwn(x, 'reduction')));
   const amended = (log) => log.some((e) => Object.hasOwn(e, 'extras'));
   const detailed = (log) => log.some((e) => Object.hasOwn(e, 'lineBps'));
   const extended = (q) =>
@@ -43,6 +47,7 @@ const Sales = (() => {
     extendedFormat,
     detailFormat,
     amendedFormat,
+    marketFormat,
   ];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
@@ -137,9 +142,18 @@ const Sales = (() => {
     const key = France.contactKey(q);
     return [...book.chains.values()].every(c => c.party !== party || France.contactKey(c.quote) === key);
   }
+  const marketOf = ref => markets.find(m => m.quotes.includes(ref));
+  function marketParty(ref) {
+    for (const key of marketOf(ref)?.quotes || []) {
+      const current = book.chains.get(key) || book.carried.get(key);
+      if (current) return current.party;
+    }
+  }
   function partyOf(q) {
     const chain = book.chains.get(q.ref) || book.carried.get(q.ref);
     if (chain) return chain.party;
+    const linked = marketParty(q.ref);
+    if (linked) return linked;
     const same = [...book.accounts].filter(
       ([key, name]) => name === q.client.trim() && book.identities.get(key) === France.identity(q) && sameContact(q,key),
     );
@@ -262,14 +276,31 @@ const Sales = (() => {
     refreshLock();
     return supply;
   }
+  function saveMarkets(next) {
+    Markets.validate(next, docs, book);
+    const previous = markets;
+    markets = clone(next);
+    try {
+      check(storeDoc(), 'Marchés non enregistrés. Vérifiez le stockage disponible et les autres onglets.');
+    } catch (error) {
+      markets = previous;
+      throw error;
+    }
+    past = [];
+    future = [];
+    refreshLock();
+    return markets;
+  }
   function checkFormat(data) {
     check(data && typeof data === 'object');
+    check(data.format === marketFormat ? Array.isArray(data.markets) : !Object.hasOwn(data, 'markets'),
+      'Les marchés multi-devis nécessitent une liste de marchés au format Dossier-12.');
     check(
-      !Object.hasOwn(data, 'purchases') || [supplyFormat, extendedFormat, detailFormat, amendedFormat].includes(data.format),
+      !Object.hasOwn(data, 'purchases') || [supplyFormat, extendedFormat, detailFormat, amendedFormat, marketFormat].includes(data.format),
       'Les achats nécessitent le format Dossier-8.',
     );
     check(
-      [siteFormat, supplyFormat, extendedFormat, detailFormat, amendedFormat].includes(data.format) ||
+      [siteFormat, supplyFormat, extendedFormat, detailFormat, amendedFormat, marketFormat].includes(data.format) ||
         !['sites', 'slots', 'ops'].some((k) => Object.hasOwn(data, k)),
       'Les chantiers et le planning nécessitent un dossier de version 7.',
     );
@@ -311,11 +342,13 @@ const Sales = (() => {
     check(Array.isArray(data) || formats.includes(data.format));
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
-    const v11 = data.format === amendedFormat;
+    const v12 = data.format === marketFormat;
+    const v11 = v12 || data.format === amendedFormat;
     const v10 = v11 || data.format === detailFormat;
     const v9 = v10 || data.format === extendedFormat;
     check(Array.isArray(log) && (v11 || !amended(log)),
       'Les avenants intégrés à une situation nécessitent le format Dossier-11.');
+    check(v12 || !reduced(log), 'Les avenants en moins-value nécessitent le format Dossier-12.');
     check(v10 || !detailed(log),
       'Les situations par poste nécessitent le format Dossier-10.');
     const hasSupply = data.format === supplyFormat || v9;
@@ -370,10 +403,13 @@ const Sales = (() => {
     );
     for (const e of inventory.approvals.values()) Paperwork.verify(e);
     if (inventory.approvals.size) Paperwork.dates(inventory, parsed);
-    return { rows, log, parsed, ops, inventory };
+    const groups = data.markets || [];
+    if (groups.length) Markets.validate(groups, rows, parsed);
+    return { rows, log, parsed, ops, inventory, groups };
   }
   function load(data) {
-    const { rows, log, parsed, ops, inventory } = init(data);
+    const { rows, log, parsed, ops, inventory, groups } = init(data);
+    markets = groups;
     if (typeof Assemblies !== 'undefined') Assemblies.reset();
     supply = inventory;
     book = parsed;
@@ -384,6 +420,9 @@ const Sales = (() => {
   function dossier() {
     // Un ancien lecteur ne doit jamais enregistrer un dossier en perdant son planning.
     const v9 = needsExtended(docs, events, supply?.log || []);
+    if (markets.length || reduced(events)) return {
+      format: marketFormat, docs, events, ...operations, markets, purchases: supply?.log || [],
+    };
     if (supply?.log.length || v9)
       return {
         format: amended(events) ? amendedFormat : detailed(events) ? detailFormat : v9 ? extendedFormat : supplyFormat,
@@ -479,7 +518,7 @@ const Sales = (() => {
     restore = null;
     checkFormat(obj);
     if (!formats.includes(obj.format)) return false;
-    const { rows, log, parsed, ops, inventory } = init(obj);
+    const { rows, log, parsed, ops, inventory, groups } = init(obj);
     check(
       supply.log.every((e, i) => JSON.stringify(e) === JSON.stringify(inventory.log[i])),
       'Le journal des achats diverge ou serait tronqué. Utilisez un profil de navigateur vide pour ouvrir cette autre version.',
@@ -520,6 +559,17 @@ const Sales = (() => {
       merged.push(France.copy(old, 'COPIE-' + i, old.date));
     }
     const mergedBook = replay(wasm, merged, log, inventory.log);
+    // Un import ne supprime pas un rattachement local et ne remplace pas
+    // silencieusement le périmètre d’un marché de même référence.
+    const allMarkets = markets.slice();
+    for (const incoming of groups) {
+      const current = allMarkets.find(m => m.ref === incoming.ref);
+      check(!current || (current.name === incoming.name &&
+        JSON.stringify(current.quotes) === JSON.stringify(incoming.quotes)),
+        'Le marché ' + incoming.ref + ' diffère du dossier local. Ouvrez la sauvegarde dans un dossier vide.');
+      if (!current) allMarkets.push(incoming);
+    }
+    if (allMarkets.length) Markets.validate(allMarkets, merged, mergedBook);
     const combined = mergeOps(ops, merged, mergedBook, inventory.fieldNotes);
     // Les sites inconnus de ce dossier peuvent avoir été clôturés dans la sauvegarde.
     const knownClosed = new Set(
@@ -538,7 +588,7 @@ const Sales = (() => {
       true,
     );
     checkClosed(mergedInventory);
-    restore = { rows: merged, log, parsed: mergedBook, ops: combined, inventory: mergedInventory };
+    restore = { rows: merged, log, parsed: mergedBook, ops: combined, inventory: mergedInventory, markets: allMarkets };
     show(
       'Ouvrir une sauvegarde',
       '<p>' +
@@ -557,6 +607,7 @@ const Sales = (() => {
             inventory.moves.length +
             ' mouvement(s) de stock.</p>'
           : '') +
+        (allMarkets.length ? '<p>Marchés multi-devis après import · ' + allMarkets.length + '</p>' : '') +
         (restore.ops.sites.length
           ? '<p>Le fichier contient ' +
             ops.sites.length +
@@ -582,7 +633,7 @@ const Sales = (() => {
     return true;
   }
   function confirmRestore() {
-    const old = { docs, doc, events, book, operations, supply };
+    const old = { docs, doc, events, book, operations, supply, markets };
     try {
       check(restore, 'Sauvegarde manquante.');
       docs = restore.rows;
@@ -590,10 +641,11 @@ const Sales = (() => {
       book = restore.parsed;
       events = restore.log;
       operations = restore.ops;
+      markets = restore.markets;
       supply = restore.inventory;
       check(storeDoc(), 'Stockage local indisponible. Import interrompu.');
     } catch (err) {
-      ({ docs, doc, events, book, operations, supply } = old);
+      ({ docs, doc, events, book, operations, supply, markets } = old);
       restore = null;
       closePanel();
       tell(err.message);
@@ -605,8 +657,9 @@ const Sales = (() => {
     useDoc(doc);
     directory('invoices');
   }
-  function locked(q = doc) {
+  function locked(q = doc, includeMarket = true) {
     return (
+      (includeMarket && !!marketOf(q.ref)) ||
       supply?.approvals.has(q.ref) ||
       operations.sites.some(
         (site) => site.status === 'done' && site.ref === supply?.parties.get(q.ref),
@@ -619,13 +672,14 @@ const Sales = (() => {
   }
   function refreshLock() {
     const frozen = locked();
+    const market = marketOf(doc.ref);
     const hasSite = operations.sites.some((site) => site.ref === doc.ref);
     $('workspace').classList.toggle('locked', !!frozen);
     $('meta').textContent = [
       doc.business,
       doc.site,
       dateText(doc.date),
-      hasSite ? 'Verrouillé · chantier lié' : frozen ? 'Verrouillé · pièce liée' : 'Brouillon',
+      market ? 'Marché · ' + market.ref : hasSite ? 'Verrouillé · chantier lié' : frozen ? 'Verrouillé · pièce liée' : 'Brouillon',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -665,6 +719,8 @@ const Sales = (() => {
             ]),
           )
         : '') + (!chain?.progress ? action('deposit', 'Saisir un acompte versé') : '');
+    if (!doc.direct)
+      $('quoteSales').innerHTML += action('markets', market ? 'Marché · ' + market.ref : 'Marchés multi-devis', doc.ref);
     $('quoteWarning').hidden = !frozen;
     const approved = supply.approvals.get(doc.ref);
     $('quoteWarning').textContent = approved
@@ -676,6 +732,9 @@ const Sales = (() => {
       : hasSite
         ? 'Ce devis et ses mentions sont verrouillés par le chantier.'
         : 'Devis verrouillé par une pièce de vente ou de livraison.';
+    if (market) $('quoteWarning').textContent = 'Devis rattaché à ' + market.ref + ' · ' + market.name +
+      (locked(doc, false) ? '. ' + $('quoteWarning').textContent :
+        '. Retirez ce devis du marché pour le modifier. Le rattachement ne vaut pas accord.');
     if (typeof Versions !== 'undefined') Versions.banner(doc, !!frozen);
     $('invoiceCount').textContent = book?.papers.size || 0;
     if (typeof Advances !== 'undefined') Advances.refresh(doc, chain);
@@ -685,6 +744,7 @@ const Sales = (() => {
     'copyQuote',
     'quotePricing',
     'marketStatement',
+    'markets',
     'clientChoices',
     'collectInvoices',
     'findNext',
@@ -738,6 +798,7 @@ const Sales = (() => {
       'Le marché est atteint au centime. Saisissez un cumul de 100 % pour solder la situation.');
     }
     if (typeof Advances !== 'undefined') Advances.verify(log, supply?.log || []);
+    if (markets.length) Markets.validate(markets, docs, candidate);
     validateIssuer(operations.sites, docs, candidate);
     if (supply?.deliveries) Fulfilment.validate(supply.deliveries, candidate);
     if (supply?.approvals.size) Paperwork.dates(supply, candidate);
@@ -929,8 +990,10 @@ const Sales = (() => {
     const correction = Versions.correction(q);
     const date = maxDate(day(), q.date, (chain || book.carried.get(q.ref))?.last || '',
       correction?.since || '', prior?.date || '');
-    const kinds = chain?.progress ? ['progress'] : correction || q.direct ? ['invoice'] : ['invoice', 'deposit', 'progress'];
-    if (chain?.progress) kind = 'progress';
+    const grouped = marketOf(q.ref);
+    const kinds = chain?.progress ? ['progress'] : correction || q.direct ? ['invoice'] :
+      grouped ? ['deposit', 'progress'] : ['invoice', 'deposit', 'progress'];
+    if (chain?.progress || (grouped && kind === 'invoice')) kind = 'progress';
     if (correction || q.direct) kind = 'invoice';
     dialog(
       correction
@@ -939,6 +1002,8 @@ const Sales = (() => {
           ? 'Valider la facture'
           : 'Transférer le devis ' + q.ref,
       (correction ? Versions.explain(correction) : '') +
+        (grouped ? '<p class="notice">Marché ' + esc(grouped.ref) +
+          ' · Ce devis conserve ses propres situations et acomptes. Pour solder, choisissez 100 %.</p>' : '') +
         (prior ? '<p class="notice">Reprise de la situation ' + esc(prior.ref) + ' · Contrôlez les cumuls, les dates et les déductions avant validation.</p>' : '') +
         '<p class="contextLine">' +
         esc(q.client) +
@@ -953,7 +1018,7 @@ const Sales = (() => {
         ) +
         inp('saleRef', 'N° de pièce') +
         inp('saleDate', 'Date de pièce', date, 'date') +
-        inp('partyCode', 'Code tiers', partyOf(q), 'text', chain || book.carried.has(q.ref) ? 'readonly' : '') +
+        inp('partyCode', 'Code tiers', partyOf(q), 'text', chain || book.carried.has(q.ref) || marketParty(q.ref) ? 'readonly' : '') +
         '</div>' +
         '<div id="saleFields" class="saleFields"></div><div id="slEditor" hidden></div><div id="saleDeduction" hidden>' +
         invoiceDeduction(q) + '</div><div id="saleReview"></div>' +
@@ -1376,7 +1441,8 @@ const Sales = (() => {
               ? action('late', 'Relances')
               : '') +
           (invoices
-            ? action('batchForm', 'Situations groupées', '', 'btn', 'layers') +
+            ? action('markets', 'Marchés multi-devis') +
+              action('batchForm', 'Situations groupées', '', 'btn', 'layers') +
               action('collectInvoices', 'Relance groupée') +
               btn('invoicesCsv', 'Exporter', 'download', 'btn', 'title="Toutes les pièces de vente, au format CSV"')
             : '') +
@@ -1647,6 +1713,7 @@ const Sales = (() => {
         : '') +
       action('delivery', 'Livraisons client', ref, 'btn', 'truck') +
       (inv.kind === 'progress' ? action('marketStatement', 'Décompte du marché', ref) : '') +
+      (marketOf(home) ? action('markets', 'Marché · ' + marketOf(home).ref, home) : '') +
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
       (inv.voided || inv.canceled
         ? ''
@@ -1710,7 +1777,7 @@ const Sales = (() => {
             ['Lieu', esc(q.site)],
             ['Date', dateText(inv.date)],
             [q.direct ? 'Saisie d’origine' : 'Devis initial', esc(q.ref)],
-            ...(inv.extras || []).map(x => ['Avenant ' + esc(x.ref), esc(x.name) + ' · Accord du ' +
+            ...(inv.extras || []).map(x => [(x.reduction ? 'Avenant en moins-value ' : 'Avenant ') + esc(x.ref), esc(x.name) + ' · Accord du ' +
                 dateText(x.approved) + ' · Réf. interne ' + esc(x.proof)]),
             ['Pièce liée', inv.source ? link(inv.source) : '—'],
             ...(inv.replaces ? [['Remplace', link(inv.replaces.ref) + ' du ' + dateText(inv.replaces.date)]] : []),
@@ -1732,7 +1799,7 @@ const Sales = (() => {
             esc(r.ref),
             esc(r.q),
             esc(r.unit),
-            (r.deduction ? '−' : '') + esc(r.price),
+            (r.deduction || r.reduction ? '−' : '') + esc(r.price),
             esc(r.disc),
             esc(France.vatLabel(q, r.tax)),
             monetary(r.net),
@@ -2365,6 +2432,9 @@ const Sales = (() => {
     openArea,
     directory,
     detail,
+    marketOf,
+    markets: () => markets,
+    saveMarkets,
     ops: () => operations,
     supply: () => supply,
     postSupply,

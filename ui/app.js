@@ -1462,6 +1462,7 @@ function act(k, el) {
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
     QuotePricing.handle(k, el) ||
+    Markets.handle(k, el) ||
     MarketStatement.handle(k, el) ||
     Choices.handle(k, el) ||
     Collection.handle(k, el) ||

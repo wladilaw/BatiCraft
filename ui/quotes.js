@@ -59,7 +59,7 @@ const Quotes = (() => {
     if (Versions.correction(q)) return 'fix';
     if (chain?.final) return 'billed';
     if (chain?.progress) return 'billing';
-    if (Sales.locked(q) || b.advancesOf(q.ref).length) return 'accepted';
+    if (Sales.locked(q, false) || b.advancesOf(q.ref).length) return 'accepted';
     if (t.refused) return 'refused';
     if (!t.sent) return 'draft';
     const end = expiry(q);
@@ -202,6 +202,7 @@ const Quotes = (() => {
       '</select></label>';
     $('sales').innerHTML =
       '<div class="saleTools"><h2>Devis clients</h2><div class="spacer"></div>' +
+      btn('markets', 'Marchés multi-devis', 'layers', 'btn') +
       btn('viewEdit', 'Ma vue · ' + view.profile, 'menu', 'btn') +
       btn('quotesCsv', 'CSV', 'download', 'btn', 'id="qCSV" title="Exporter les devis filtrés au format CSV"') +
       btn('new', 'Nouveau devis', 'plus', 'btn primary') + '</div>' +

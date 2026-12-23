@@ -172,11 +172,12 @@ const SalesBook = (() => {
     check(sum(taxes, (t) => t.ttc) === gross, 'Les montants du devis ne concordent pas.');
     return { rows, gross, taxes };
   }
-  const at = (n, p) => (n * BigInt(p) + 5000n) / 10000n;
+  // BigInt tronque vers zéro. Arrondir les réductions en valeur absolue
+  // pour restituer aussi le dernier centime à 100 %.
+  const at = (n, p) => n < 0n ? -at(-n, p) : (n * BigInt(p) + 5000n) / 10000n;
   const isPost = (r) => !r.note && !r.deduction;
-  // FAC-013. Seuls des travaux supplémentaires approuvés entrent dans le
-  // marché. Aucun prix calculé, total ou taux d'avancement fourni par la
-  // pièce ne peut se substituer au recalcul depuis ces huit champs.
+  // FAC-013. Les prix saisis restent positifs. Le marqueur explicite de
+  // réduction fixe le signe, aucun montant fourni ne remplace le calcul.
   function extraRows(w, q, additions, date, earlier = []) {
     check(Array.isArray(additions) && additions.length + earlier.length <= 50,
       'Le marché accepte au maximum 50 postes d’avenant.');
@@ -185,7 +186,8 @@ const SalesBook = (() => {
     const refs = new Set(earlier.map(x => x.ref));
     return Array.from(additions, x => {
       check(x && typeof x === 'object' && !Array.isArray(x) &&
-        Object.keys(x).length === keys.length &&
+        Object.keys(x).length === keys.length + (Object.hasOwn(x, 'reduction') ? 1 : 0) &&
+        (!Object.hasOwn(x, 'reduction') || x.reduction === true) &&
         keys.every(k => Object.hasOwn(x, k) && typeof x[k] === 'string'),
         'Les données du poste d’avenant sont incomplètes ou incorrectes.');
       check(code(x.ref) && !refs.has(x.ref),
@@ -204,10 +206,28 @@ const SalesBook = (() => {
       const net = w.variant_net(qty, price, 0n);
       check(net > 0n, 'Montant HT d’avenant nul ou hors limites.');
       return {
-        amendment: x.ref, group: 'Avenant · ' + x.ref, ref: x.ref,
-        name: x.name, q: x.q, unit: x.unit, price: x.price, disc: '0', tax: x.tax, net,
+        amendment: x.ref, group: (x.reduction ? 'Avenant en moins-value · ' : 'Avenant · ') + x.ref, ref: x.ref,
+        name: x.name, q: x.q, unit: x.unit, price: x.price, disc: '0', tax: x.tax,
+        ...(x.reduction ? { reduction: true, net: -net } : { net }),
       };
     });
+  }
+  // Limite à ce qui reste à facturer par taux, après remises et
+  // réductions antérieures, y compris leurs parts encore à imputer.
+  function remainingByRate(rows, rates) {
+    const amounts = new Map();
+    let i = 0;
+    for (const r of rows) {
+      if (!isPost(r)) continue;
+      const net = r.net - (r.share || 0n);
+      amounts.set(r.tax, (amounts.get(r.tax) || 0n) + net - at(net, rates[i++]));
+    }
+    return amounts;
+  }
+  function reductionLimit(w, q, chain, rate) {
+    const { rows } = chain?.base || quotation(w, q);
+    const rates = chain?.lineBps || rows.filter(isPost).map(() => chain?.progress || 0);
+    return remainingByRate(rows, rates).get(rate) || 0n;
   }
   // La remise et les moins-values d'origine ne sont jamais redistribuées
   // aux avenants. Ceux-ci partent de zéro même après un premier taux global.
@@ -220,10 +240,20 @@ const SalesBook = (() => {
       return { base: original, prior, previous: chain?.progress || 0, extras: earlier.slice() };
     check(!chain?.final && !q.direct && prior.length + added.length <= 1500,
       'Ajoutez l’avenant sur un devis non soldé, dans la limite de 1 500 postes retenus.');
+    if (added.some(r => r.reduction)) {
+      // Un complément proposé en même temps ne relève pas le plafond.
+      const limits = remainingByRate(original.rows, prior);
+      for (const r of added) {
+        if (!r.reduction) continue;
+        const left = (limits.get(r.tax) || 0n) + r.net;
+        check(left >= 0n, 'La réduction dépasse le reste HT à facturer au même taux de TVA.');
+        limits.set(r.tax, left);
+      }
+    }
     const rows = [...original.rows, ...added];
     const { taxes } = period(rows, 0, 10000);
     const gross = sum(taxes, t => t.ttc);
-    check(gross > original.gross && gross <= MAX, 'Montant TTC du marché révisé hors limites.');
+    check(gross > 0n && gross <= MAX, 'Montant TTC du marché révisé hors limites.');
     prior.push(...added.map(() => 0));
     // Changer le dénominateur peut faire baisser le taux d'ensemble, jamais
     // le cumul monétaire déjà facturé ni l'avancement d'un poste existant.
@@ -245,6 +275,9 @@ const SalesBook = (() => {
       done += at(net, p);
       if (net && p !== 10000) final = false;
     }
+    if (posts.some(r => r.reduction))
+      check([...remainingByRate(rows, rates).values()].every(n => n >= 0n),
+        'Le cumul dépasse le marché révisé à ce taux de TVA. Augmentez la part de réduction imputée.');
     if (final) return 10000;
     if (!done) return 0;
     check(done < total, 'Le marché est déjà atteint au centime. Terminez les postes à 100 %.');
@@ -969,6 +1002,9 @@ const SalesBook = (() => {
             inv.deduction = { ...e.deduction, amount };
           }
           Object.assign(inv, period(base.rows, chain.progress, to, inv.deduction, detail));
+          if (inv.rows.some(r => r.reduction))
+            check(inv.taxes.every(t => t.ht >= 0n),
+              'La réduction dépasse les travaux de la période au même taux de TVA. Réduisez son cumul ou augmentez les travaux réalisés.');
           check(
             inv.taxes.every((t) => t.ht >= 0n && t.vat >= 0n) && sum(inv.taxes, (t) => t.ht) > 0n,
             'Le montant HT facturé doit rester positif après déduction.',
@@ -1172,5 +1208,5 @@ const SalesBook = (() => {
       holder,
     };
   }
-  return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, allocate, quotation, lineProgress, amend };
+  return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, allocate, quotation, lineProgress, amend, reductionLimit };
 })();

@@ -102,7 +102,7 @@ const Einvoice = (() => {
           element('CumulePourcent', amount(BigInt(r.toBps))) +
           (r.offsetOnly ? element('CompenseParMoinsValue', 'oui') : '') + '</AvancementPoste>') +
         element('Unite', r.unit) +
-        element('PrixUnitaireHT', amount((r.deduction ? -1n : 1n) * scaled(r.price, 2))) +
+        element('PrixUnitaireHT', amount((r.deduction || r.reduction ? -1n : 1n) * scaled(r.price, 2))) +
         element('RemisePourcent', percent(r.disc)) +
         element('TauxTVA', percent(r.tax)) +
         element('HT', amount(r.net)) +
@@ -250,7 +250,7 @@ const Einvoice = (() => {
           ' · ' + Supply.eur(BigInt(r.fromBps)) + ' % → ' + Supply.eur(BigInt(r.toBps)) + ' %'),
       r.q,
       r.unit,
-      r.price ? (r.deduction ? '−' : '') + r.price + ' €' : '—',
+      r.price ? (r.deduction || r.reduction ? '−' : '') + r.price + ' €' : '—',
       r.disc ? r.disc + ' %' : '—',
       r.tax + ' %',
       monetary(r.net),

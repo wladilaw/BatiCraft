@@ -9,9 +9,10 @@ const SituationLines = (() => {
   };
   const caption = r => r.offsetOnly
     ? '<small class="slCaption">Poste intégralement compensé par les moins-values du devis · net nul</small>'
-    : '<small class="slCaption">Cumul · ' +
+    : '<small class="slCaption">' + (r.reduction ? 'Moins-value · Cumul déduit' : 'Cumul') + ' · ' +
     fmt(r.fromBps) + ' % → ' + fmt(r.toBps) + ' %</small>';
-  const part = (n, bps) => (n * BigInt(bps) + 5000n) / 10000n;
+  // Arrondir la déduction en valeur absolue avant de rétablir son signe.
+  const part = (n, bps) => (n * BigInt(bps) + (n < 0n ? -5000n : 5000n)) / 10000n;
   const rateOf = (value) => {
     const bps = scaled(value, 2);
     return bps < 0n || bps > 10000n ? null : Number(bps);
@@ -104,13 +105,17 @@ const SituationLines = (() => {
         const extra = p.amendment;
         const actions = p.draft != null ? '<div class="adActions">' +
           button('adEdit' + p.draft, 'Modifier') + button('adRemove' + p.draft, 'Retirer') + '</div>' : '';
-        return '<tr><th scope="row">' + (extra ? '<small>' + esc(extra.ref) + ' · Accord du ' +
+        const minus = extra?.reduction;
+        return '<tr' + (minus ? ' class="adMinus"' : '') + '><th scope="row">' +
+          (extra ? '<small>' + (minus ? 'Moins-value · ' : '') + esc(extra.ref) + ' · Accord du ' +
           dateText(extra.approved) + (p.draft != null ? ' · À intégrer' : '') + '</small>' : '') +
           esc(p.name) + (p.hidden ? ' · poste masqué au client' : '') +
           '<small>' + esc(fmt(p.qty, 3) + ' ' + p.unit) + ' · ' + monetary(p.net) + ' HT</small>' + actions + '</th>' +
           '<td>' + fmt(p.before) + ' %</td><td>' +
-          input('slQty' + i, 'Quantité cumulée · ' + p.name, fmt(part(p.qty, p.before), 3), !p.qty) +
-          '</td><td>' + input('slRate' + i, 'Cumul en % · ' + p.name, fmt(p.before)) +
+          input('slQty' + i, (minus ? 'Quantité déduite cumulée · ' : 'Quantité cumulée · ') +
+            p.name, fmt(part(p.qty, p.before), 3), !p.qty) +
+          '</td><td>' + input('slRate' + i, (minus ? 'Cumul déduit en % · ' : 'Cumul en % · ') +
+            p.name, fmt(p.before)) +
           '</td><td id="slNet' + i + '"></td></tr>';
       };
       panel.innerHTML = Addenda.recap(q, base, extras, previous, added.length, chain) +
@@ -118,6 +123,8 @@ const SituationLines = (() => {
         '</label>' + button('slAll', 'Appliquer partout') + button('slReset', 'Revenir au précédent') +
         (study.rates ? button('slStudy', 'Reprendre l’étude') : '') + '</div>' +
         '<p>La quantité est convertie en pourcentage au centième près. Le HT du poste tient compte des moins-values du devis. Les options non retenues sont exclues.</p>' +
+        (extras.some(x => x.reduction) ?
+          '<p>Sur les lignes de moins-value, le cumul indique la part déjà déduite, situation en cours comprise. Le bouton « Appliquer partout » ajuste aussi ces lignes.</p>' : '') +
         (study.rates ? '<p>La reprise compare les tranches, les désignations et les montants HT. Vérifiez les quantités, les unités et la TVA sur le devis actuel avant de valider.</p>' : '') +
         (study.issue ? '<p>' + esc(study.issue) + '</p>' : '') +
         '<div class="slTable" role="region" aria-label="Avancement des travaux" tabindex="0"><table>' +

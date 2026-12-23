@@ -66,6 +66,7 @@ const Versions = (() => {
       chain = b.chains.get(q.ref);
     if (b.successors.has(q.ref)) return 'Ce devis est déjà remplacé par ' + b.successors.get(q.ref) + '.';
     if (chain?.final) return 'Ce devis est facturé. Corrigez sa facture.';
+    if (Sales.marketOf?.(q.ref)) return 'Retirez le devis du marché avant de créer une version de remplacement.';
     if (chain?.progress) return 'Des situations sont en cours sur ce devis. Terminez-les ou corrigez la dernière.';
     if (Advances.pending(q).length)
       return 'Transférez ou retirez d’abord l’acompte préparé sur ce devis.';
@@ -265,6 +266,7 @@ const Versions = (() => {
         .filter((p) => p.quote === q && ['invoice', 'progress'].includes(p.kind) && !p.canceled)
         .at(-1);
       if (inv) tools = button(inv).replace('Corriger<', 'Corriger ' + esc(inv.ref) + '<');
+      else if (Sales.marketOf?.(q.ref)) tools = action('markets', 'Ouvrir le marché', q.ref);
       else if (!versionIssue(q)) {
         const paid = received(q);
         tools = action('versionNew', paid ? 'Modifier en gardant l’acompte' : 'Modifier dans une nouvelle version', q.ref);

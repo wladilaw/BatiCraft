@@ -382,6 +382,7 @@ const Sites = (() => {
       action('planning', 'Planning', site.ref, 'calendar') +
       action('fieldView', 'Journal terrain', site.ref, 'note') +
       action('reports', 'Clients du chantier', site.ref, 'users') +
+      action('markets', 'Marché multi-devis', latest.ref, 'layers') +
       action('progressStudy', 'Situations', site.ref, 'chart') +
       (running ? action('siteAdd', 'Saisir une dépense', site.ref, 'plus', 'btn primary') : '') +
       '</div>' +

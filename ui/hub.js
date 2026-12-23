@@ -831,7 +831,7 @@ const Hub = (() => {
       docs = Sales.load(first);
       if (typeof Workspaces !== 'undefined') Workspaces.refresh();
       useDoc(docs[0]);
-      if (first.events.length || first.sites?.length || first.purchases?.length) dashboard();
+      if (first.events.length || first.sites?.length || first.purchases?.length || first.markets?.length) dashboard();
     } catch (error) {
       const msg =
         error.name === 'Error'
@@ -853,7 +853,7 @@ const Hub = (() => {
         size > 6000000 ||
         !valid(input.doc) ||
         input.format !== France.format(input.doc) ||
-        ['sites', 'slots', 'ops', 'events', 'docs', 'purchases'].some((k) =>
+        ['sites', 'slots', 'ops', 'events', 'docs', 'purchases', 'markets'].some((k) =>
           Object.hasOwn(input, k),
         )
       )
@@ -869,6 +869,7 @@ const Hub = (() => {
         ' devis, ' +
         data.parsed.papers.size +
         ' pièce(s) de vente, ' +
+        (data.groups.length ? data.groups.length + ' marché(s) multi-devis, ' : '') +
         data.inventory.orders.size +
         ' commande(s) et ' +
         data.ops.sites.length +

@@ -1,10 +1,15 @@
-/* Travaux complémentaires. Le dossier garde les références d’accord privées. */
+/* Travaux complémentaires et moins-values. Le dossier garde les références d’accord privées. */
 #adEditor { padding: 14px; border-bottom: 1px solid #c5dcd5; background: #f9fbfa }
 #adEditor[hidden] { display: none }
 .adHead, .adBar, .adActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
 .adHead { justify-content: space-between; margin-bottom: 10px }
 .adHead h3 { margin: 0; font-size: 15px; color: #173d36 }
 .adHead label { max-width: min(440px,100%) }
+#adEditor [hidden] { display:none }
+#adEditor #adHint { margin:0 0 12px; padding:9px 12px; background:#fff4e7; color:#7e361c; border-left:3px solid #ae5831; font-variant-numeric:tabular-nums }
+#adEditor #adHint p { margin:4px 0 0; color:#61341f; line-height:1.45 }
+#adEditor.adMinus #adQuote, .slTable .adMinus td:last-child, .slTable .adMinus small:first-child { color:#8c321f }
+.slTable .adMinus small:first-child { font-weight:650 }
 .adGrid, .adApproval, .adRecap { display: grid; gap: 10px 12px; grid-template-columns: repeat(4, minmax(0,1fr)) }
 .adGrid label:nth-child(2) { grid-column: span 3 }
 .adApproval { padding-top: 12px; border-top: 1px solid var(--line); grid-template-columns: minmax(155px,1fr) minmax(0,2fr) minmax(120px,1fr) }

@@ -46,6 +46,8 @@ from choices import check_choices
 from collection import check_collection
 from situation_lines import check_situation_lines
 from addenda import check_addenda
+from reductions import check_reductions
+from markets import check_markets
 from statement_market import check_statement_market
 from quote_pricing import check_quote_pricing
 from variantes import check_variants
@@ -134,7 +136,7 @@ def check(browser):
     requests = []
     # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
     failures = []
-    for scenario in (check_addenda, check_statement_market, check_quote_pricing,
+    for scenario in (check_markets, check_reductions, check_addenda, check_statement_market, check_quote_pricing,
                      check_situation_lines, check_choices, check_collection,
                      check_follow_up, check_invoice_batch, check_revision, check_reuse,
                      check_letterhead, check_paper, check_corrections, check_follow, check_texts, check_direct,

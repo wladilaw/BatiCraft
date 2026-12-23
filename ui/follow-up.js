@@ -101,7 +101,7 @@ const FollowUp = (() => {
     } else if (supply.deliveries?.sources.has(q.ref)) {
       state = 'En commande';
       group = 'ongoing';
-    } else if (typeof Sales !== 'undefined' && Sales.snapshot() === book && Sales.locked(q)) {
+    } else if (typeof Sales !== 'undefined' && Sales.snapshot() === book && Sales.locked(q, false)) {
       state = 'Chantier ouvert';
       group = 'ongoing';
     } else if (q.tracking?.refused || declined(rows)) {

@@ -91,7 +91,7 @@ const QuotePricing = (() => {
   }
   function draft(q) {
     const s = Sales.supply();
-    return !q.direct && !q.corrects && !q.france?.contract?.signed && Quotes.stateOf(q) === 'draft' &&
+    return !Sales.locked(q) && !q.direct && !q.corrects && !q.france?.contract?.signed && Quotes.stateOf(q) === 'draft' &&
       !Choices.linkedWork(s,q.ref) && !s.touches?.has('quote:' + q.ref) &&
       !s.advanceRefs?.has(q.ref) && !Advances.pending(q).length;
   }
