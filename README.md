@@ -4,7 +4,7 @@
 
 BatiCraft est un projet libre de gestion pour le bâtiment. L’objectif est de couvrir le parcours du devis au règlement et au suivi de chantier sur macOS, Windows et Linux. Le catalogue initial prend Batigest Connect comme référence fonctionnelle. Le projet est indépendant de Sage.
 
-**Prototype de devis hors ligne.** Les données et les prix de démonstration sont fictifs. La compatibilité avec une version précise de Batigest reste à mesurer. La migration, la tenue comptable et l’émission de factures ne sont pas disponibles. Ne pas utiliser en production.
+**Prototype hors ligne de devis, de facturation et de règlements clients.** Les données et les prix de démonstration sont fictifs. La compatibilité avec une version précise de Batigest reste à mesurer. Les factures sont des simulations. La migration depuis Sage, la tenue comptable et l’émission de factures réelles ne sont pas disponibles. Ne pas utiliser en production.
 
 ## Ouvrir l’atelier
 
@@ -21,7 +21,17 @@ Sous Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient
 1. Essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.
 2. Créer un devis, ajouter des lots et des postes ou insérer un article depuis la bibliothèque. Le métré soustrait une ouverture rectangulaire. La TVA par défaut de 10 % est un exemple à adapter.
 3. Utiliser le menu de la ligne pour la passer en option ou la masquer à l’impression. Une ligne masquée reste comptée si elle est retenue. L’aperçu permet d’imprimer un brouillon ou de choisir une sortie PDF dans le navigateur.
-4. **Enregistrer** en JSON puis utiliser **Import JSON** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
+4. **Enregistrer** en JSON puis utiliser **Ouvrir JSON** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
+
+## Du devis au règlement
+
+1. Sur le devis de démonstration de 5 619,02 € TTC, cliquer sur **Transférer** (F6). Choisir **Facture d’acompte** puis saisir 1 000 € déjà versés. Vérifier le client, le code tiers et la date. La première validation verrouille le devis. Pour le modifier, ouvrir le devis source et le dupliquer.
+2. Sur l’acompte, cliquer sur **Facturer le solde**. Laisser **Facture directe**, vérifier les 4 619,02 € restant à encaisser et choisir éventuellement plusieurs échéances mensuelles. Pour tester une facturation progressive sur un autre devis, choisir **Situation de travaux** et saisir un avancement cumulé, par exemple 30 %, puis 65 %, puis 100 %. Après une avance, sélectionner la déduction intégrale à la première situation ou au prorata.
+3. Choisir **Régler**, saisir un virement de 600 € et valider. Vérifier le solde de **4 019,02 €** dans **Factures clients** et le détail dans **Échéances**. Pour répartir un montant entre plusieurs factures d’un même tiers, partir de **Règlements** et ajuster les affectations avant validation. Les montants sont calculés au centime.
+4. **Créer un avoir** génère un crédit disponible. **Imputer l’avoir** permet de choisir quelle dette du client réduire. **Relances** filtre les retards sans rien envoyer. **Remises en banque** regroupe les chèques de simulation uniquement.
+5. Sauvegarder avec **Dossier** pour conserver tous les devis, les pièces et les règlements. **Enregistrer** exporte le devis seul. Pour relire un dossier, revenir sur un devis puis utiliser **Ouvrir JSON**. L’application recalcule les soldes à partir du journal. Un historique divergent est refusé pour préserver les opérations locales. Conserver ces fichiers en lieu sûr, ils sont en clair.
+
+Une seule entreprise émettrice par dossier. Vérifier le code tiers, notamment pour les homonymes. Le stockage local du navigateur doit être disponible pour valider des pièces. Les [observations et cas de contrôle](docs/facturation-reglements.md) distinguent les fonctions documentées chez Sage des choix propres au prototype.
 
 ## Chiffrer un chantier
 
@@ -94,7 +104,7 @@ Utiliser uniquement les artefacts du projet et des exemples fictifs autorisés. 
 
 ## Tester l’interface
 
-La CI reconstruit le fichier, lance les tests WebAssembly et utilise Chrome hors ligne pour vérifier la saisie, le métré, les options, le PDF, les conflits entre onglets et la réouverture JSON. Elle fournit une archive BatiCraft-atelier avec la page et une capture de démonstration. Pour reproduire ces vérifications après compilation, utiliser Node.js récent, Google Chrome et un environnement virtuel Python.
+La CI reconstruit le fichier, lance les tests WebAssembly et utilise Chrome hors ligne pour vérifier la saisie, le métré, les options, le PDF, les conflits entre onglets, la réouverture JSON, les acomptes, les avoirs et les soldes clients. Elle fournit une archive BatiCraft-atelier avec la page et une capture de démonstration. Pour reproduire ces vérifications après compilation, utiliser Node.js récent, Google Chrome et un environnement virtuel Python.
 
 ```sh
 node --test tests/wasm.mjs

@@ -243,11 +243,68 @@ def check(browser):
     assert 'Simulation' in preview and reference in preview
     assert 'Déboursé' not in loc('#modal').inner_text()
     click('close', '#modal')
+    if browser.browser_type.name == 'chromium':
+        invoice_pdf = page.pdf(prefer_css_page_size=True)
+        assert invoice_pdf.startswith(b'%PDF') and len(invoice_pdf) > 5000
+        printed = loc('#paper .billpaper').text_content()
+        assert reference in printed and 'Ne pas émettre' in printed
+        assert 'Déboursé' not in printed
     with page.expect_download() as exported:
         click('backup', '#side')
     dossier = json.loads(exported.value.path().read_text(encoding='utf-8'))
     assert dossier['format'] == 'BatiCraft/Dossier-2'
     assert dossier['docs'] and dossier['events']
+
+    def invoice_from_copy(deposit=None):
+        click('sourceQuote', '#sales')
+        click('copyQuote', '#side')
+        total('207,35')
+        click('transferQuote', '#quoteCommands')
+        if deposit:
+            loc('#saleKind').select_option(value='deposit')
+            loc('#depositAmount').fill(deposit)
+            click('confirmSale', '#modal')
+            click('continueSale', '#sales')
+        assert loc('#saleKind').input_value() == 'invoice'
+        ref = loc('#saleRef').input_value()
+        click('confirmSale', '#modal')
+        return ref
+
+    def invoice_row(ref):
+        return loc(f'#sales [data-act="invoiceRow"][data-key="{ref}"]')
+
+    # Une facture sans échéance reste soldée lorsque l’acompte couvre tout le TTC.
+    covered = invoice_from_copy('207,35')
+    balance('0,00')
+    click('invoices', '#side')
+    loc('#saleState').select_option(value='unpaid')
+    assert invoice_row(covered).count() == 0
+    loc('#saleState').select_option(value='paid')
+    invoice_row(covered).click()
+    balance('0,00')
+
+    # Un avoir de 40 € doit cibler le solde de 10 € sans toucher l’autre facture.
+    other = invoice_from_copy()
+    click('newCredit', '#sales')
+    loc('#adjAmount').fill('40')
+    loc('#reason').fill('Retour de fournitures fictif')
+    click('confirmAdj', '#modal')
+    balance('40,00')
+    credit_ref = loc('#sales [data-act=applyCredit]').get_attribute('data-key')
+    target = invoice_from_copy('197,35')
+    balance('10,00')
+    click('settle', '#sales')
+    loc('#payMode').select_option(value='Avoir')
+    assert loc('#creditPick').input_value() == credit_ref
+    assert loc('#payAmount').input_value() == '10,00'
+    assert loc(f'#payRows [data-due="{target}#1"]').input_value() == '10,00'
+    assert loc(f'#payRows [data-due="{other}#1"]').input_value() == '0,00'
+    click('confirmPay', '#modal')
+    balance('0,00')
+    for ref, expected in [(other, '207,35'), (credit_ref, '30,00')]:
+        click('invoices', '#side')
+        invoice_row(ref).click()
+        balance(expected)
 
     assert not errors, errors
     assert not requests, requests

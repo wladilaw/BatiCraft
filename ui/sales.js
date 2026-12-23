@@ -5,7 +5,6 @@ const Sales = (() => {
     events = [],
     screen = '',
     selected = '',
-    pageTab = 'foot',
     draft,
     activeQuote,
     restore;
@@ -277,6 +276,7 @@ const Sales = (() => {
     selected = '';
     $('sales').hidden = true;
     $('workspace').hidden = false;
+    $('side').querySelector('[data-act=copyQuote]').disabled = false;
     $('quoteCommands').hidden = false;
     $('quoteTitle').hidden = false;
     $('moduleTitle').hidden = true;
@@ -289,6 +289,7 @@ const Sales = (() => {
   function openArea(key, label) {
     screen = key;
     $('workspace').hidden = true;
+    $('side').querySelector('[data-act=copyQuote]').disabled = true;
     $('quoteCommands').hidden = true;
     $('sales').hidden = false;
     $('quoteTitle').hidden = true;
@@ -489,7 +490,14 @@ const Sales = (() => {
         (bank
           ? action('prepareBank', 'Nouvelle remise', '', 'btn primary', 'plus')
           : invoices
-            ? action('transferQuote', 'Transférer le devis actif', '', 'btn', 'file')
+            ? action(
+                'transferQuote',
+                (book.chains.get(doc.ref)?.final ? 'Facture du devis ' : 'Transférer le devis ') +
+                  doc.ref,
+                '',
+                'btn',
+                'file',
+              )
             : action('settle', 'Régler', '', 'btn primary', 'plus')) +
           (payments
             ? action('remit', 'Remises en banque')
@@ -571,7 +579,7 @@ const Sales = (() => {
               matches(i) &&
               (state === 'all' ||
                 i.kind === state ||
-                (i.dues.length &&
+                (['invoice', 'progress'].includes(i.kind) &&
                   (state === 'paid' ? !i.balance : state === 'unpaid' && i.balance > 0n))),
           );
         const debts = list.filter((i) => i.dues.length);
@@ -745,7 +753,6 @@ const Sales = (() => {
     const inv = book.papers.get(ref);
     if (!inv) return;
     selected = ref;
-    pageTab = tab;
     openArea('invoices', inv.label + ' ' + ref + ' · ' + inv.quote.client);
     const q = inv.quote,
       chain = book.chains.get(q.ref),
@@ -984,7 +991,7 @@ const Sales = (() => {
       if (using) {
         const av = book.papers.get($('creditPick').value);
         const target = sum(
-          open.filter((d) => d.party === $('payParty').value),
+          open.filter((d) => d.party === $('payParty').value && inTarget(d)),
           (d) => d.balance,
         );
         $('payAmount').value = av ? decimal(wasm.allocation(av.balance, target)) : '';
@@ -1004,14 +1011,16 @@ const Sales = (() => {
   function allocationFields() {
     return [...modal.querySelectorAll('.allocation')];
   }
+  function inTarget(d) {
+    return draft.id ? d.id === draft.id : !draft.ref || d.invoice === draft.ref;
+  }
   function allocate() {
     let rest = scaled($('payAmount').value, 2);
     const fields = allocationFields();
     // Depuis une fiche, la répartition ne déborde jamais vers une autre pièce.
     for (const el of fields) {
       const d = book.dues.get(el.dataset.due);
-      const targeted = draft.id ? d.id === draft.id : !draft.ref || d.invoice === draft.ref;
-      const part = rest > 0n && targeted ? wasm.allocation(rest, d.balance) : 0n;
+      const part = rest > 0n && inTarget(d) ? wasm.allocation(rest, d.balance) : 0n;
       el.value = decimal(part);
       rest -= part;
     }

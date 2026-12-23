@@ -63,3 +63,11 @@ Les identifiants renvoient au [catalogue](parite.csv). Les conventions d’arron
 | REG-007 | Deux chantiers d’un client avec 75 € et 90 € ouverts | Isoler 75 € sur le premier chantier tout en conservant 165 € au compte client. |
 
 **Contrôle de reprise.** Sauvegarder puis rouvrir le jeu fictif. Vérifier à nouveau les liens entre pièces, le détail des imputations, le solde des échéances et l’historique. Ces contrôles ne valident ni la numérotation de production, ni l’intégration bancaire, ni la conformité fiscale ou la transmission électronique des factures.
+
+## Périmètre du prototype livré
+
+- Le transfert porte sur un devis à la fois. Une facture directe, une facture d’acompte déjà payé ou une situation fige le devis. Le suivi porte sur un pourcentage global cumulé et sur un seul émetteur. Les commandes et livraisons intermédiaires restent à développer.
+- Le journal enregistre les pièces, les paiements, les annulations et les remises. Les soldes sont recalculés à la réouverture. Ce fichier local modifiable ne garantit pas l’inaltérabilité des données. Le dernier acompte actif peut être annulé par avoir avant la première situation ou facture, hors chèque déjà remis. Aucun remboursement bancaire n’est déclenché.
+- Le dernier terme reçoit le reliquat des divisions au centime. La répartition automatique suit les échéances du client, limitée à la pièce ou à l’échéance depuis laquelle on règle. Une imputation d’avoir consomme un crédit sans encaissement. Un écart garde l’échéance ouverte. Le trop-perçu est refusé.
+- Les relances filtrent les échéances passées non soldées. Les exclusions individuelles et l’envoi ne sont pas disponibles. Les espèces sont comptées séparément des remises de chèques. Il n’existe pas encore de gestion de comptes bancaires multiples.
+- Les [tests du journal](../tests/ledger.mjs) utilisent le vrai moteur WebAssembly. Le [parcours navigateur](../tests/atelier.py) rejoue des actions sur des données fictives. Le statut « prototype » dans le catalogue indique une première implémentation. La comparaison directe avec la version de Sage utilisée reste à faire.

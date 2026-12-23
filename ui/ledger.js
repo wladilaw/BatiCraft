@@ -147,9 +147,11 @@ const SalesBook = (() => {
     };
     for (const e of events) {
       check(
-        e && typeof e === 'object' && code(e.ref) && !refs.has(e.ref),
+        e && typeof e === 'object' && !Array.isArray(e) && code(e.ref) && !refs.has(e.ref),
         'Référence absente, invalide ou déjà utilisée.',
       );
+      // Object.hasOwn convertirait un tableau à un élément en nom de pièce.
+      check(typeof e.op === 'string', 'Le type d’opération doit être une chaîne de caractères.');
       check(isDate(e.date), 'Date de pièce incorrecte.');
       refs.add(e.ref);
       if (e.op === 'payment') {
@@ -160,6 +162,7 @@ const SalesBook = (() => {
         const amount = cents(e.amount),
           seen = new Set();
         const parts = e.parts.map((p) => {
+          check(p && typeof p.id === 'string', 'Affectation de règlement invalide.');
           const d = dues.get(p.id),
             n = cents(p.amount);
           check(
