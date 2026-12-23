@@ -213,7 +213,7 @@ const Variants=(()=>{
     }else if(mode==='percent'){
       const bp=scaled(input.percent,2);
       check(bp>0n&&bp<=10000n,'Saisissez un pourcentage entre 0,01 et 100 %.');
-      amount=(limit*bp+5000n)/10000n;
+      amount=wasm.progress_at(limit,Number(bp));
       reason='Réduction de '+Supply.eur(bp).replace(/,00$/,'')+' % sur le solde HT';
     }else if(mode==='post'){
       const post=basis.posts.find(x=>x.id===input.post);

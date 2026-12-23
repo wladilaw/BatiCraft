@@ -151,3 +151,52 @@ test('DEV-028 · prix et annulation indivisibles, protection des devis engagés 
   assert.equal(api.current()[2].length,0);
   assert.equal(q.groups[0].rows[0].price,'127,78');
 });
+
+test('PRX-002 · coût et vente ont des bases distinctes, sélection automatique et alerte après déduction', () => {
+  const q = quote(), before = api.evaluate(q), markup = {...goal,mode:'markup'};
+  const selected = api.below(before,markup);
+  assert.deepEqual([...selected],['0-0']);
+  const result = api.plan(q,{...markup,selected},before);
+  assert.equal(result.groups[0].rows[0].price,'125,00');
+  assert.equal(result.groups[1].rows[0],q.groups[1].rows[0]);
+  assert.equal(result.groups[0].rows[1],q.groups[0].rows[1]);
+  assert.equal(result.targets.get('0-0'),22500n);
+  assert.equal(result.after.items[0].net,20500n);
+  assert.deepEqual([...result.shortfalls].map(x => x.id),['0-0']);
+  assert.equal(api.plan(q,{...goal,margin:'20'}).groups[0].rows[0].price,'125,00');
+  assert.equal(api.plan(q,{...markup,margin:'100'}).groups[0].rows[0].price,'200,00');
+  assert.throws(() => api.plan(q,{...markup,margin:'-1'}),/bénéfice/);
+  assert.throws(() => api.below(before,{...markup,margin:'1,001'}),/bénéfice/);
+  assert.equal(q.groups[0].rows[0].price,'100');
+});
+
+test('PRX-003 · un prix imposé inchangé expose la perte même si la vente est positive', () => {
+  const q = quote();
+  delete q.deductions;
+  Object.assign(q.groups[0].rows[0],{q:'1',disc:'0',price:'115',supplies:'80'});
+  const before = api.evaluate(q);
+  const x = before.items[0];
+  assert.equal(x.margin,-500n);
+  assert.equal(instance.exports.ratio(x.cost[3],x.net,0),-435n);
+  assert.equal(instance.exports.ratio(x.cost[3],x.net,1),-417n);
+  const preserved = api.plan(q,{...goal,selected:[]},before);
+  assert.equal(preserved.after.items[0].price,11500n);
+  assert.deepEqual([...api.below(before,goal)],['0-0']);
+});
+
+test('PRX-002 · le pont vérifie les bornes, les coefficients, les unités et les demi-centimes', () => {
+  const {quote_target:target, quote_price:price} = instance.exports;
+  assert.equal(target(1n,1n,1n,1,12500n,15000n,10000n),4n);
+  assert.equal(target(10000n,0n,0n,2,2500n,0n,0n),12500n);
+  assert.equal(target(10000n,0n,0n,0,2000n,0n,0n),12500n);
+  assert.equal(target(10000n,0n,0n,0,10000n,0n,0n),-1n);
+  assert.equal(target(100n,0n,0n,1,10000n,0n,10000n),-1n);
+  assert.equal(target(-1n,0n,0n,2,2500n,0n,0n),-1n);
+  assert.equal(target(1n,0n,0n,3,2000n,0n,0n),-1n);
+  assert.equal(target(9007199254740991n,0n,0n,2,1n,0n,0n),-1n);
+  assert.equal(price(500n,0n,1n),1n);
+  assert.equal(price(1n,9999n,9007199254740991n),-1n);
+  assert.equal(price(1n,10000n,1n),-1n);
+  assert.equal(price(0n,0n,1n),-1n);
+  assert.equal(price(1n,0n,0n),-1n);
+});

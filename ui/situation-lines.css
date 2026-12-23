@@ -26,3 +26,12 @@ dialog.financeDialog.slDialog { width: min(1060px, 96vw) }
 .slTable small, .slCaption { display: block; font-weight: 450; margin-top: 2px }
 .slTable td:last-child { color: #145538; font-weight: 620 }
 .billpaper .slCaption { color: inherit; font-size: 0.9em }
+
+#slBasis { color:#143e35; background:white; border:1px solid #afc5c0; padding:6px; border-radius:4px; font:inherit }
+#slPanel #slPeriodHelp { color:#1e5749; border-left:3px solid #187653; padding-left:9px }
+#slSummary:not(:empty) { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:10px;
+  background:#edf6f2; border-radius:6px; color:#365450; font-size:12px; font-variant-numeric:tabular-nums }
+#slSummary span { padding:9px 12px; overflow-wrap:anywhere }
+#slSummary b { display:block; font-size:15px; color:#143e35; margin-top:4px }
+#slSummary span:nth-child(2) { border-bottom:3px solid #187653; color:#0d5845 }
+@media(max-width:720px){ #slSummary:not(:empty) { grid-template-columns:repeat(2,minmax(0,1fr)) } }

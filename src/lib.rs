@@ -7,9 +7,12 @@
 pub mod allowance;
 pub mod billing;
 pub mod cutoff;
+pub mod entry;
 pub mod france;
 pub mod inventory;
 pub mod measure;
+pub mod pricing;
+pub mod progress;
 pub mod sections;
 pub mod study;
 

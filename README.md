@@ -117,6 +117,12 @@ Rust stable avec Cargo, édition 2024. Le moteur fonctionne sans dépendance ext
 
 Le navigateur utilise ce même moteur grâce au [pont WebAssembly](ui/bridge.rs). Rust calcule les prix, les remises et les totaux de TVA par taux. Il répartit aussi les acomptes et les échéances. Le module [allowance](src/allowance.rs) recherche la déduction HT compatible avec un budget ou un net à payer. Il travaille en centimes et tient compte des arrondis déjà facturés. Pour un net visé de 36 € sur 720 € TTC de travaux restants avec 648 € d’acompte encore à imputer et sans retenue, il trouve 30 € HT à déduire à 20 % de TVA.
 
+Dans **Prix et marges**, choisir la marge sur vente ou le bénéfice sur coût. Pour un coût de 100 €, une marge de 25 % sur la vente exige 133,34 € HT alors qu’un bénéfice de 25 % sur le coût donne 125 € HT. **Sous l’objectif** repère les postes à revoir. La comparaison tient compte des moins-values, qui peuvent ramener une vente sous le seuil malgré la mise à jour du prix unitaire. Le [calcul de prix en Rust](src/pricing.rs) cherche le premier centime qui atteint le prix demandé avant ces déductions.
+
+Pour relever le chantier dans **Situation de travaux → Avancement par poste**, choisir **Cette période**. Après 10 m² facturés sur 20 m² à 95 € HT, saisir les 3 m² supplémentaires. Le cumul passe à 65 % et le nouveau montant vaut 285 € HT, soit 342 € TTC à 20 %. Une saisie de 15 % du poste entier donne le même résultat. Revenir au cumul conserve les montants. Vérifier les arrondis signalés pour les quantités converties en centièmes de pourcentage.
+
+Le module [entry](src/entry.rs) transforme les relevés en cumuls. Le module [progress](src/progress.rs) calcule les bornes précédentes et nouvelles, répartit les moins-values et arrondit la TVA sur les montants cumulés par taux. Seule la différence est facturée. Le récapitulatif d’avancement reste exprimé en travaux HT avant toute déduction propre à la facture finale.
+
 Le JavaScript gère les formulaires, la sauvegarde et le journal des pièces. Il rejoue la facture avant validation et vérifie que le net calculé correspond au montant choisi. Un écart bloque l’écriture. Le code Rust et le journal se testent séparément avec des montants fictifs.
 
 ```sh

@@ -1,6 +1,9 @@
 //! ABI WebAssembly. Les i64 traversent la frontière JS en BigInt, les i32 en
 //! Number. Deux devis indépendants, prestations retenues (0) et options (1).
 
+mod pricing_bridge;
+mod progress_bridge;
+
 use baticraft::billing::{self, MAX_SAFE_INTEGER};
 use baticraft::france;
 use baticraft::inventory::{self, Balance};
@@ -10,6 +13,12 @@ use baticraft::{Line, Quote, QuoteError};
 use std::cell::RefCell;
 
 const ERROR: i64 = -1;
+
+#[no_mangle]
+pub extern "C" fn entry_rate(qty: i64, previous: i32, input: i64, mode: i32) -> i32 {
+    baticraft::entry::rate(qty, previous, input, mode).unwrap_or(-1)
+}
+
 #[no_mangle]
 pub extern "C" fn stock_math(op: i32, a: i64, b: i64, c: i64) -> i64 {
     match op {

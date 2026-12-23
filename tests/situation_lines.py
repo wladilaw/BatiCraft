@@ -81,6 +81,31 @@ def check_situation_lines(browser, url, errors, requests):
         page.evaluate('ref => Sales.detail(ref)', ref)
         click('continueSale', '#sales')
         assert loc('#slMode').is_checked() and loc('#slMode').is_disabled()
+        # 10 m² facturés, ajouter uniquement 3 m² et contrôler le cumul.
+        loc('#slBasis').select_option('period')
+        assert loc('#slQty0').input_value() == '0'
+        loc('#slQty0').fill('3')
+        assert loc('#slRate0').input_value() == '15'
+        assert '285,00€' in ''.join(loc('#slSummary').inner_text().split())
+        preview('342,00')
+        loc('#slBasis').select_option('total')
+        assert loc('#slQty0').input_value() == '13' and loc('#slRate0').input_value() == '65'
+        preview('342,00')
+        loc('#slBasis').select_option('period')
+        loc('#slQty0').fill('11')
+        assert loc('#salesError').inner_text() and not loc('#saleReview').inner_text()
+        loc('#slQty0').fill('3')
+        loc('#slTarget').fill('60')
+        loc('#slLot0').click()
+        assert loc('#slIssue').inner_text() and loc('#slRate0').input_value() == '15'
+        assert loc('#slRate1').input_value() == '0'
+        loc('#slTarget').fill('25')
+        loc('#slLot0').click()
+        assert loc('#slRate0').input_value() == loc('#slRate1').input_value() == '25'
+        preview('714,00')
+        loc('#slReset').click()
+        loc('#slBasis').select_option('total')
+        assert loc('#slRate0').input_value() == '50' and loc('#slRate1').input_value() == '0'
         loc('#slTarget').fill('25')
         loc('#slLot0').click()
         assert loc('#slIssue').inner_text() and loc('#slRate1').input_value() == '0'

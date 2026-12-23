@@ -34,6 +34,16 @@ def check_quote_pricing(browser, url, errors, requests):
         assert loc('.qpPick:checked').count() == 1
         assert value('#qpPrice0-0') == '233,34€'
         assert value('#qpMargin0-0') == '58,34€'
+        loc('#qpMode').select_option(value='markup')
+        assert value('#qpPrice0-0') == '218,75€'
+        assert value('#qpMargin0-0') == '43,75€'
+        assert 'Bénéfice sur coût' in loc('#qpSummary').inner_text()
+        loc('#qpClear').click()
+        loc('#qpBelow').click()
+        assert loc('.qpPick[data-item="0-0"]').is_checked()
+        assert page.evaluate('Sales.serialize()') == before
+        loc('#qpMode').select_option(value='margin')
+        loc('#qpLosses').click()
         loc('#qpLot0').check()
         assert loc('.qpPick:checked').count() == 2
         loc('#qpLosses').click()

@@ -26,7 +26,11 @@ const Addenda = (() => {
     // La variation de TVA correspond au nouveau cumul moins l’ancien.
     // Sur un demi-centime, arrondir isolément le complément serait différent.
     const delta = x.reduction ? -ht : ht;
-    const vatAt = n => n < 0n ? -vatAt(-n) : (n * rate + 5000n) / 10000n;
+    const vatAt = n => {
+      check(rate <= 10000n && n >= -9007199254740991n && n <= 9007199254740991n,
+        'Base ou taux de TVA hors limites.');
+      return wasm.progress_at(n, Number(rate));
+    };
     return { ht: delta, tax: vatAt(basis + delta) - vatAt(basis) };
   }
   function sheet(q, x, basis = SalesBook.quotation(wasm, q).taxes.find(t => t.rate === x.tax)?.ht || 0n) {
@@ -85,7 +89,7 @@ const Addenda = (() => {
       const before = chain?.lineBps?.[id] ?? chain?.progress ?? 0;
       const net = row.net - (row.share || 0n);
       // Arrondir le cumul avant soustraction, comme dans la situation.
-      const billed = (net * BigInt(before) + 5000n) / 10000n;
+      const billed = wasm.progress_at(net, before);
       const held = reserved.get(id) || 0n;
       const remaining = net - billed - held;
       if (remaining > 0n)
@@ -103,7 +107,7 @@ const Addenda = (() => {
     check(source, 'Choisissez un poste du marché.');
     const fraction = scaled(percent, 2);
     check(fraction > 0n && fraction <= 10000n, 'Indiquez une part entre 0,01 % et 100 %.');
-    const amount = (source.remaining * fraction + 5000n) / 10000n;
+    const amount = wasm.progress_at(source.remaining, Number(fraction));
     check(amount > 0n, 'Cette part vaut moins d’un centime après arrondi.');
     check(amount <= limit, 'Le retrait dépasse le plafond HT à ce taux. Diminuez la part à retirer.');
     const adjusted = amount === remaining;
@@ -135,7 +139,7 @@ const Addenda = (() => {
   }
   function fromVariant(q, p, v) {
     const ordered = scaled(v.q, 3);
-    const left = ordered - (ordered * BigInt(p.before) + 5000n) / 10000n;
+    const left = ordered - wasm.progress_at(ordered, p.before);
     check(left > 0n, 'Quantité restante trop faible. Renseignez la nouvelle prestation manuellement.');
     const disc = scaled(v.disc, 2), net = wasm.variant_net(left, scaled(v.price, 2), disc);
     check(net > 0n, 'Variante sans prix net positif. Renseignez la nouvelle prestation manuellement.');

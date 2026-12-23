@@ -794,9 +794,9 @@ const Sales = (() => {
     // Ne pas rejeter rétroactivement les dossiers historiques concernés.
     for (const e of log.slice(events.length)) {
       if (e.op !== 'progress' || e.lineBps || e.bps === 10000) continue;
-      const rest = BigInt(10000 - e.bps);
       check(candidate.chains.get(e.quote).base.rows.some(r =>
-        !r.deduction && !r.note && (r.net - (r.share || 0n)) * rest > 5000n),
+        !r.deduction && !r.note && r.net - (r.share || 0n) >
+        wasm.progress_at(r.net - (r.share || 0n), e.bps)),
       'Le marché est atteint au centime. Saisissez un cumul de 100 % pour solder la situation.');
     }
     if (typeof Advances !== 'undefined') Advances.verify(log, supply?.log || []);
@@ -970,7 +970,7 @@ const Sales = (() => {
     check(t?.left > 0n, 'Choisissez le taux de TVA de la prestation déduite.');
     if (mode === 'percent') {
       check(value <= 10000n, 'Le taux de déduction ne peut pas dépasser 100 %.');
-      const amount = (t.left * value + 5000n) / 10000n;
+      const amount = wasm.progress_at(t.left, Number(value));
       check(amount, 'Cette part représente moins d’un demi-centime HT.');
       return amount;
     }

@@ -4,7 +4,6 @@
 const QuotePricing = (() => {
   const {check, sum} = SalesBook;
   const max = 9007199254740991n;
-  const ceil = (n, d) => (n + d - 1n) / d;
   const titleOf = (g, a) => [...(g.path || []), g.name].filter(Boolean).join(' › ') || 'Lot ' + (a + 1);
   function subtotal(items) {
     const missing = items.filter(x => !x.cost).length;
@@ -48,46 +47,55 @@ const QuotePricing = (() => {
     return {items, lots, ht, gross, total, deduction:sum(items, x => x.sale) - ht};
   }
   function criteria(input) {
-    if (input.mode === 'margin') {
+    if (input.mode === 'margin' || input.mode === 'markup') {
       const rate = scaled(input.margin, 2);
-      check(rate >= 0n && rate < 10000n, 'Indiquez une marge sur vente de 0 à 99,99 %.');
-      return {rate};
+      if (input.mode === 'margin')
+        check(rate >= 0n && rate < 10000n, 'Indiquez une marge sur vente de 0 à 99,99 %.');
+      else check(rate >= 0n, 'Indiquez un bénéfice positif ou nul avec deux décimales au maximum.');
+      return [input.mode === 'margin' ? 0 : 2, rate, 0n, 0n];
     }
     check(input.mode === 'coefficients', 'Choisissez une méthode de calcul.');
     const factors = costKeys.map(k => scaled(input[k], 4));
     check(factors.every(n => n > 0n), 'Chaque coefficient doit être positif, avec quatre décimales au maximum.');
-    return {factors};
+    return [1, ...factors];
   }
-  function propose(x, rule) {
-    // Le montant de ligne cible est calculé après la remise du poste.
-    // Les moins-values du devis restent visibles dans les marges finales.
-    const target = rule.factors
-      ? ceil(rule.factors.reduce((n,k,i) => n + x.cost[i] * k, 0n), 10000n)
-      : ceil(x.cost[3] * 10000n, 10000n - rule.rate);
+  function targetOf(x, rule) {
+    const target = wasm.quote_target(...x.cost.slice(0,3), ...rule);
+    check(target > 0n, 'Objectif de vente hors limites pour « ' + x.row.name + ' ».');
+    return target;
+  }
+  function below(before, input) {
+    const rule = criteria(input);
+    return before.items.filter(x => !x.reason && x.sale < targetOf(x,rule)).map(x => x.id);
+  }
+  function propose(x, target) {
     const qty = scaled(x.row.q, 3), discount = scaled(x.row.disc, 2);
-    // Le moteur arrondit une seule fois après quantité × prix × remise.
-    // Rechercher le premier centime de PU qui couvre le montant visé.
-    const price = ceil(target * 10000000n - 5000000n, qty * (10000n - discount));
-    check(price <= max && wasm.variant_net(qty, price, discount) >= target,
+    const price = wasm.quote_price(qty, discount, target);
+    check(price > 0n && wasm.variant_net(qty, price, discount) >= target,
       'Prix unitaire hors limites pour « ' + x.row.name + ' ».');
     return price;
   }
   function plan(q, input, before = evaluate(q)) {
     const rule = criteria(input);
     const groups = q.groups.map(g => ({...g, rows:[...g.rows]}));
-    const selected = new Set(input.selected);
+    const selected = new Set(input.selected), targets = new Map();
     let changes = 0;
     for (const x of before.items) {
       if (!selected.delete(x.id)) continue;
       check(!x.reason, 'Poste indisponible pour le calcul des prix.');
-      const price = propose(x, rule);
+      const target = targetOf(x, rule);
+      targets.set(x.id,target);
+      const price = propose(x,target);
       if (price === x.price || (input.onlyRaise && price < x.price)) continue;
       groups[x.a].rows[x.b] = {...x.row, price:Supply.eur(price)};
       changes++;
     }
     check(!selected.size, 'La sélection ne correspond plus au devis.');
     const after = changes ? evaluate({...q, groups}) : before;
-    return {before, after, groups, changes};
+    // Une déduction répartie peut ramener la vente nette sous l’objectif
+    // malgré le prix proposé. Le devis n’est jamais renchéri en silence.
+    const shortfalls = after.items.filter(x => targets.has(x.id) && x.net < targets.get(x.id));
+    return {before, after, groups, changes, shortfalls, targets};
   }
   function draft(q) {
     const s = Sales.supply();
@@ -113,7 +121,7 @@ const QuotePricing = (() => {
     return result.changes;
   }
   const money = n => n == null ? '—' : monetary(n);
-  const rate = s => s.missing ? '—' : formatRate(wasm.ratio(s.known, s.net, 0));
+  const rate = (s,field=0) => s.missing ? '—' : formatRate(wasm.ratio(s.known, s.net, field));
   const signed = n => (n > 0n ? '+' : '') + money(n);
   function summary({before:b, after:a}) {
     const card = (name, old, updated) => '<div><span>' + name + '</span><b>' + updated +
@@ -121,6 +129,7 @@ const QuotePricing = (() => {
     return card('Vente nette HT',money(b.ht),money(a.ht)) +
       card('Marge nette HT',money(b.total.margin),money(a.total.margin)) +
       card('Marge sur vente',rate(b.total),rate(a.total)) +
+      card('Bénéfice sur coût',rate(b.total,1),rate(a.total,1)) +
       card('Devis TTC',money(b.gross),money(a.gross));
   }
   function lineHTML(x, editable) {
@@ -162,12 +171,14 @@ const QuotePricing = (() => {
       (!editable ? '<div class="qpRead">Devis engagé ou suivi. Créez un indice pour réviser les prix. ' +
         btn('reviseQuote','Nouvel indice','','btn','data-key="' + esc(q.ref) + '"') + '</div>' : '') +
       '<div class="qpControls"><label>Méthode<select id="qpMode"><option value="margin">Marge sur vente</option>' +
+      '<option value="markup">Bénéfice sur coût</option>' +
       '<option value="coefficients">Coefficients de vente</option></select></label>' +
       '<div id="qpTarget">' + field('margin','Objectif (%)','25') + '</div><div id="qpFactors" hidden>' +
       field('supplies','Fournitures ×','1,25') + field('labour','Pose ×','1,35') + field('fees','Frais ×','1') +
       '</div><label class="qpTick"><input type="checkbox" id="qpRaise" checked>Ne pas baisser les prix</label></div>' +
-      '<p>La cible s’applique à chaque poste coché après remise et avant moins-values. Les ventes et marges affichées intègrent les déductions par taux de TVA.</p>' +
+      '<p><span id="qpMethod"></span> La cible s’applique à chaque poste coché après remise et avant moins-values. Les ventes et marges affichées intègrent les déductions par taux de TVA.</p>' +
       '<div class="qpToolbar"><div><button class="btn" type="button" id="qpAll">Tout cocher</button> ' +
+      '<button class="btn" type="button" id="qpBelow">Sous l’objectif</button> ' +
       '<button class="btn" type="button" id="qpLosses">Sous le revient</button> ' +
       '<button class="btn" type="button" id="qpClear">Décocher</button></div><span id="qpScope"></span></div>' +
       table(before,editable) + '<p>Revient connu · ' + money(before.total.known) +
@@ -175,6 +186,7 @@ const QuotePricing = (() => {
       (before.total.missing ? ' · ' + before.total.missing +
         ' coût(s) à compléter. La marge totale reste masquée.' : '') +
       '</p><div id="qpSummary"></div><div id="qpError" role="alert"></div><div id="qpStatus" role="status"></div>' +
+      '<p id="qpWarning" role="status" hidden></p>' +
       (editable ? '<div class="qpToolbar"><label class="qpTick"><input type="checkbox" id="qpConfirm">' +
         'Je confirme les nouveaux prix unitaires.</label><button class="btn primary" id="qpApply" type="button" disabled>' +
         'Appliquer les prix</button></div>' : '') + '</div>');
@@ -194,7 +206,13 @@ const QuotePricing = (() => {
     }
     function refresh() {
       if (editable) { confirm.checked = false; apply.disabled = confirm.disabled = true; }
-      $('qpTarget').hidden = mode.value !== 'margin';
+      $('qpTarget').hidden = mode.value === 'coefficients';
+      $('qpMethod').textContent = mode.value === 'margin'
+        ? 'La marge est rapportée à la vente HT. Avec un coût de 100 €, une marge de 20 % exige 125 € de vente.'
+        : mode.value === 'markup'
+          ? 'Le bénéfice est rapporté au coût. Avec un coût de 100 €, un bénéfice de 20 % exige 120 € de vente.'
+          : 'Chaque coefficient multiplie le coût de sa catégorie.';
+      $('qpWarning').hidden = true;
       $('qpFactors').hidden = mode.value !== 'coefficients';
       $('qpError').textContent = $('qpStatus').textContent = '';
       for (const lot of before.lots) {
@@ -213,6 +231,13 @@ const QuotePricing = (() => {
           fill('qpPrice' + x.id,x.price,x.price !== before.items[i].price);
           fill('qpNet' + x.id,x.net);
           fill('qpMargin' + x.id,x.margin);
+          const target = result.targets.get(x.id);
+          if (target && x.net < target) {
+            const note = document.createElement('small');
+            note.className = 'qpReason';
+            note.textContent = 'Écart à la cible ' + money(x.net - target);
+            $('qpNet' + x.id).append(note);
+          }
         });
         for (const lot of after.lots) {
           const s = subtotal(lot.lines);
@@ -222,6 +247,11 @@ const QuotePricing = (() => {
         $('qpSummary').innerHTML = summary(result);
         $('qpStatus').textContent = result.changes + ' prix modifié(s) · Écart TTC ' + signed(after.gross - before.gross) +
           ' · ' + after.total.losses + ' poste(s) sous le revient après simulation.';
+        if (result.shortfalls.length) {
+          $('qpWarning').textContent = result.shortfalls.length +
+            ' poste(s) coché(s) sous l’objectif après les moins-values. Vérifiez la colonne Vente nette.';
+          $('qpWarning').hidden = false;
+        }
         if (editable) confirm.disabled = !result.changes;
       } catch (error) {
         for (const cell of cells) cell.textContent = '—';
@@ -236,6 +266,16 @@ const QuotePricing = (() => {
     $('qpAll').onclick = () => select(() => true);
     $('qpClear').onclick = () => select(() => false);
     $('qpLosses').onclick = () => select(x => x.margin < 0n);
+    $('qpBelow').onclick = () => {
+      try {
+        const ids = new Set(below(before,inputs()));
+        select(x => ids.has(x.id));
+      } catch (error) {
+        refresh();
+        if (editable) apply.disabled = confirm.disabled = true;
+        $('qpError').textContent = error.message;
+      }
+    };
     before.lots.forEach(lot => {
       const checkbox = $('qpLot' + lot.a);
       checkbox.oninput = () => {
@@ -265,5 +305,5 @@ const QuotePricing = (() => {
     try { open(doc); } catch (error) { tell(error.message); }
     return true;
   }
-  return {handle, evaluate, plan, commit, draft};
+  return {handle, evaluate, plan, below, commit, draft};
 })();

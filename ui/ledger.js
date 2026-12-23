@@ -82,25 +82,29 @@ const SalesBook = (() => {
   }
   // Répartir au centime par taux avant tout calcul d’avancement. Les études
   // de situation et les factures doivent partir des mêmes postes nets.
-  function allocate(q, rows) {
+  function allocate(q, rows, w = wasm) {
     const byRate = new Map();
     for (const item of q.deductions || []) {
       const amount = checkDeduction(item);
       byRate.set(item.rate, (byRate.get(item.rate) || 0n) + amount);
     }
+    const changes = [];
     for (const [rate, amount] of byRate) {
       const scope = rows.filter((x) => x.tax === rate);
       const base = sum(scope, (x) => BigInt(x.row.net));
       check(amount <= base, 'La moins-value dépasse le montant HT retenu au même taux sur le devis.');
-      let used = 0n, prior = 0n;
+      check(base <= MAX, 'Montant HT hors limites pour la ventilation des moins-values.');
+      let used = 0n;
       for (const { row } of scope) {
         const original = BigInt(row.net);
+        const part = w.prorata(amount, used, used + original, base);
+        check(part >= 0n && part <= original, 'Ventilation de la moins-value impossible.');
+        changes.push([row, String(original - part)]);
         used += original;
-        const next = (used * amount + base / 2n) / base;
-        row.net = String(original - (next - prior));
-        prior = next;
       }
     }
+    // Une anomalie sur le dernier taux ne doit modifier aucune ligne.
+    for (const [row, value] of changes) row.net = value;
   }
   function deductionLine({ rate, reason }, amount, invoice = false) {
     return {
@@ -154,7 +158,7 @@ const SalesBook = (() => {
       check(Array.isArray(q.deductions) && q.deductions.length <= 30, 'Liste de moins-values du devis invalide.');
       if (q.deductions.length) {
         const portions = rows.map(({ tax, net }) => ({ tax, row: { net } }));
-        allocate(q, portions);
+        allocate(q, portions, w);
         rows.forEach((r, i) => { r.share = r.net - BigInt(portions[i].row.net); });
       }
       for (const item of q.deductions) {
@@ -168,13 +172,20 @@ const SalesBook = (() => {
     }
     const gross = w.total(0, 2);
     check(gross > 0n, 'Le total TTC doit être positif, hors options.');
-    const taxes = period(rows, 0, 10000).taxes;
+    const taxes = period(w, rows, 0, 10000).taxes;
     check(sum(taxes, (t) => t.ttc) === gross, 'Les montants du devis ne concordent pas.');
     return { rows, gross, taxes };
   }
   // BigInt tronque vers zéro. Arrondir les réductions en valeur absolue
   // pour restituer aussi le dernier centime à 100 %.
-  const at = (n, p) => n < 0n ? -at(-n, p) : (n * BigInt(p) + 5000n) / 10000n;
+  const invalid = -(2n ** 63n);
+  function at(w, n, p) {
+    check(n >= -MAX && n <= MAX && Number.isInteger(p) && p >= 0 && p <= 10000,
+      'Montant ou avancement hors limites.');
+    const value = w.progress_at(n, p);
+    check(value !== invalid, 'Calcul du cumul impossible.');
+    return value;
+  }
   const isPost = (r) => !r.note && !r.deduction;
   // FAC-013. Les prix saisis restent positifs. Le marqueur explicite de
   // réduction fixe le signe, aucun montant fourni ne remplace le calcul.
@@ -214,20 +225,20 @@ const SalesBook = (() => {
   }
   // Limite à ce qui reste à facturer par taux, après remises et
   // réductions antérieures, y compris leurs parts encore à imputer.
-  function remainingByRate(rows, rates) {
+  function remainingByRate(w, rows, rates) {
     const amounts = new Map();
     let i = 0;
     for (const r of rows) {
       if (!isPost(r)) continue;
       const net = r.net - (r.share || 0n);
-      amounts.set(r.tax, (amounts.get(r.tax) || 0n) + net - at(net, rates[i++]));
+      amounts.set(r.tax, (amounts.get(r.tax) || 0n) + net - at(w, net, rates[i++]));
     }
     return amounts;
   }
   function reductionLimit(w, q, chain, rate) {
     const { rows } = chain?.base || quotation(w, q);
     const rates = chain?.lineBps || rows.filter(isPost).map(() => chain?.progress || 0);
-    return remainingByRate(rows, rates).get(rate) || 0n;
+    return remainingByRate(w, rows, rates).get(rate) || 0n;
   }
   // La remise et les moins-values d'origine ne sont jamais redistribuées
   // aux avenants. Ceux-ci partent de zéro même après un premier taux global.
@@ -242,7 +253,7 @@ const SalesBook = (() => {
       'Ajoutez l’avenant sur un devis non soldé, dans la limite de 1 500 postes retenus.');
     if (added.some(r => r.reduction)) {
       // Un complément proposé en même temps ne relève pas le plafond.
-      const limits = remainingByRate(original.rows, prior);
+      const limits = remainingByRate(w, original.rows, prior);
       for (const r of added) {
         if (!r.reduction) continue;
         const left = (limits.get(r.tax) || 0n) + r.net;
@@ -251,147 +262,80 @@ const SalesBook = (() => {
       }
     }
     const rows = [...original.rows, ...added];
-    const { taxes } = period(rows, 0, 10000);
+    const { taxes } = period(w, rows, 0, 10000);
     const gross = sum(taxes, t => t.ttc);
     check(gross > 0n && gross <= MAX, 'Montant TTC du marché révisé hors limites.');
     prior.push(...added.map(() => 0));
     // Changer le dénominateur peut faire baisser le taux d'ensemble, jamais
     // le cumul monétaire déjà facturé ni l'avancement d'un poste existant.
-    const previous = lineProgress(rows, prior);
+    const previous = lineProgress(rows, prior, 0, w);
     const extras = [...earlier, ...additions.map(x => ({ ...x }))];
     return { base: { rows, gross, taxes }, prior, previous, extras };
   }
-  // FAC-011. Le pourcentage de synthèse est un indicateur. Ne jamais le
-  // réappliquer au marché pour reconstruire les montants des postes.
-  function lineProgress(rows, rates, previous = 0) {
-    const posts = rows.filter(isPost);
-    check(Array.isArray(rates) && rates.length === posts.length, 'Avancement manquant ou en trop par poste.');
-    let total = 0n, done = 0n, final = true;
-    for (const [i, r] of posts.entries()) {
-      const p = rates[i];
-      check(Number.isInteger(p) && p >= 0 && p <= 10000, 'Chaque avancement doit être compris entre 0 et 100 %.');
-      const net = r.net - (r.share || 0n);
-      total += net;
-      done += at(net, p);
-      if (net && p !== 10000) final = false;
-    }
-    if (posts.some(r => r.reduction))
-      check([...remainingByRate(rows, rates).values()].every(n => n >= 0n),
-        'Le cumul dépasse le marché révisé à ce taux de TVA. Augmentez la part de réduction imputée.');
-    if (final) return 10000;
-    if (!done) return 0;
-    check(done < total, 'Le marché est déjà atteint au centime. Terminez les postes à 100 %.');
-    // Après une situation globale, les arrondis par poste peuvent faire perdre
-    // quelques centièmes au taux affiché. Les contrôles de progression réelle
-    // portent séparément sur chaque poste et sur le HT de la période.
-    return Math.max(previous, 1, Math.min(9999, Number((done * 10000n + total / 2n) / total)));
-  }
-  // FAC-012. Réintégrer la part des moins-values de chaque poste puis
-  // l'afficher en déduction au même taux. Si une situation globale a déjà
-  // été émise, figer ses arrondis et ne répartir que les parts restantes.
-  function lineBounds(rows, rates, anchor, seed, final) {
-    const portions = new Map(), values = [];
+  // Les appelants de lineProgress peuvent manipuler les lignes retournées
+  // par quotation ou amend sans moteur global (import d'un dossier ou tests).
+  const bridges = new WeakMap();
+  function stage(w, rows, prior, rates) {
+    const count = rows.filter(r => !r.note).length;
+    check(w.progress_begin(count) === 0, 'Trop de postes dans la situation.');
     let j = 0;
-    for (const [i, r] of rows.entries()) {
-      if (!isPost(r)) continue;
-      const p = rates[j++], share = r.share || 0n, net = r.net - share;
-      values[i] = at(net, p);
-      if (!share) continue;
-      const prior = seed ? seed[i].net - at(net, anchor) : 0n;
-      const rest = share - prior, span = BigInt(10000 - anchor);
-      const part = final ? rest : (rest * BigInt(p - anchor) + span / 2n) / span;
-      values[i] += prior + part;
-      const bucket = portions.get(r.tax) || { total: 0n, done: 0n };
-      bucket.total += rest;
-      bucket.done += part;
-      portions.set(r.tax, bucket);
+    for (const r of rows) {
+      if (r.note) continue;
+      const before = !r.deduction && prior ? prior[j] : 0;
+      const after = !r.deduction && rates ? rates[j] : 0;
+      const share = r.share || 0n, bp = scaled(r.tax, 2);
+      check(r.net >= -MAX && r.net <= MAX && share >= 0n && share <= MAX && bp >= 0n && bp <= 10000n,
+        'Montant ou TVA hors limites pour la situation.');
+      check([before, after].every(p => Number.isInteger(p) && p >= 0 && p <= 10000),
+        'Chaque avancement doit être compris entre 0 et 100 %.');
+      check(w.progress_row(r.net, share, Number(bp), r.deduction ? 1 : 0, before, after) === 0,
+        'Ligne de situation invalide.');
+      if (!r.deduction) j++;
     }
-    for (const [i, r] of rows.entries()) {
-      if (!r.deduction) continue;
-      const bucket = portions.get(r.tax);
-      const prior = seed ? -seed[i].net : 0n;
-      const rest = -r.net - prior;
-      const part = rest ? (rest * bucket.done + bucket.total / 2n) / bucket.total : 0n;
-      values[i] = -prior - part;
-      bucket.total -= rest;
-      bucket.done -= part;
-    }
-    return values;
   }
-  function period(rows, from, to, deduction, detail) {
-    const bases = new Map(), portions = new Map();
-    let low, high, j = 0;
-    if (detail) {
-      const { prior, rates, anchor } = detail;
-      const seed = anchor ? period(rows, 0, anchor).rows : null;
-      low = lineBounds(rows, prior, anchor, seed, false);
-      high = lineBounds(rows, rates, anchor, seed, to === 10000);
-    } else for (const r of rows) {
-      if (!r.deduction) continue;
-      const p = portions.get(r.tax) || { total: 0n, start: 0n, end: 0n };
-      p.total += -r.net;
-      p.start += at(-r.net, from);
-      p.end += at(-r.net, to);
-      portions.set(r.tax, p);
-    }
-    const lines = rows.map(({ share = 0n, ...r }, i) => {
-      // Un texte libre n’ouvre aucune base de TVA.
+  function lineProgress(rows, rates, previous = 0, w = bridges.get(rows) || wasm) {
+    check(Array.isArray(rates) && rates.length === rows.filter(isPost).length,
+      'Avancement manquant ou en trop par poste.');
+    check(Number.isInteger(previous) && previous >= 0 && previous <= 10000,
+      'Avancement précédent hors limites.');
+    stage(w, rows, null, rates);
+    const bp = w.progress_summary(previous);
+    check(bp !== -2, 'Le cumul dépasse le marché révisé à ce taux de TVA. Augmentez la part de réduction imputée.');
+    check(bp !== -3, 'Le marché est déjà atteint au centime. Terminez les postes à 100 %.');
+    check(bp >= 0, 'Impossible de calculer le cumul des postes.');
+    return bp;
+  }
+  // FAC-011 / FAC-012. Rust calcule les deux bornes de chaque ligne, la
+  // ventilation des déductions, le solde de facture et la TVA par taux.
+  // Les textes restent ici pour conserver l'ordre et les libellés de la pièce.
+  function period(w, rows, from, to, deduction, detail) {
+    bridges.set(rows, w);
+    stage(w, rows, detail?.prior, detail?.rates);
+    const result = w.progress_period(from, to, detail?.anchor ?? -1,
+      deduction ? Number(scaled(deduction.rate, 2)) : -1, deduction?.amount ?? 0n);
+    check(result !== -2, 'La moins-value dépasse le HT encore facturable au taux choisi, hors options.');
+    check(result === 0, 'Vérifiez les bases HT et la ventilation des déductions sur cette période.');
+    let i = 0, j = 0;
+    const groups = new Set();
+    const lines = rows.map(({ share = 0n, ...r }) => {
       if (r.note) return { ...r, net: 0n };
-      let a, b;
-      if (detail) {
-        a = low[i];
-        b = high[i];
-        if (!r.deduction) {
-          if (share && r.net === share) r.offsetOnly = true;
-          r.fromBps = detail.prior[j];
-          r.toBps = detail.rates[j++];
-        }
-      } else if (r.deduction) {
-        a = -at(-r.net, from);
-        b = -at(-r.net, to);
-      } else {
-        a = at(r.net - share, from);
-        b = at(r.net - share, to);
-        if (share) {
-          // Réintégrer la part des moins-values affichées séparément.
-          // Répartir le reliquat garantit des cumuls croissants, même si
-          // plusieurs postes atteignent un demi-centime à la même étape.
-          const p = portions.get(r.tax);
-          const part = (n) => (n * share + p.total / 2n) / p.total;
-          const start = part(p.start), end = part(p.end);
-          a += start;
-          b += end;
-          p.start -= start;
-          p.end -= end;
-          p.total -= share;
-        }
+      groups.add(r.tax);
+      if (detail && !r.deduction) {
+        if (share && r.net === share) r.offsetOnly = true;
+        r.fromBps = detail.prior[j];
+        r.toBps = detail.rates[j++];
       }
-      const x = bases.get(r.tax) || [0n, 0n];
-      x[0] += a;
-      x[1] += b;
-      bases.set(r.tax, x);
-      return { ...r, net: b - a };
+      const net = w.progress_read(0, i++);
+      check(net !== invalid, 'Montant du poste indisponible.');
+      return { ...r, net };
     });
-    if (deduction) {
-      // La moins-value de solde ne réécrit ni le marché ni les périodes
-      // précédentes. Repartir des bases cumulées pour arrondir la TVA.
-      const x = bases.get(deduction.rate);
-      check(
-        x && x[1] - x[0] >= deduction.amount,
-        'La moins-value dépasse le HT encore facturable au taux choisi, hors options.',
-      );
-      x[1] -= deduction.amount;
-      lines.push(deductionLine(deduction, deduction.amount, true));
-    }
-    const taxes = vat
-      .filter((rate) => bases.has(rate))
-      .map((rate) => {
-        const [a, b] = bases.get(rate),
-          rateBps = scaled(rate, 2);
-        const ht = b - a,
-          tax = at(b, rateBps) - at(a, rateBps);
-        return { rate, ht, vat: tax, ttc: ht + tax };
-      });
+    if (deduction) lines.push(deductionLine(deduction, deduction.amount, true));
+    const taxes = vat.filter(rate => groups.has(rate)).map(rate => {
+      const bp = Number(scaled(rate, 2));
+      const ht = w.progress_read(1, bp), tax = w.progress_read(2, bp);
+      check(ht !== invalid && tax !== invalid, 'Ventilation de la TVA indisponible.');
+      return { rate, ht, vat: tax, ttc: ht + tax };
+    });
     return { rows: lines, taxes };
   }
   // FAC-005. Arrondir une seule fois les acomptes sur le TTC cumulé
@@ -974,7 +918,7 @@ const SalesBook = (() => {
               const prior = change?.prior || chain.lineBps || base.rows.filter(isPost).map(() => chain.progress);
               const previous = change?.previous ?? chain.progress;
               const rates = e.lineBps || prior.map(() => 10000);
-              check(lineProgress(base.rows, rates, previous) === to && to > 0 && to >= previous,
+              check(lineProgress(base.rows, rates, previous, w) === to && to > 0 && to >= previous,
                 'Le cumul HT ne correspond pas à l’avancement des postes.');
               check(prior.every((p, i) => rates[i] >= p), 'L’avancement d’un poste ne peut pas diminuer.');
               chain.lineAnchor ??= chain.progress;
@@ -1001,7 +945,7 @@ const SalesBook = (() => {
             const amount = checkDeduction(e.deduction);
             inv.deduction = { ...e.deduction, amount };
           }
-          Object.assign(inv, period(base.rows, chain.progress, to, inv.deduction, detail));
+          Object.assign(inv, period(w, base.rows, chain.progress, to, inv.deduction, detail));
           if (inv.rows.some(r => r.reduction))
             check(inv.taxes.every(t => t.ht >= 0n),
               'La réduction dépasse les travaux de la période au même taux de TVA. Réduisez son cumul ou augmentez les travaux réalisés.');
@@ -1019,14 +963,14 @@ const SalesBook = (() => {
             // Passage d'une ancienne chaîne globale au détail. Conserver les
             // imputations historiques et répartir le solde sur le TTC restant.
             if (chain.progress) {
-              chain.residual = active.map((a) => ({ ref: a.ref, gross: a.gross - at(a.gross, chain.progress) }))
+              chain.residual = active.map((a) => ({ ref: a.ref, gross: a.gross - at(w, a.gross, chain.progress) }))
                 .filter((a) => a.gross > 0n);
-              chain.remainingGross = base.gross - sum(period(base.rows, 0, chain.progress).taxes, (t) => t.ttc);
+              chain.remainingGross = base.gross - sum(period(w, base.rows, 0, chain.progress).taxes, (t) => t.ttc);
             }
             chain.billedGross = 0n;
           } else if (!chain.progress && chain.policy === 'proportional' &&
             (e.depositBasis === 'gross' ||
-             sum(active, (a) => (a.gross * BigInt(to) + 5000n) / 10000n) > gross))
+             sum(active, (a) => at(w, a.gross, to)) > gross))
             chain.billedGross = 0n;
           if (chain.billedGross !== undefined) {
             const basis = chain.remainingGross ?? base.gross;
@@ -1036,7 +980,7 @@ const SalesBook = (() => {
             chain.billedGross = end;
           } else {
             const forStage = (n, p) =>
-              chain.policy === 'proportional' ? (n * BigInt(p) + 5000n) / 10000n : p ? n : 0n;
+              chain.policy === 'proportional' ? at(w, n, p) : p ? n : 0n;
             inv.advances = active
               .map((a) => ({
                 ref: a.ref,

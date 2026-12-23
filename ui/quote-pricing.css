@@ -39,9 +39,10 @@ dialog.qpDialog {width:min(1150px,96vw);overscroll-behavior:contain;overflow-wra
 .qpScroll .qpLoss {color:#a12718;background:#fff2ee;font-weight:600}
 .qpScroll .qpLink {color:#07598a;text-decoration:underline}
 #qpPanel .qpReason {color:#8e4d07}
-#qpSummary {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:8px;background:#edf7f3;color:#144835}
+#qpSummary {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-radius:8px;background:#edf7f3;color:#144835}
 #qpSummary>div {display:grid;gap:3px;padding:10px 12px}
 #qpSummary b {font-size:17px}
+#qpPanel #qpWarning {padding:9px 12px;border-left:3px solid #995310;background:#fff2df;color:#714007}
 #qpPanel #qpError {color:#a12718;font-weight:600}
 #qpError:empty,#qpStatus:empty,#qpSummary:empty {display:none}
 @media (max-width:660px) {
