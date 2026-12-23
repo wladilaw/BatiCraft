@@ -48,6 +48,10 @@ const SituationLines = (() => {
     if (!q) return;
     const global = $('progress'), fixed = !!chain?.lineBps;
     let fallback = global.value, added = prior?.extras?.slice() || [], edit;
+    // Un taux saisi est un choix de l’utilisateur. Le taux suggéré au transfert
+    // (souvent 100 %) ne doit pas solder d’office les postes du marché.
+    let carryRate = prior && !prior.lineBps ? prior.bps : null;
+    global.oninput = () => { if (!global.readOnly) carryRate = rateOf(global.value); };
     const kind = $('saleKind'), kindFixed = kind.disabled;
     host.innerHTML = '<div class="slTop"><label><input id="slMode" type="checkbox" aria-controls="slPanel"' +
       (fixed ? ' checked disabled' : prior?.lineBps ? ' checked' : '') + '> Avancement par poste</label>' +
@@ -240,9 +244,16 @@ const SituationLines = (() => {
       global.readOnly = on;
       if (!on) { global.value = fallback; return; }
       fallback = global.value;
-      if (!read) {
-        try { build(); }
-        catch (e) {
+      if (!read || carryRate != null) {
+        try {
+          if (carryRate == null) build();
+          else {
+            const market = SalesBook.amend(wasm, q, chain, added, $('saleDate').value);
+            build(market.prior.map(() => carryRate), market);
+            carryRate = null;
+          }
+        } catch (e) {
+          read = edit = null;
           global.value = '';
           panel.textContent = e.message;
         }

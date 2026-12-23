@@ -114,12 +114,15 @@ const Addenda = (() => {
       render();
     };
     $('adCancel').onclick = cancel;
+    box.project = () => {
+      const item = read();
+      check(!existing.concat(added.filter((_, i) => i !== index)).some(y => y.ref === item.ref),
+        'Cette référence est déjà utilisée.');
+      return sheet(q, item);
+    };
     $('adPrint').onclick = () => {
       try {
-        const item = read();
-        check(!existing.concat(added.filter((_, i) => i !== index)).some(y => y.ref === item.ref),
-          'Cette référence est déjà utilisée.');
-        const paper = sheet(q, item);
+        const paper = box.project();
         pendingPrint = () => paper;
         try { window.print(); } finally { pendingPrint = null; }
       } catch (e) { error(e.message); }

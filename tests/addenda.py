@@ -43,6 +43,14 @@ def check_addenda(browser, url, errors, requests):
         original = page.evaluate('Sales.serialize()')
         click('continueSale', '#sales')
         loc('#slAdd').click()
+        # Le 100 % prérempli ne doit pas solder le mur. En revanche, conserver
+        # un avancement global saisi à la main lorsque le mode détaillé est repris.
+        assert loc('#slRate0').input_value() == '50'
+        loc('#adCancel').click()
+        loc('#slMode').uncheck()
+        loc('#progress').fill('75')
+        loc('#slAdd').click()
+        assert loc('#slRate0').input_value() == '75'
         loc('#adName').fill('Portillon <acier>')
         loc('#adQty').fill('2')
         loc('#adUnit').select_option('u')
@@ -56,6 +64,8 @@ def check_addenda(browser, url, errors, requests):
                 window.dispatchEvent(new Event('afterprint'));
             };
         }""")
+        page.evaluate("window.print()")
+        assert 'AVT-01' in loc('#paper .adPaper').text_content()
         loc('#adPrint').click()
         draft = loc('#paper .adPaper').text_content()
         assert 'COURRIEL-INTERNE' not in draft and 'Portillon <acier>' in draft
@@ -67,6 +77,8 @@ def check_addenda(browser, url, errors, requests):
         loc('#adApproved').fill('2026-12-23')
         loc('#adInsert').click()
         assert loc('#slMode').is_checked() and loc('#slMode').is_disabled()
+        preview('410,00')
+        loc('#slRate0').fill('50')
         assert loc('#slRate0').input_value() == '50' and loc('#slRate1').input_value() == '20'
         assert loc('#progress').input_value() == '40'
         assert '1750,00€' in compact('.adRecap')
@@ -136,4 +148,7 @@ def check_addenda(browser, url, errors, requests):
         paper = loc('#modal .msPaper').inner_text()
         assert 'Portillon <acier>' in paper and 'COURRIEL-INTERNE' not in paper
         assert '1695,00€' in compact('#modal .msCards')
+        page.evaluate("window.print()")
+        assert 'AVT-01' in loc('#paper .msPaper').text_content()
+        assert loc('#paper .billpaper').count() == 0
         assert page.evaluate('JSON.parse(Sales.serialize()).docs[0].groups[0].rows.length') == 1

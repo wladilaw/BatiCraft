@@ -66,7 +66,9 @@ Le [parcours de contrôle](ecarts-devis-factures.md) suit trois situations sur u
 
 ## Format et compatibilité
 
-Une situation détaillée conserve les pourcentages cumulés par poste dans `lineBps`. Un point représente 0,01 %. Le dossier complet passe en **Dossier-10**, y compris après retrait de cette pièce, afin qu’un ancien lecteur ne puisse pas reconstruire des bases de TVA à partir du seul pourcentage global. Les devis isolés, les situations globales et les autres pièces conservent leurs formats habituels en l’absence de cet historique.
+Une situation avec de nouveaux avenants conserve leurs caractéristiques et les références d’accord dans `extras`. Le dossier passe alors en **Dossier-11**. Les avenants restent rattachés au marché au fil des situations. Les sauvegardes antérieures restent lisibles. Un ancien lecteur ne peut pas rouvrir le nouveau format. L’export du devis seul ne reprend pas les avenants facturés.
+
+Une situation détaillée conserve les pourcentages cumulés par poste dans `lineBps`. Un point représente 0,01 %. Sans avenant, le dossier complet passe en **Dossier-10**, y compris après retrait de cette pièce, afin qu’un ancien lecteur ne puisse pas reconstruire des bases de TVA à partir du seul pourcentage global. Les devis isolés, les situations globales et les autres pièces conservent leurs formats habituels en l’absence de cet historique.
 
 Les nouveaux événements `withdraw`, `version`, `dispatch`, l’avoir `full` et la facture `replaces` utilisent Dossier-9. Les dossiers antérieurs restent lisibles. Le rejeu complet du journal contrôle chaque lien. Une reprise incohérente rend le dossier illisible au lieu de fausser un solde.
 

@@ -13,7 +13,7 @@ const supply = { sources:new Set(), contacts:new Map(), parties:new Map(), order
   touches:new Map(), advanceRefs:new Set() };
 const api = runInNewContext(scripts.join('\n').replace(/\nstart\(\);\s*$/,'') +
   '\nwasm=bridge; ({...QuotePricing, scaled, set(q,save) {doc=q;docs=[q];past=[];future=[q];storeDoc=()=>save;},' +
-  ' current:()=>[doc,past,future]})', {
+  ' summary(q){doc=q;lastResult=priced(doc);summaryCosts();return lastResult;}, current:()=>[doc,past,future]})', {
   bridge:instance.exports,
   document:{querySelectorAll:()=>[],getElementById:()=>({}),addEventListener(){}},
   window:{location:{hash:''},addEventListener(){}},
@@ -57,6 +57,19 @@ test('DEV-028 · coûts et marges après remise et moins-value, jamais sur les o
   assert.equal(after.total.losses,0);
   assert.equal(after.deduction,2000n);
   assert.equal(JSON.stringify(q),original);
+});
+
+test('DEV-028 · le récapitulatif et l’étude de prix partagent la marge de chaque lot', () => {
+  const q = quote();
+  const result = api.summary(q), before = api.evaluate(q);
+  assert.equal(result.issue, '');
+  assert.equal(result.all.unknown, 0);
+  assert.equal(result.priceRows[0][0], 18000n);
+  assert.equal(result.netRows[0][0], 16000n);
+  assert.equal(result.groups[0].net, 16000n);
+  assert.equal(result.groups[1].net, 10000n);
+  assert.equal(result.all.net, before.ht);
+  assert.equal(result.all.net - result.all.s - result.all.l - result.all.f, before.total.margin);
 });
 
 test('DEV-028 · coefficients distincts, application par poste et baisse explicite', () => {

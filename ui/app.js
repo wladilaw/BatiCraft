@@ -780,7 +780,7 @@ function calculate() {
   summaryCosts();
 }
 function summaryCosts() {
-  const groups = [];
+  const groups = [], portions = [], netRows = lastResult.priceRows.map(row => row.slice());
   const zero = () => ({ s: 0n, l: 0n, f: 0n, net: 0n, unknown: 0 });
   const all = zero();
   const update = (x, c, net) => {
@@ -802,15 +802,31 @@ function summaryCosts() {
     const group = zero();
     groups.push(group);
     g.rows.forEach((r, b) => {
+      if (Texts.isText(r)) return;
       const c = costOf(r);
       const cell = $('cost' + a + '-' + b);
       if (cell) cell.textContent = c ? amt(scaled(r.supplies, 2) + scaled(r.labour, 2)) : '—';
       const net = lastResult.priceRows[a][b];
       if (!r.option || g.option) update(group, c, net);
-      if (!r.option && !g.option) update(all, c, net);
+      if (!r.option && !g.option) {
+        update(all, c, net);
+        if (lastResult.deducted && !lastResult.issue)
+          portions.push({ a, b, tax: France.tax(doc, r), row: { net } });
+      }
     });
     fill(a, group);
   });
+  // Le corps du devis reste au prix du poste. Les récapitulatifs internes
+  // ventilent les moins-values au même centime que la situation de travaux.
+  if (portions.length) {
+    SalesBook.allocate(doc, portions);
+    for (const { a, b, row } of portions) {
+      const after = BigInt(row.net);
+      groups[a].net -= netRows[a][b] - after;
+      netRows[a][b] = after;
+    }
+  }
+  lastResult.netRows = netRows;
   all.net -= lastResult.deducted;
   fill(-1, all);
   lastResult.groups = groups;
@@ -843,7 +859,7 @@ function recapHTML() {
     ? 'Coûts incomplets pour ' +
       all.unknown +
       ' ligne(s). Renseignez les prix pour connaître la marge.'
-    : 'Marge nette calculée sur la vente HT après remises. Les frais sont inclus dans le revient.';
+    : 'Marge sur la vente HT après remises et moins-values. Les frais sont inclus dans le revient.';
   return (
     grid(
       ['Tranche', 'Déboursé', 'Frais', 'Revient', 'Vente HT', 'Marge', 'Marge nette'],
@@ -957,8 +973,9 @@ function study() {
   const rows = [];
   doc.groups.forEach((g, a) =>
     g.rows.forEach((r, b) => {
+      if (Texts.isText(r)) return;
       const c = costOf(r),
-        net = lastResult.priceRows[a][b];
+        net = lastResult.netRows[a][b];
       rows.push([
         btn(
           'priceRow',
@@ -990,7 +1007,7 @@ function study() {
           x.unknown && i !== 4 ? '—' : monetary(v),
         ),
       ]) +
-      '<small>Les options sont exclues du total. Un tiret indique un coût incomplet.</small>',
+      '<small>Ventes après remises et moins-values. Les options sont exclues du total. Un tiret indique un coût incomplet.</small>',
     '',
     '',
     true,
@@ -2035,6 +2052,19 @@ function sheetOf(quote) {
 function fillPaper() {
   if (pendingPrint) {
     $('paper').innerHTML = pendingPrint();
+    return;
+  }
+  // L’impression native (⌘P / Ctrl+P) doit suivre le document affiché,
+  // même si une autre facture est sélectionnée derrière le dialogue.
+  const market = modal.open && modal.querySelector('.msPaper');
+  if (market) {
+    $('paper').innerHTML = market.outerHTML;
+    return;
+  }
+  const editor = modal.open && $('adEditor');
+  if (editor && !editor.hidden) {
+    try { $('paper').innerHTML = editor.project(); }
+    catch (e) { $('paper').textContent = 'Projet d’avenant incomplet. ' + e.message; }
     return;
   }
   const labels = CatalogUI.printContent();
