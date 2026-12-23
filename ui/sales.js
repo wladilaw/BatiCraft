@@ -118,17 +118,41 @@ const Sales = (() => {
     while (book.accounts.has('CL' + String(n).padStart(4, '0'))) n++;
     return 'CL' + String(n).padStart(4, '0');
   }
-  function validateOps({ sites, slots }, rows) {
+  // Seuls les devis figés engagent l’émetteur. Les brouillons restent corrigibles.
+  function validateIssuer(sites, rows, ledger) {
+    if (!sites.length) return;
+    const linked = new Set(sites.map((s) => s.ref));
+    let company = ledger.company,
+      seller = '';
+    for (const q of rows) {
+      if (!linked.has(q.ref) && !ledger.chains.has(q.ref)) continue;
+      const name = q.business.trim();
+      check(
+        !company || company === name,
+        'Les chantiers et les ventes doivent relever de la même entreprise. Vérifiez le nom dans les devis ou créez un dossier séparé.',
+      );
+      company = name;
+      const id = q.france?.sellerId;
+      if (!id) continue;
+      check(
+        !seller || seller === id,
+        'Un seul SIREN émetteur est autorisé pour les chantiers et les ventes. Vérifiez les mentions France.',
+      );
+      seller = id;
+    }
+  }
+  function validateOps({ sites, slots }, rows, ledger) {
     check(
       Array.isArray(sites) && sites.length && Array.isArray(slots),
       'Le dossier doit contenir au moins un chantier et sa liste d’interventions.',
     );
     Sites.validate(sites, rows);
+    validateIssuer(sites, rows, ledger);
     Planning.validate(slots, sites);
     return { sites, slots };
   }
   function saveOps(next) {
-    const candidate = validateOps(next, docs);
+    const candidate = validateOps(next, docs, book);
     const byRef = new Map(candidate.sites.map((s) => [s.ref, s]));
     for (const old of operations.sites) {
       const current = byRef.get(old.ref);
@@ -187,7 +211,7 @@ const Sales = (() => {
       data.format !== standardFormat || !includesRetention(log),
       'Les retenues nécessitent un dossier de version 3.',
     );
-    const ops = withSites ? validateOps(data, rows) : { sites: [], slots: [] };
+    const ops = withSites ? validateOps(data, rows, parsed) : { sites: [], slots: [] };
     return { rows, log, parsed, ops };
   }
   function load(data) {
@@ -219,12 +243,29 @@ const Sales = (() => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
-  function mergeOps(incoming, rows) {
+  function mergeOps(incoming, rows, ledger) {
     // Le planning est modifiable. Réunir deux versions différentes d’un même
     // chantier pourrait ressusciter des heures supprimées ou les compter deux fois.
     if (!operations.sites.length) return incoming;
     const existing = new Map(operations.sites.map((s) => [s.ref, s]));
-    const appointments = ({ slots }) => {
+    // Deux dossiers indépendants commencent souvent tous deux par PL-1.
+    // Réserver d’abord tous les ID existants, y compris les ID importés libres.
+    const owners = new Map(operations.slots.map((s) => [s.id, s.ref]));
+    const reserved = new Set([...owners.keys(), ...incoming.slots.map((s) => s.id)]);
+    const signature = ({ id, ...values }) => JSON.stringify(values, Object.keys(values).sort());
+    const known = new Map(operations.slots.map((s) => [signature(s), s.id]));
+    let n = 1;
+    const importedSlots = incoming.slots.map((s) => {
+      if (!owners.has(s.id) || owners.get(s.id) === s.ref) return s;
+      // Lors d’une réimportation, ne retrouver un ID renommé que si tous
+      // les champs métier, dont le chantier, la date et l’heure, concordent.
+      if (existing.has(s.ref)) return { ...s, id: known.get(signature(s)) ?? s.id };
+      while (reserved.has('PL-' + n)) n++;
+      const id = 'PL-' + n++;
+      reserved.add(id);
+      return { ...s, id };
+    });
+    const appointments = (slots) => {
       const byRef = new Map();
       for (const slot of slots) {
         if (!byRef.has(slot.ref)) byRef.set(slot.ref, []);
@@ -233,8 +274,8 @@ const Sales = (() => {
       for (const list of byRef.values()) list.sort((a, b) => a.id.localeCompare(b.id));
       return byRef;
     };
-    const local = appointments(operations),
-      imported = appointments(incoming);
+    const local = appointments(operations.slots),
+      imported = appointments(importedSlots);
     for (const site of incoming.sites) {
       const current = existing.get(site.ref);
       if (!current) continue;
@@ -249,9 +290,10 @@ const Sales = (() => {
     return validateOps(
       {
         sites: [...operations.sites, ...incoming.sites.filter((s) => !existing.has(s.ref))],
-        slots: [...operations.slots, ...incoming.slots.filter((s) => !existing.has(s.ref))],
+        slots: [...operations.slots, ...importedSlots.filter((s) => !existing.has(s.ref))],
       },
       rows,
+      ledger,
     );
   }
   function inspectArchive(obj) {
@@ -285,7 +327,8 @@ const Sales = (() => {
       while ([...merged, ...docs].some((q) => q.ref === 'COPIE-' + i)) i++;
       merged.push(France.copy(old, 'COPIE-' + i, old.date));
     }
-    restore = { rows: merged, log, parsed: replay(wasm, merged, log), ops: mergeOps(ops, merged) };
+    const mergedBook = replay(wasm, merged, log);
+    restore = { rows: merged, log, parsed: mergedBook, ops: mergeOps(ops, merged, mergedBook) };
     show(
       'Ouvrir une sauvegarde',
       '<p>' +
@@ -436,9 +479,14 @@ const Sales = (() => {
     }
     return '';
   }
+  function previewEvents(log) {
+    const candidate = replay(wasm, docs, log);
+    validateIssuer(operations.sites, docs, candidate);
+    return candidate;
+  }
   function commit(e) {
     const nextEvents = [...events, e],
-      candidate = replay(wasm, docs, nextEvents);
+      candidate = previewEvents(nextEvents);
     const problem = receiptIssue(candidate, e);
     check(!problem, problem);
     const old = events;
@@ -674,7 +722,7 @@ const Sales = (() => {
     $('salesError').textContent = '';
     try {
       const e = saleEntry(),
-        previewBook = replay(wasm, docs, [...events, e]),
+        previewBook = previewEvents([...events, e]),
         inv = previewBook.papers.get(e.ref);
       const cashIssue = previewBook.receipts.get(e.ref)?.cashIssue;
       check(!cashIssue, cashIssue);

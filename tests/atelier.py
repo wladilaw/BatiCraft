@@ -36,6 +36,7 @@ def check_dashboard(browser, errors, requests):
         loc = page.locator
         loc('.hubBar').first.wait_for()
         assert loc('.hubBar').count() == 6
+        assert loc('#side [aria-current=page]').count() == 1
         assert '126500,00€' in ''.join(loc('.hubMetrics').inner_text().split())
         assert not page.evaluate('localStorage.length')
         page.screenshot(path=TARGET / 'atelier.png', full_page=True)
@@ -59,8 +60,8 @@ def check_dashboard(browser, errors, requests):
         assert loc('#quoteWarning').is_visible()
         assert not page.evaluate('localStorage.length')
         loc('#side [data-act=dashboard]:not(.brand)').click()
-        loc('#tourNotice [data-act=hubStart]').click()
-        loc('#modal [data-act=hubBlank]').click()
+        loc('#side [data-act=new]').click()
+        assert 'dossier local' in loc('#modalTitle').inner_text()
         loc('#f-title').fill('Ma première affaire')
         loc('#modal [data-act=submit]').click()
         saved = page.evaluate('JSON.parse(localStorage.getItem("baticraft.dossier.2"))')
@@ -70,6 +71,13 @@ def check_dashboard(browser, errors, requests):
         loc('#hubChart').wait_for()
         assert loc('.hubBar').count() == 0
         assert not loc('#tourNotice').is_visible()
+        # Un dossier endommagé reste récupérable et ne cède jamais sa place à la démo.
+        page.evaluate('localStorage.setItem("baticraft.dossier.2", "{illisible")')
+        page.reload()
+        with page.expect_download() as recovered:
+            loc('#recover').click()
+        assert recovered.value.path().read_text() == '{illisible'
+        assert page.evaluate('localStorage.getItem("baticraft.dossier.2")') == '{illisible'
 
 
 def check(browser):

@@ -306,6 +306,20 @@
 .siteGroups .siteEntry {
   padding-block: 8px;
 }
+.siteCompare,
+.siteDialog .fields small {
+  display: block;
+  color: var(--site-gray);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.siteCompare {
+  padding: 0 18px 10px;
+}
+.siteDialog .fields small {
+  margin-top: 5px;
+}
 .siteDialog {
   overscroll-behavior: contain;
 }

@@ -1,12 +1,17 @@
-// Exécuter avec node --test tests/planning.mjs. Aucune donnée ni dépendance externe.
+// Après compilation du pont, exécuter avec node --test tests/planning.mjs.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const load = (name) => readFile(new URL('../ui/' + name + '.js', import.meta.url), 'utf8');
+const { instance } = await WebAssembly.instantiate(
+  await readFile(new URL('../target/bridge.wasm', import.meta.url)),
+  {},
+);
 const planning = runInNewContext(
   [await load('ledger'), await load('planning'), 'Planning'].join('\n'),
+  { wasm: instance.exports },
 );
 const { week, totals, validate, visible, replace } = planning;
 const sites = ['D1', 'D2'].map((ref) => ({ ref, status: 'active' }));

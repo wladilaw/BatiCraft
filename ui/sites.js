@@ -36,7 +36,7 @@ const Sites = (() => {
   }
 
   // Arrondi au centime par intervention confirmée, jamais sur le cumul hebdomadaire.
-  const labourCost = (slot) => (BigInt(slot.minutes) * BigInt(slot.rate) + 30n) / 60n;
+  const labourCost = (slot) => wasm.labour_cost(slot.minutes, BigInt(slot.rate));
   const confirmed = (site, slots) => slots.filter((s) => s.ref === site.ref && s.done);
   function summary(site, slots) {
     const cost = sum(site.expenses, expenseCost) + sum(confirmed(site, slots), labourCost);
@@ -200,35 +200,82 @@ const Sites = (() => {
     filter();
   }
 
-  function groupExpenses(expenses) {
+  // CHA-007. Aucun identifiant de poste n'est stocké dans une dépense.
+  // Conserver exclusivement les couples exacts et uniques sur l'ensemble du devis.
+  const pairKey = (name, unit) => JSON.stringify([name, unit]);
+  function quoteItems(q) {
+    const items = new Map();
+    for (const group of q.groups || []) {
+      if (group.option) continue;
+      for (const row of group.rows) {
+        if (row.option) continue;
+        const { name, unit } = row;
+        if (!label(name, 120) || name.trim() !== name || !label(unit, 20)) continue;
+        const key = pairKey(name, unit);
+        const planned = scaled(row.q, 3);
+        items.set(key, items.has(key) || planned <= 0n ? null : { name, unit, planned });
+      }
+    }
+    return items;
+  }
+
+  function quantityGap(qty, planned, unit) {
+    const diff = qty - planned;
+    if (!diff) return 'Écart nul';
+    const abs = diff < 0n ? -diff : diff;
+    const sign = diff < 0n ? '−' : '+';
+    const tenths = (abs * 1000n + planned / 2n) / planned;
+    const percent = tenths ? sign + fixed(tenths, 1).replace(/,0$/, '') : 'moins de 0,1';
+    return 'Écart ' + sign + quantity(abs) + ' ' + unit + ' (' + percent + ' %)';
+  }
+
+  function groupExpenses(expenses, items = new Map()) {
     const groups = new Map();
     for (const e of expenses) {
-      const key = JSON.stringify([e.label.trim().toLowerCase(), e.unit.trim().toLowerCase()]);
+      const key = pairKey(e.label.trim().toLowerCase(), e.unit.trim().toLowerCase());
       const line = groups.get(key) || { label: e.label, unit: e.unit, qty: 0n, cost: 0n };
+      // Le récapitulatif historique ignore la casse. Ne jamais rapprocher un cumul
+      // contenant plusieurs graphies d'une seule ligne du devis.
+      if (line.label !== e.label || line.unit !== e.unit) line.mixed = true;
       line.qty += BigInt(e.qty);
       line.cost += expenseCost(e);
       groups.set(key, line);
     }
-    return [...groups.values()];
+    return [...groups.values()].map((g) => {
+      const match = !g.mixed && items.get(pairKey(g.label, g.unit));
+      if (!match) return g;
+      return { ...g, planned: match.planned, gap: quantityGap(g.qty, match.planned, g.unit) };
+    });
   }
 
   function consumptions(site) {
     if (!site.expenses.length)
       return '<p class="siteBlank">Aucun achat saisi pour ce chantier.</p>';
-    const totals = groupExpenses(site.expenses);
+    const totals = groupExpenses(site.expenses, quoteItems(quoteOf(site.ref)));
     const sorted = site.expenses
       .map((e, i) => ({ e, i }))
       .sort((a, b) => compare(b.e.date, a.e.date) || b.i - a.i);
     return (
       '<details class="siteGroups"><summary>Quantités et coûts par désignation (' +
       totals.length +
-      ')</summary>' +
+      ')</summary><p class="siteCompare">Comparaison indicative avec un seul poste du devis hors options, à désignation et unité identiques, majuscules comprises. Vérifiez la correspondance. L’écart compare la quantité consommée à la quantité prévue, sans tenir compte des prix.</p>' +
       totals
         .map(
           (g) =>
-            '<div class="siteEntry"><span>' +
+            '<div class="siteEntry"><div>' +
             esc(g.label) +
-            '</span><span>' +
+            (g.planned
+              ? '<small>Prévu · ' +
+                quantity(g.planned) +
+                ' ' +
+                esc(g.unit) +
+                '</small><small class="' +
+                (g.qty > g.planned ? 'siteOver' : '') +
+                '">' +
+                esc(g.gap) +
+                '</small>'
+              : '<small>Aucun poste unique correspondant</small>') +
+            '</div><span>Consommé · ' +
             quantity(g.qty) +
             ' ' +
             esc(g.unit) +
@@ -564,9 +611,27 @@ const Sites = (() => {
   }
   function expense(site, i) {
     const e = site.expenses[i];
+    const items = [...quoteItems(quoteOf(site.ref)).values()].filter(Boolean);
+    const picker = items.length
+      ? '<label class="full">Reprendre un poste du devis (facultatif)<select id="siteFromQuote">' +
+        '<option value="">Désignation et unité uniquement</option>' +
+        items
+          .map(
+            (item, index) =>
+              '<option value="' +
+              index +
+              '">' +
+              esc(item.name + ' · ' + quantity(item.planned) + ' ' + item.unit) +
+              '</option>',
+          )
+          .join('') +
+        '</select><small>Postes uniques hors options. Saisissez la quantité consommée et le prix d’achat.</small></label>'
+      : '';
     ask(
       e ? 'Modifier la dépense' : 'Saisir une dépense',
-      '<div class="fields"><label class="full">Désignation<input id="siteLabel" maxlength="120" placeholder="Ex. Ciment" value="' +
+      '<div class="fields">' +
+        picker +
+        '<label class="full">Désignation<input id="siteLabel" maxlength="120" placeholder="Ex. Ciment" value="' +
         esc(e?.label || '') +
         '"></label>' +
         '<label>Quantité<input id="siteQty" inputmode="decimal" maxlength="17" value="' +
@@ -596,6 +661,16 @@ const Sites = (() => {
       $('sitePreview').textContent = 'Montant HT · ' + monetary(total);
     };
     modal.querySelector('.fields').oninput = preview;
+    if (items.length)
+      $('siteFromQuote').onchange = (e) => {
+        const item = items[e.target.value];
+        if (!item) return;
+        $('siteLabel').value = item.name;
+        $('siteUnit').value = item.unit;
+        e.target.value = '';
+        preview();
+        $('siteQty').focus();
+      };
     preview();
     $('siteLabel').focus();
   }
@@ -701,5 +776,5 @@ const Sites = (() => {
     }
     return true;
   }
-  return { validate, render, handle, summary, groupExpenses, gapText };
+  return { validate, render, handle, summary, groupExpenses, quoteItems, gapText };
 })();

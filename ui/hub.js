@@ -491,7 +491,7 @@ const Hub = (() => {
         'file',
         'Facturé HT',
         monetary(total(data.invoices, 'ht')),
-        'Cumul net des avoirs',
+        'À ce jour, net des avoirs',
         'green',
       ) +
       metric(
@@ -505,7 +505,7 @@ const Hub = (() => {
       metric(
         'deadlines',
         'clock',
-        'Reste à régler TTC',
+        'À encaisser TTC',
         monetary(total(data.dues, 'balance')),
         late.length ? monetary(total(late, 'balance')) + ' en retard' : 'Aucun retard confirmé',
         'amber',
@@ -813,6 +813,10 @@ const Hub = (() => {
     const key = el?.dataset.key;
     if (el?.closest?.('#hubMatches')) closePanel();
     switch (k) {
+      case 'new':
+        if (!portfolio) return false;
+        info('fresh');
+        break;
       case 'dashboard':
         dashboard();
         break;

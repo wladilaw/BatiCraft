@@ -156,3 +156,43 @@ test('Import · refuser les dépenses ambiguës, hors limites et sans unité', (
     assert.throws(() => sites.validate([row], [quote]), JSON.stringify(patch));
   }
 });
+
+test('CHA-007 · 8 unités prévues et 10 consommées, sans utiliser le prix de vente', () => {
+  const item = { name: 'Panneau', unit: 'u', q: '8', price: '80' };
+  const items = sites.quoteItems({
+    groups: [{ rows: [item, { ...item, option: true }] }, { option: true, rows: [item] }],
+  });
+  assert.deepEqual(Object.keys([...items.values()][0]).sort(), ['name', 'planned', 'unit']);
+  const panel = { ...expense, label: item.name, unit: item.unit };
+  const rows = [panel, { ...panel, qty: '4000' }];
+  const [total] = sites.groupExpenses(rows, items);
+  assert.equal(total.planned, 8000n);
+  assert.equal(total.qty, 10000n);
+  assert.equal(total.cost, 12000n);
+  assert.equal(total.gap, 'Écart +2 u (+25 %)');
+  assert.equal(sites.groupExpenses([panel], items)[0].gap, 'Écart −2 u (−25 %)');
+  assert.equal(sites.groupExpenses([{ ...panel, qty: '8000' }], items)[0].gap, 'Écart nul');
+});
+
+test('CHA-007 · exclure doublons, variantes de casse, unités distinctes et postes non saisissables', () => {
+  const item = { name: 'Ciment', unit: 'sac', q: '7,5', price: '12' };
+  const items = sites.quoteItems({ groups: [{ rows: [item] }] });
+  const duplicate = sites.quoteItems({
+    groups: [{ rows: [item] }, { rows: [{ ...item, price: '25' }] }],
+  });
+  const mixed = { ...expense, label: 'CIMENT' };
+  assert.equal(sites.groupExpenses([expense], items)[0].gap, 'Écart −1,5 sac (−20 %)');
+  assert.equal(sites.groupExpenses([expense], duplicate)[0].planned, undefined);
+  for (const rows of [
+    [mixed],
+    [expense, mixed],
+    [{ ...expense, unit: 'kg' }],
+    [{ ...expense, label: 'Ciment gris' }],
+  ]) {
+    assert.equal(sites.groupExpenses(rows, items)[0].planned, undefined);
+  }
+  assert.equal(
+    sites.quoteItems({ groups: [{ rows: [{ ...item, name: 'x'.repeat(121) }] }] }).size,
+    0,
+  );
+});

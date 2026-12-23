@@ -421,10 +421,11 @@ dialog,
   width: 10px;
   height: 10px;
   border-radius: 3px;
-  background: #12815e;
+  background: #087451;
 }
 .hubLegend span + span:before {
-  background: #99d9bd;
+  background: repeating-linear-gradient(135deg, #a8e3c9 0 3px, #88d1b3 3px 6px);
+  box-shadow: inset 0 0 0 1px #348065;
 }
 .hubPlot {
   position: relative;
@@ -462,13 +463,14 @@ dialog,
   position: absolute;
   right: 52%;
   border-radius: 5px 5px 1px 1px;
-  background: #12815e;
+  background: #087451;
   width: clamp(3px, 26%, 34px);
 }
 .hubBar > span:nth-child(2) {
   right: auto;
   left: 52%;
-  background: #99d9bd;
+  background: repeating-linear-gradient(135deg, #a8e3c9 0 3px, #88d1b3 3px 6px);
+  box-shadow: inset 0 0 0 1px #348065;
 }
 .hubBar b {
   position: absolute;
@@ -766,8 +768,7 @@ dialog,
 @media (prefers-reduced-motion: no-preference) {
   .hubMetric,
   .hubProjects button,
-  .hubAgenda button,
-  #side button {
+  .hubAgenda button {
     transition:
       background-color 140ms ease-out,
       border-color 140ms ease-out;

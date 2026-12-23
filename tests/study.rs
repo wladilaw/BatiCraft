@@ -184,3 +184,15 @@ fn dev_004_switch_finishes_in_the_quote() {
         );
     }
 }
+
+#[test]
+fn single_day_intervention_cost_rounds_each_shift_independently() {
+    use baticraft::study::intervention_cost;
+    assert_eq!(intervention_cost(0, 100), None);
+    assert_eq!(intervention_cost(1441, 100), None);
+    assert_eq!(intervention_cost(1440, u64::MAX), None);
+    assert_eq!(intervention_cost(60, u64::MAX), Some(u64::MAX));
+    assert_eq!(intervention_cost(30, 101), Some(51));
+    assert_eq!(intervention_cost(420, 2000), Some(14000));
+    assert_eq!(intervention_cost(60, 0), Some(0));
+}

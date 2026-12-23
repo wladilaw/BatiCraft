@@ -66,6 +66,20 @@ function atelier() {
         doc = docs[0];
       },
       data() { return JSON.parse(Sales.serialize()); },
+      previewInvoice(index) {
+        $('saleKind').value = 'invoice';
+        $('partyCode').value = 'CLI-01';
+        $('saleDate').value = $('firstDue').value = '2026-01-15';
+        $('dueCount').value = '1';
+        $('retentionRate').value = '0';
+        Sales.handle('transferIndex', { dataset: { key: String(index) } });
+        return $('salesError').textContent;
+      },
+      confirmInvoice() {
+        $('salesError').textContent = '';
+        Sales.handle('confirmSale');
+        return $('salesError').textContent;
+      },
       previewSingle(q) {
         privateTrial = portfolio = true;
         const value = { format: France.format(q), doc: q };
@@ -282,4 +296,85 @@ test('Premier démarrage · ne pas écraser le dossier créé dans un autre ongl
   assert.equal(a.localStorage.content, 'autre onglet');
   assert.equal(a.sales.serialize(), before);
   assert.equal(a.inDemo(), true);
+});
+
+test('Dossier-7 · vérifier l’entreprise avant le gel et avant la première facture, sans bloquer les brouillons', () => {
+  const a = atelier();
+  const first = a.quote(),
+    other = { ...a.quote('D2'), business: 'Autre entreprise' };
+  const old = { format: 'BatiCraft/Dossier-2', docs: [first, other], events: [invoice] };
+  a.load(old);
+  const oldJson = a.sales.serialize();
+  assert.throws(() => a.sales.saveOps({ sites: [a.site(other)], slots: [] }), /même entreprise/);
+  assert.equal(a.sales.serialize(), oldJson);
+  assert.equal(a.sales.locked(other), false);
+  a.sales.saveOps({ sites: [a.site(first)], slots: [] });
+  assert.equal(a.sales.locked(other), false);
+
+  const b = atelier();
+  b.load({ ...archive(b), docs: [first, other] });
+  const before = b.sales.serialize();
+  assert.match(b.previewInvoice(1), /même entreprise/);
+  assert.match(b.confirmInvoice(), /même entreprise/);
+  assert.equal(b.sales.snapshot().papers.size, 0);
+  assert.equal(b.sales.serialize(), before);
+  const incoming = { ...old, events: [{ ...invoice, quote: 'D2' }] };
+  assert.throws(() => b.sales.inspectArchive(incoming), /même entreprise/);
+  assert.throws(() => b.load({ ...b.data(), events: incoming.events }), /même entreprise/);
+  assert.equal(b.sales.serialize(), before);
+});
+
+test('Dossier-7 · contrôler le SIREN des seuls devis ayant un chantier ou une vente', () => {
+  const a = atelier();
+  const first = a.quote('D1', 4),
+    second = a.quote('D2', 4);
+  first.france.sellerId = '111111111';
+  second.france.sellerId = '222222222';
+  const qualified = {
+    ...invoice,
+    france: { performed: '', delay: -1, opposed: false, reception: '' },
+  };
+  const old = { format: 'BatiCraft/Dossier-4', docs: [first, second], events: [qualified] };
+  a.load(old);
+  assert.throws(() => a.sales.saveOps({ sites: [a.site(second)], slots: [] }), /SIREN/);
+  a.sales.saveOps({ sites: [a.site(first)], slots: [] });
+  assert.equal(a.sales.locked(second), false);
+  const both = { ...a.data(), events: [], sites: [a.site(first), a.site(second)] };
+  assert.throws(() => a.load(both), /SIREN/);
+  both.docs[1].france.sellerId = first.france.sellerId;
+  a.load(both);
+  assert.equal(a.sales.ops().sites.length, 2);
+});
+
+test('Dossier-7 · renuméroter uniquement les collisions entre chantiers, puis réimporter sans doublon', () => {
+  const a = atelier();
+  a.load({ ...archive(a), slots: [slot()] });
+  const second = archive(a, 'D2');
+  second.slots = [slot('D2')];
+  assert.throws(() => a.sales.inspectArchive(second), /Conflit/);
+  second.slots[0].date = '2026-01-21';
+  second.slots.push({ ...slot('D2', 'PL-2'), date: '2026-01-22' });
+  const untouched = JSON.stringify(second);
+  assert.ok(a.sales.inspectArchive(second));
+  a.sales.handle('restoreLedger');
+  assert.equal(JSON.stringify(second), untouched);
+  const ids = () => Array.from(a.sales.ops().slots, (s) => s.id);
+  assert.deepEqual(ids(), ['PL-1', 'PL-3', 'PL-2']);
+  const before = a.sales.serialize();
+  a.load(JSON.parse(before));
+  assert.ok(a.sales.inspectArchive(second));
+  a.sales.handle('restoreLedger');
+  assert.equal(a.sales.serialize(), before);
+  for (const delta of [
+    { time: '08:30' },
+    { date: '2026-01-25' },
+    { rate: '3000' },
+    { done: false },
+  ]) {
+    const changed = JSON.parse(untouched);
+    Object.assign(changed.slots[0], delta);
+    assert.throws(() => a.sales.inspectArchive(changed), /planning a changé/);
+    assert.equal(a.sales.serialize(), before);
+  }
+  assert.deepEqual(ids(), ['PL-1', 'PL-3', 'PL-2']);
 });

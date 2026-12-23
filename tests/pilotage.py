@@ -39,6 +39,9 @@ def check_portfolio(browser, url, errors, requests):
 
         # Contrôler une erreur de saisie puis la correction d'une consommation.
         click('siteAdd', '#siteDetail')
+        loc('#siteFromQuote').select_option(value='0')
+        assert loc('#siteLabel').input_value().startswith('Protection des sols')
+        assert loc('#sitePrice').input_value() == ''
         loc('#siteLabel').fill('Panneaux <essai>')
         loc('#siteUnit').fill('lot')
         loc('#siteQty').fill('4')
@@ -74,6 +77,9 @@ def check_portfolio(browser, url, errors, requests):
         click('planEdit', '#sales')
         loc('#planDate').fill('2026-03-06')
         loc('#planDone').check()
+        click('planSave')
+        assert 'Pointage futur' in loc('#planError').inner_text()
+        page.clock.set_fixed_time(datetime(2026, 3, 6, 12, tzinfo=timezone.utc))
         click('planSave')
         assert loc('.planCard').count() == 1
         assert 'Pointé' in loc('td[data-date="2026-03-06"] .planCard').inner_text()

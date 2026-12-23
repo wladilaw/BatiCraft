@@ -18,7 +18,7 @@ const Planning = (() => {
     String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
   const hours = (m) =>
     Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '');
-  const cost = (s) => (BigInt(s.minutes) * BigInt(s.rate) + 30n) / 60n;
+  const cost = (s) => wasm.labour_cost(s.minutes, BigInt(s.rate));
   const shift = (date, n) => new Date(Date.parse(date) + n * 86400000).toISOString().split('T')[0];
   const week = (date) => {
     check(isDate(date), 'Sélectionnez une date valide.');
@@ -395,6 +395,10 @@ const Planning = (() => {
     const ops = Sales.ops();
     if (slot && !slot.id) slot.id = nextId(ops.slots);
     const next = replace(ops, slot, editId);
+    check(
+      !slot?.done || slot.date <= day(),
+      'Pointage futur impossible. Décochez les heures réalisées ou choisissez une date passée ou du jour.',
+    );
     Sales.saveOps(next);
     if (!$('planWeek')) {
       group = 'person';
