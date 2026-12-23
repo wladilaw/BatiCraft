@@ -18,6 +18,8 @@ const Workspaces = (() => {
     client: 'Client',
     title: 'Chantier',
     site: 'Lieu',
+    ht: 'Total HT',
+    ttc: 'Total TTC',
     state: 'État',
   };
   const names = Object.keys(columns);
@@ -162,14 +164,19 @@ const Workspaces = (() => {
       'Appliquer',
     );
   }
-  function filter(rows, p, search, status) {
+  function filter(rows, p, search, status, value = () => null) {
     const q = search.trim().toLocaleLowerCase('fr');
     const visible = rows
       .map((d, i) => ({ d, i, state: status(d) }))
       .filter(({ d, state }) =>
         [d.ref, d.title, d.client, d.site, state].join(' ').toLocaleLowerCase('fr').includes(q),
       );
-    const field = (x) => (p.sort === 'state' ? x.state : x.d[p.sort]);
+    const field = (x) =>
+      p.sort === 'state'
+        ? x.state
+        : ['ht', 'ttc'].includes(p.sort)
+          ? String(value(x.d)?.[p.sort] ?? -1n)
+          : x.d[p.sort];
     return visible.sort(
       (a, b) =>
         (p.descending ? -1 : 1) *
@@ -177,49 +184,6 @@ const Workspaces = (() => {
           ? a.i - b.i
           : field(a).localeCompare(field(b), 'fr', { numeric: true })),
     );
-  }
-  function quotes() {
-    const p = load();
-    show(
-      'Devis clients',
-      '<div class="workFilters"><input type="search" id="filterDoc" maxlength="140" placeholder="Numéro, chantier ou client" aria-label="Filtrer les devis" value="' +
-        esc(p.query) +
-        '">' +
-        btn('viewEdit', 'Ma vue · ' + p.profile, 'menu', 'btn') +
-        '</div><div id="results"></div>',
-      'new',
-      'Nouveau devis',
-      true,
-    );
-    const update = () => {
-      const found = filter(docs, p, $('filterDoc').value, (d) =>
-        Sales.locked(d) ? 'Verrouillé' : 'Brouillon',
-      );
-      $('results').innerHTML = found.length
-        ? grid(
-            [...p.columns.map((k) => columns[k]), ''],
-            found.map(({ d, i, state }) => [
-              ...p.columns.map((k) =>
-                k === 'ref'
-                  ? btn('switch', d.ref, '', '', 'data-idx="' + i + '"')
-                  : k === 'date'
-                    ? dateText(d.date)
-                    : esc(k === 'state' ? state : d[k]),
-              ),
-              btn(
-                'transferIndex',
-                Sales.snapshot().chains.has(d.ref) ? 'Pièces' : 'Transférer',
-                '',
-                '',
-                'data-key="' + i + '"',
-              ),
-            ]),
-          )
-        : '<p class="empty">Aucun devis ne correspond à ce filtre.</p>';
-    };
-    $('filterDoc').oninput = update;
-    update();
-    $('filterDoc').focus();
   }
   function handle(k, el) {
     try {
@@ -256,12 +220,9 @@ const Workspaces = (() => {
                 };
           write(value);
           refresh();
-          quotes();
+          Quotes.directory();
           break;
         }
-        case 'favoriteQuotes':
-          quotes();
-          break;
         default:
           return false;
       }
@@ -271,5 +232,5 @@ const Workspaces = (() => {
     }
     return true;
   }
-  return { handle, refresh, quotes, selected, slot, localKey, current, main, filter };
+  return { handle, refresh, view: load, columns, selected, slot, localKey, current, main, filter };
 })();

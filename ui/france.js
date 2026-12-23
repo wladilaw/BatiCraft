@@ -70,7 +70,7 @@ const France = (() => {
   Object.assign(labels, Consumer.labels, Acceptance.labels);
   Object.assign(choices, Consumer.choices, Acceptance.choices);
   const format = (q) =>
-    q.letterhead || q.deductions?.length || q.groups?.some(g=>g.rows.some(r=>r.variants?.length)) ? 'BatiCraft/5' :
+    q.letterhead || q.corrects || q.deductions?.length || q.groups?.some(g=>g.rows.some(r=>r.variants?.length)) ? 'BatiCraft/5' :
     q.france?.contract?.process ? 'BatiCraft/4' : q.france?.contract ? 'BatiCraft/3' : q.france ? 'BatiCraft/2' : 'BatiCraft/1';
   // Contrôle de saisie de l'Insee. Ne valide ni l'attribution ni l'activité.
   function validSiren(id) {
@@ -119,6 +119,8 @@ const France = (() => {
   }
   function copy(doc, ref, date) {
     const next = { ...JSON.parse(JSON.stringify(doc)), ref, date };
+    delete next.corrects;
+    delete next.tracking;
     if (next.france) resetTerms(next.france);
     return next;
   }

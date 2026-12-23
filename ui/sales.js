@@ -19,10 +19,14 @@ const Sales = (() => {
   const supplyFormat = 'BatiCraft/Dossier-8';
   const extendedFormat = 'BatiCraft/Dossier-9';
   const extended = (q) =>
-    !!(q.letterhead || q.deductions?.length || q.groups?.some((g) => g.rows.some((r) => r.variants?.length)));
+    !!(q.letterhead || q.corrects || q.deductions?.length || q.groups?.some((g) => g.rows.some((r) => r.variants?.length)));
   const needsExtended = (rows, log, purchases) =>
     rows.some(extended) ||
-    log.some((e) => Object.hasOwn(e, 'deduction') || Object.hasOwn(e, 'preDeposit')) ||
+    log.some(
+      (e) =>
+        ['withdraw', 'version', 'dispatch'].includes(e.op) ||
+        ['deduction', 'preDeposit', 'full', 'replaces'].some((k) => Object.hasOwn(e, k)),
+    ) ||
     purchases.some((e) => ['preDeposit', 'dropDeposit'].includes(e?.op));
   const formats = [
     standardFormat,
@@ -101,6 +105,8 @@ const Sales = (() => {
   const late = (d) => d.balance > 0n && !d.pending && d.date < day();
   function status(inv) {
     if (inv.voided) return tag('Annulée');
+    if (inv.replacedBy) return tag('Remplacée');
+    if (inv.canceled) return tag('Annulée par avoir');
     if (inv.kind === 'reversal') return tag('Contrepassé');
     if (inv.kind === 'credit')
       return inv.balance ? tag('Disponible', 'partial') : tag('Imputé', 'ok');
@@ -110,16 +116,17 @@ const Sales = (() => {
       return tag('Retenue seule');
     return inv.paid ? tag('Partielle', 'partial') : tag('À régler');
   }
-  function next(prefix) {
+  function next(prefix, reserved = new Set()) {
     let n = 1,
       ref;
     do {
       ref = prefix + '-' + day().slice(0, 4) + '-' + String(n++).padStart(4, '0');
-    } while (book.refs.has(ref));
+    } while (book.refs.has(ref) || reserved.has(ref));
+    reserved.add(ref);
     return ref;
   }
   function partyOf(q) {
-    const chain = book.chains.get(q.ref);
+    const chain = book.chains.get(q.ref) || book.carried.get(q.ref);
     if (chain) return chain.party;
     const same = [...book.accounts].filter(
       ([key, name]) => name === q.client.trim() && book.identities.get(key) === France.identity(q),
@@ -347,7 +354,7 @@ const Sales = (() => {
     operations = ops;
     return rows;
   }
-  function snapshot() {
+  function dossier() {
     // Un ancien lecteur ne doit jamais enregistrer un dossier en perdant son planning.
     const v9 = needsExtended(docs, events, supply?.log || []);
     if (supply?.log.length || v9)
@@ -370,8 +377,8 @@ const Sales = (() => {
             : standardFormat;
     return { format, docs, events };
   }
-  const serialize = () => JSON.stringify(snapshot());
-  const storage = () => JSON.stringify(pack(snapshot()));
+  const serialize = () => JSON.stringify(dossier());
+  const storage = () => JSON.stringify(pack(dossier()));
   function backup() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([serialize()], { type: 'application/json' }));
@@ -575,6 +582,7 @@ const Sales = (() => {
       ) ||
       supply?.deliveries?.sources.has(q.ref) ||
       book?.chains.has(q.ref) ||
+      book?.successors.has(q.ref) ||
       operations.sites.some((site) => site.ref === q.ref)
     );
   }
@@ -602,7 +610,9 @@ const Sales = (() => {
       $('redo').disabled = true;
     }
     const chain = book?.chains.get(doc.ref);
-    const related = [...(book?.papers.values() || [])].filter((x) => x.quote.ref === doc.ref);
+    const related = [...(book?.papers.values() || [])].filter(
+      (x) => x.quote.ref === doc.ref || book.advancesOf(doc.ref).includes(x),
+    );
     $('transferButton').textContent = chain?.final
       ? 'Voir la facture'
       : chain?.progress
@@ -631,8 +641,9 @@ const Sales = (() => {
         dateText(approved.date) +
         ' · Devis verrouillé.'
       : hasSite
-        ? 'Ce devis et ses mentions sont verrouillés par le chantier. Dupliquez le devis pour le modifier.'
-        : 'Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.';
+        ? 'Ce devis et ses mentions sont verrouillés par le chantier.'
+        : 'Devis verrouillé par une pièce de vente ou de livraison.';
+    if (typeof Versions !== 'undefined') Versions.banner(doc, !!frozen);
     $('invoiceCount').textContent = book?.papers.size || 0;
     if (typeof Advances !== 'undefined') Advances.refresh(doc, chain);
   }
@@ -686,15 +697,29 @@ const Sales = (() => {
     if (supply?.approvals.size) Paperwork.dates(supply, candidate);
     return candidate;
   }
-  function commit(e) {
-    const nextEvents = [...events, e],
-      candidate = previewEvents(nextEvents);
-    const problem = receiptIssue(candidate, e);
-    check(!problem, problem);
-    const old = events;
-    events = nextEvents;
+  // Toutes les écritures d’une même décision sont enregistrées, ou aucune.
+  function record(list, relink = false) {
+    const was = { events, supply },
+      all = [...events, ...list],
+      candidate = previewEvents(all);
+    for (const e of list) {
+      const problem = receiptIssue(candidate, e);
+      check(!problem, problem);
+    }
+    // Une facture reprise ou un devis remplacé peut être cité par un achat, un
+    // dépôt ou une revue du cabinet. Le dossier doit rester lisible au prochain départ.
+    if (relink)
+      supply = Supply.replay(
+        supply?.log || [],
+        operations.sites,
+        docs,
+        undefined,
+        candidate,
+        operations.slots,
+      );
+    events = all;
     if (!storeDoc()) {
-      events = old;
+      ({ events, supply } = was);
       storeDoc();
       throw Error(
         'Enregistrement impossible. Vérifiez le stockage du navigateur et les autres onglets. Aucune opération validée.',
@@ -704,6 +729,9 @@ const Sales = (() => {
     past = [];
     future = [];
     closePanel();
+  }
+  function commit(e) {
+    record([e]);
     render();
   }
   function navigate(key) {
@@ -824,12 +852,15 @@ const Sales = (() => {
       return;
     }
     activeQuote = q;
-    const date = maxDate(day(), q.date, chain?.last || '');
-    const kinds = chain?.progress ? ['progress'] : ['invoice', 'deposit', 'progress'];
+    const correction = Versions.correction(q);
+    const date = maxDate(day(), q.date, (chain || book.carried.get(q.ref))?.last || '', correction?.since || '');
+    const kinds = chain?.progress ? ['progress'] : correction ? ['invoice'] : ['invoice', 'deposit', 'progress'];
     if (chain?.progress) kind = 'progress';
+    if (correction) kind = 'invoice';
     dialog(
-      'Transférer le devis ' + q.ref,
-      '<p class="contextLine">' +
+      correction ? 'Facturer la correction de ' + correction.invoice.ref : 'Transférer le devis ' + q.ref,
+      (correction ? Versions.explain(correction) : '') +
+        '<p class="contextLine">' +
         esc(q.client) +
         ' · ' +
         esc(q.title) +
@@ -842,19 +873,19 @@ const Sales = (() => {
         ) +
         inp('saleRef', 'N° de pièce') +
         inp('saleDate', 'Date de pièce', date, 'date') +
-        inp('partyCode', 'Code tiers', partyOf(q), 'text', chain ? 'readonly' : '') +
+        inp('partyCode', 'Code tiers', partyOf(q), 'text', chain || book.carried.has(q.ref) ? 'readonly' : '') +
         '</div>' +
         '<div id="saleFields" class="saleFields"></div><div id="saleDeduction" hidden>' +
         invoiceDeduction(q) + '</div><div id="saleReview"></div>' +
         (!locked(q) ? action('agreement', 'Consigner un accord avant le transfert', q.ref) : '') +
-        '<p class="notice">Simulation locale. La validation fige cette pièce et verrouille son devis. Vous pourrez dupliquer le devis pour le modifier.</p>',
+        '<p class="notice">Simulation locale. La validation fige cette pièce et verrouille son devis. Une erreur se corrige ensuite avec le bouton « Corriger » de la facture.</p>',
       'confirmSale',
-      'Valider le transfert',
+      correction ? 'Remplacer la facture' : 'Valider le transfert',
     );
     const draw = () => {
       const type = $('saleKind').value;
       $('saleRef').value = next({ invoice: 'FA', progress: 'ST', deposit: 'AC' }[type]);
-      const takes = chain?.advances.some((x) => !x.voided);
+      const takes = (chain?.advances || book.advancesOf(q.ref)).some((x) => !x.voided);
       $('saleFields').innerHTML =
         type === 'deposit'
           ? money('depositAmount', 'Acompte versé TTC (€)') +
@@ -984,7 +1015,7 @@ const Sales = (() => {
     $('salesError').textContent = '';
     try {
       const e = saleEntry(),
-        previewBook = previewEvents([...events, e]),
+        previewBook = previewEvents([...events, ...Versions.batch(activeQuote, e)]),
         inv = previewBook.papers.get(e.ref);
       const cashIssue = previewBook.receipts.get(e.ref)?.cashIssue;
       check(!cashIssue, cashIssue);
@@ -1006,7 +1037,11 @@ const Sales = (() => {
               ? line('Retenue différée', inv.retained) +
                 line('Hors retenue', inv.due - inv.retained, 'grand')
               : line('Net à payer', inv.due, 'grand'))) +
+        (inv.replaces && inv.paid
+          ? line('Déjà réglé sur ' + inv.replaces.ref, inv.paid) + line('Reste à payer', inv.balance, 'grand')
+          : '') +
         '</div>' +
+        Versions.refund(previewBook, inv) +
         (inv.dues.length
           ? data(
               ['Échéance', 'Date', 'Montant TTC'],
@@ -1142,19 +1177,8 @@ const Sales = (() => {
     );
   }
   function commitStage(items) {
-    const was = events;
-    const all = [...events, ...items];
-    const candidate = previewEvents(all);
-    events = all;
-    if (!storeDoc()) {
-      events = was;
-      throw Error('Aucune situation enregistrée. Vérifiez le stockage local.');
-    }
-    book = candidate;
-    past = [];
-    future = [];
+    record(items);
     refreshLock();
-    closePanel();
   }
   function orderedDues() {
     return [...book.dues.values()].sort(
@@ -1187,6 +1211,7 @@ const Sales = (() => {
           ['paid', 'Soldées'],
           ['credit', 'Avoirs'],
           ['deposit', 'Acomptes'],
+          ...(book.dropped.length ? [['dropped', 'Reprises avant envoi']] : []),
         ]
       : payments
         ? [
@@ -1291,7 +1316,26 @@ const Sales = (() => {
           .includes(q);
       const total = (label, n) => '<span>' + label + ' <b>' + monetary(n) + '</b></span>';
       let html, foot, n;
-      if (invoices) {
+      if (invoices && state === 'dropped') {
+        const list = book.dropped
+          .slice()
+          .reverse()
+          .filter((e) => (e.source + ' ' + e.client + ' ' + e.quote).toLowerCase().includes(q));
+        html = data(
+          ['Facture', 'Émise le', 'Reprise le', 'Devis', 'Client', 'TTC', 'Motif'],
+          list.map((e) => [
+            esc(e.source),
+            dateText(e.issued),
+            dateText(e.date),
+            esc(e.quote),
+            esc(e.client),
+            monetary(e.amount),
+            esc(e.reason),
+          ]),
+        );
+        foot = '<span>Factures corrigées avant leur envoi. Elles ne comptent dans aucun total.</span>';
+        n = list.length;
+      } else if (invoices) {
         const list = [...book.papers.values()]
           .reverse()
           .filter(
@@ -1475,8 +1519,10 @@ const Sales = (() => {
     if (!inv) return;
     openArea('invoices', inv.label + ' ' + ref + ' · ' + inv.quote.client);
     selected = ref;
+    // Un acompte repris par une nouvelle version suit le devis qui le porte.
     const q = inv.quote,
-      chain = book.chains.get(q.ref),
+      home = inv.kind === 'deposit' ? book.holder(inv) : q.ref,
+      chain = book.chains.get(home),
       credit = inv.kind === 'credit';
     const retentionDue = inv.dues.find((d) => d.retained && d.balance);
     const tools =
@@ -1489,24 +1535,27 @@ const Sales = (() => {
         : '') +
       action('delivery', 'Livraisons client', ref, 'btn', 'truck') +
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
+      (inv.voided || inv.canceled
+        ? ''
+        : action('invoiceMail', inv.sent && inv.dues.some(late) ? 'Relancer' : 'Envoyer', ref, 'btn', 'upload')) +
       (retentionDue && retentionDue.balance === inv.balance
         ? action('payDue', 'Régler la retenue', retentionDue.id, 'btn primary')
         : inv.dues.length && inv.balance
           ? action('settle', 'Régler', ref, 'btn primary')
           : '') +
+      Versions.button(inv) +
       (inv.kind === 'deposit' &&
       !inv.voided &&
-      !chain.progress &&
       !book.receipts.get(ref).bank &&
-      chain.advances.filter((a) => !a.voided).at(-1) === inv
+      book.advancesOf(home).at(-1) === inv
         ? action('reverseDeposit', 'Annuler par avoir', ref)
         : '') +
       (inv.dues.length && inv.credited < inv.due
         ? action('newCredit', 'Créer un avoir', ref)
         : '') +
       (credit && inv.balance ? action('applyCredit', 'Imputer l’avoir', ref, 'btn primary') : '') +
-      (!chain.final && ['progress', 'deposit'].includes(inv.kind)
-        ? action('continueSale', chain.progress ? 'Situation suivante' : 'Facturer le solde', ref)
+      (!chain?.final && !inv.voided && ['progress', 'deposit'].includes(inv.kind)
+        ? action('continueSale', chain?.progress ? 'Situation suivante' : 'Facturer le solde', ref)
         : '');
     const tabs = [
       ['head', 'En-tête'],
@@ -1547,11 +1596,15 @@ const Sales = (() => {
             ['Date', dateText(inv.date)],
             ['Devis initial', esc(q.ref)],
             ['Pièce liée', inv.source ? link(inv.source) : '—'],
+            ...(inv.replaces ? [['Remplace', link(inv.replaces.ref) + ' du ' + dateText(inv.replaces.date)]] : []),
+            ...(inv.replacedBy ? [['Remplacée par', link(inv.replacedBy)]] : []),
+            ...(home !== q.ref ? [['Acompte repris sur', esc(home)]] : []),
             ['Motif', esc(inv.reason || '—')],
+            ['Envois', (inv.sent || []).map((x) => dateText(x.date) + (x.to ? ' · ' + esc(x.to) : '')).join('<br>') || 'Aucun envoi noté'],
           ],
         ) +
         France.paper(q, inv) +
-        '<p>Pièce de simulation figée après validation. Vous pouvez modifier une copie du devis.</p>';
+        '<p>Pièce de simulation figée après validation. Le bouton « Corriger » la remplace sans ressaisie.</p>';
     if (tab === 'lines')
       content =
         note +
@@ -1876,7 +1929,13 @@ const Sales = (() => {
         : op === 'reversal'
           ? 'Annuler l’acompte par avoir'
           : 'Créer un avoir';
-    const date = maxDate(day(), r.date, op === 'reversal' ? book.chains.get(r.quote.ref).last : '');
+    const date = maxDate(
+      day(),
+      r.date,
+      op === 'reversal'
+        ? (book.chains.get(book.holder(r)) || book.carried.get(book.holder(r)))?.last || ''
+        : '',
+    );
     dialog(
       label + ' · ' + ref,
       '<div class="saleFields">' +
@@ -1908,7 +1967,7 @@ const Sales = (() => {
     };
     if (op !== 'void') {
       e.party = i.party;
-      e.quote = i.quote.ref;
+      e.quote = op === 'reversal' ? book.holder(i) : i.quote.ref;
     }
     if (op === 'credit') e.amount = minor('adjAmount');
     if (draft.returnRef) e.returnRef = draft.returnRef;
@@ -1990,12 +2049,16 @@ const Sales = (() => {
         case 'deposit':
           transfer(doc, 'deposit');
           break;
-        case 'continueSale':
-          transfer(book.papers.get(key).quote);
+        case 'continueSale': {
+          const paper = book.papers.get(key);
+          transfer(paper.kind === 'deposit' ? docs.find((q) => q.ref === book.holder(paper)) : paper.quote);
           break;
+        }
         case 'confirmSale': {
-          const e = saleEntry();
-          commit(e);
+          const e = saleEntry(),
+            list = Versions.batch(activeQuote, e);
+          record(list, list.length > 1);
+          render();
           detail(e.ref);
           break;
         }
@@ -2169,6 +2232,9 @@ const Sales = (() => {
     postSupply,
     saveOps,
     snapshot: () => book,
+    record,
+    next,
+    preview: (list) => previewEvents([...events, ...list]),
     onscreen: () => screen,
     active: () => !!screen,
   };

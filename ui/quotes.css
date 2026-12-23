@@ -1,0 +1,18 @@
+/* DEV-022 / DEV-023 · Liste, suivi et envoi des devis */
+.quoteFilters { grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr)) }
+#results td { vertical-align:middle }
+#results :is(td,th):nth-last-child(-n+2) { text-align:left }
+.quoteActions { display:flex;justify-content:flex-end;gap:14px;white-space:nowrap }
+.quoteHead { display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600 }
+.quoteSteps { margin:0 0 18px;padding:0;list-style:none;border-top:1px solid var(--line) }
+.quoteSteps li { display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line) }
+.quoteSteps b { font-weight:400;color:var(--muted) }
+.btn.danger { color:#a5281b;border-color:#e2b6b0 }
+.mailModal { width:min(680px,96vw) }
+.mailForm { display:grid;gap:12px }
+.mailForm textarea { width:100%;font:inherit;line-height:1.5;resize:vertical }
+.mailSteps { display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:10px 26px;margin:18px 0 0;padding:0 0 0 20px }
+.mailSteps small { display:block;max-width:210px;margin-top:6px;color:var(--muted) }
+@media (max-width:680px) {
+  .quoteFilters,.mailSteps { grid-template-columns:minmax(0,1fr) }
+}

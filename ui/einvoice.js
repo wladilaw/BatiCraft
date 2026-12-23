@@ -29,7 +29,10 @@ const Einvoice = (() => {
       'Choisissez une facture client ou une situation.',
     );
     const events = inventory.filings.filter((e) => e.invoice === inv.ref);
-    const card = inventory.contacts.get(inv.quote.ref);
+    // La fiche du devis d’origine sert à ses versions tant qu’elles n’ont pas la leur.
+    const card =
+      inventory.contacts.get(inv.quote.ref) ||
+      inventory.contacts.get(Sales.snapshot()?.root?.(inv.quote.ref));
     const address = events[0] || card;
     return {
       inv,

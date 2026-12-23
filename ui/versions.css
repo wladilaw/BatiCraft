@@ -1,0 +1,12 @@
+/* FAC-018 / FAC-019 · Correction d’une facture et versions de devis */
+#quoteWarning:not([hidden]) { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px }
+.fixTools { display:flex;flex-wrap:wrap;gap:8px }
+.fixSet { margin:0 0 16px;padding:0;border:0 }
+.fixSet legend { margin-bottom:10px;font-weight:600 }
+.fixChoice { display:flex;gap:12px;margin-bottom:8px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;cursor:pointer }
+.fixChoice:has(input:checked) { border-color:#0b6b4c;background:#f1f8f5 }
+.fixChoice input { width:auto;margin-top:3px;flex:none }
+.fixChoice b { display:block;margin-bottom:2px }
+.fixChoice span { font-size:13px;color:var(--muted) }
+.fixChoice b { font-size:14px;color:var(--ink) }
+.fixChoice.off { cursor:default;opacity:.6 }

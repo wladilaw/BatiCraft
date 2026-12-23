@@ -50,7 +50,7 @@ function documentHeading(q, inv, agreed=false) {
      '<div class="lh-meta"><div class="lh-identity"><h2>'+esc(label)+' <span>'+esc(ref)+'</span></h2>'+
      line(q.title,'lh-title')+
      '<div class="lh-dates">'+line((inv?'Émise le ':'Établi le ')+date)+
-     (inv?'':line(q.validity&&'Validité : '+q.validity))+
+     (inv?'':line(q.validity&&'Validité : '+q.validity+documentExpiry(q)))+
      line(q.site&&q.site!==buyer&&'Lieu des travaux : '+q.site)+
      line(inv&&'Selon devis '+q.ref)+line(inv?.source&&'Pièce liée : '+inv.source)+
      line(f.order&&'Commande : '+f.order)+'</div>'+
@@ -65,6 +65,11 @@ function documentRunningHead(q,inv,cols) {
   return custom+'<tr class="lh-running"><th colspan="'+cols+'"><div>'+
     '<span>'+esc(q.business)+'</span><span>'+esc(documentTitle(q,inv))+
     (documentOwned(q)&&!inv?'':' · Simulation')+'</span></div></th></tr>';
+}
+// « 30 jours » devient aussi une date, plus claire pour le client.
+function documentExpiry(q) {
+  const end=typeof Quotes==='undefined'?'':Quotes.expiry(q);
+  return end&&!q.validity.includes('/')?', jusqu’au '+dateText(end):'';
 }
 // Nom du fichier PDF et thème de la pièce, posés sur la page imprimée.
 function documentAttributes(q,inv) {

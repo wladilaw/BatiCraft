@@ -57,7 +57,7 @@
 <div id="tourNotice" hidden><span><b>Démonstration</b> · Données fictives, modifications temporaires</span><button data-act="hubStart">Mon dossier local <i data-icon="right"></i></button></div>
 <div id="trialNotice" role="status" hidden><strong>Essai privé</strong> · Aucune sauvegarde locale. Vos modifications seront perdues au rechargement ou à la fermeture de cet onglet. Les exports restent en clair.</div>
 <main id="workspace">
-<div id="quoteWarning" hidden>Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.</div>
+<div id="quoteWarning" role="status" hidden></div>
 <div id="tabs" aria-label="Parties du devis">
 <button data-act="tab" data-view="head">En-tête</button>
 <button data-act="tab" data-view="lines" aria-pressed="true">Lignes</button>
@@ -111,6 +111,8 @@
 <button id="transferButton" data-act="transferQuote" class="btn" title="Transférer le devis (F6)">Transférer</button>
 <button class="btn" data-act="save" title="Enregistrer une copie JSON"><i data-icon="download"></i>Enregistrer</button>
 <button class="btn" data-act="preview"><i data-icon="print"></i>Imprimer</button>
+<button class="btn" data-act="quoteMail" title="Préparer l’e-mail au client et noter l’envoi"><i data-icon="upload"></i>Envoyer</button>
+<button class="btn" data-act="quoteFollow" title="Envoi, relances, réponse du client">Suivi</button>
 <button class="btn" data-act="info">Propriétés</button>
 <button class="btn" data-act="sections">Tranches</button>
 <button class="btn" data-act="hubSite">Chantier</button>
