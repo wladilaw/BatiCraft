@@ -37,7 +37,7 @@ def check_general(browser, url, errors, requests):
         assert '24550,35€D' == value('#glBalance'), value('#glBalance')
         assert loc('#glRows [data-line]').count() == 20
         fit()
-        page.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'atelier.png', full_page=True)
+        page.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'grand-livre.png', full_page=True)
         loc('#glIssues summary').click()
         assert 'FA-001' in loc('#glIssues').inner_text()
         loc('#glIssues [data-act=cabBuy][data-key=FA-001]').click()

@@ -34,6 +34,9 @@ from lettrage import check_matching
 from etats_generaux import check_statements
 from controle_fec import check_fec
 from paiements_ttc import check_ttc
+from immobilisations import check_assets
+from controle_tva import check_vat_control
+from cloture import check_closing
 
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
@@ -112,7 +115,8 @@ def check(browser):
     requests = []
     # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
     failures = []
-    for scenario in (check_general, check_matching, check_statements, check_fec, check_ttc,
+    for scenario in (check_closing, check_assets, check_vat_control,
+                     check_general, check_matching, check_statements, check_fec, check_ttc,
                      check_cabinet, check_reconcile, check_journals, check_measures, check_einvoice, check_folders,
                      check_service, check_sections, check_progress, check_delivery,
                      check_paperwork, check_adjust, check_reports, check_field):

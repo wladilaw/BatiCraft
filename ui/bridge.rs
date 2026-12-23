@@ -215,6 +215,11 @@ pub extern "C" fn allocation(remaining_payment: i64, due: i64) -> i64 {
 }
 
 #[no_mangle]
+pub extern "C" fn deferred(amount: i64, start: i32, end: i32, cutoff: i32) -> i64 {
+    baticraft::cutoff::deferred(amount, start, end, cutoff).unwrap_or(ERROR)
+}
+
+#[no_mangle]
 pub extern "C" fn prorata(amount: i64, before: i64, after: i64, base: i64) -> i64 {
     billing::prorata(amount, before, after, base).unwrap_or(ERROR)
 }

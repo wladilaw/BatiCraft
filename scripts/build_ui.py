@@ -60,7 +60,7 @@ def assemble():
                          "metre.css", "einvoice.css", "service.css", "workspaces.css", "sections.css",
                          "fulfilment.css", "progress.css", "adjust.css", "reports.css", "field.css",
                          "reconcile.css", "cabinet.css", "general.css",
-                         "statements.css", "matching.css", "fec.css")
+                         "statements.css", "matching.css", "fec.css", "closing.css", "assets.css", "vat-control.css", "cutoff.css")
         ),
         "{{SCRIPT}}": "\n".join(
             (UI / name).read_text(encoding="utf-8")
@@ -72,7 +72,8 @@ def assemble():
                          "fulfilment.js", "progress.js", "adjust.js", "paperwork.js", "reports.js", "field.js",
                          "postings.js", "aged.js", "reconcile.js", "practice.js", "cab-pack.js",
                          "cabinet.js", "general.js", "matching.js", "statements.js",
-                         "fec.js", "general-ui.js", "app.js")
+                         "fec.js", "general-ui.js", "assets.js", "vat-control.js", "carry.js",
+                         "cutoff.js", "closing.js", "closing-ui.js", "app.js")
         ),
         "{{WASM}}": base64.b64encode(WASM.read_bytes()).decode("ascii"),
     }

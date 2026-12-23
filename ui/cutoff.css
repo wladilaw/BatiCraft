@@ -1,0 +1,39 @@
+.coWrap, .coPanel {
+  display:grid;
+  min-width:0;
+  grid-template-columns:minmax(0,1fr);
+  gap:16px;
+  overflow-wrap:anywhere;
+}
+.coPanel { padding:20px;font-size:13px }
+.coPanel h3, .coPanel p { margin:0 }
+.coPanel h3 { font-size:17px;font-weight:650;letter-spacing:-.02em }
+.coPanel p, .coPanel small { color:#4f6562;line-height:1.55 }
+.coPanel small { display:block;font-size:12px }
+.coHead, .coHistoryRow, .coCheck { display:flex;align-items:center;gap:12px;flex-wrap:wrap }
+.coHead, .coHistoryRow { justify-content:space-between }
+.coFields,.coMetrics { display:grid;gap:14px;grid-template-columns:minmax(0,2fr) repeat(2,minmax(150px,1fr)) }
+.coFields label { min-width:0;font-weight:600 }
+.coFields input, .coFields select { display:block;margin-top:6px;max-width:100%;width:100%;min-width:0;font-weight:400 }
+.coMetrics { background:#e9f6f0;color:#09583e;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:8px;padding:18px }
+.coMetrics strong { display:block;font-size:clamp(17px,2.1cqi,26px);font-weight:650;letter-spacing:-.03em;margin-top:3px;font-variant-numeric:tabular-nums }
+.coMetrics small { color:inherit }
+#coPreview, .coPair { display:grid;gap:10px;grid-template-columns:minmax(0,1fr) }
+.coPair { border-left:3px solid #218566;padding:4px 12px;font-weight:560 }
+.coPanel .coHint { padding:10px 12px;background:#fff3dd;color:#7a4d10;border-radius:6px }
+.coCheck { flex-wrap:nowrap }
+.coPanel .coCheck input { flex:none;width:17px;min-height:17px;margin:0 }
+.coPanel #coError { color:#aa3026 }
+.coPanel #coError:empty { display:none }
+.coHistoryRow { border-top:1px solid var(--hub-stroke);padding-top:12px }
+.coHistoryRow div:last-child { text-align:end }
+@container hub (max-width:700px) {
+  .coPanel { padding:14px }
+  .coFields { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+  .coFields label:first-child { grid-column:1/-1 }
+  .coMetrics { gap:8px;padding:14px }
+}
+@container hub (max-width:480px) {
+  .coFields,.coMetrics { grid-template-columns:minmax(0,1fr) }
+  .coHistoryRow div:last-child { text-align:start }
+}

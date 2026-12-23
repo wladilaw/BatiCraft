@@ -317,6 +317,11 @@ import "./matching.mjs";
 import "./statements.mjs";
 import "./fec.mjs";
 import "./paiements_ttc.mjs";
+import "./assets.mjs";
+import "./carry.mjs";
+import "./vat_control.mjs";
+import "./closing.mjs";
+import "./cutoff.mjs";
 
 test("CHA-002 · coût du pointage arrondi par intervention sans heures décimales", () => {
   const { labour_cost } = instance.exports;
