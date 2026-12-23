@@ -161,7 +161,7 @@ function invoiceSheet(inv) {
   } else if (reversal) {
     summary.push(line('Acompte annulé', inv.gross, 'bp-final'));
   } else {
-    if (inv.deposit > 0n) summary.push(line('Acompte déduit', inv.deposit));
+    if (inv.deposit > 0n) summary.push(line('Acompte déduit', -inv.deposit));
     const retained = inv.retained ? [line('Dont retenue de garantie', inv.retained)] : [];
     // Sans règlement, « Net à payer » et « Reste dû » diraient deux fois la même somme.
     summary.push(...(inv.paid > 0n

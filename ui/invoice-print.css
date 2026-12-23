@@ -76,6 +76,10 @@
   padding: 0.3em 1em;
   break-inside: avoid;
 }
+.billpaper .bp-caption + .bp-amounts > div {
+  padding-inline: 0;
+  font-size: 0.93em;
+}
 .billpaper .bp-amounts dt {
   color: var(--lh-muted);
 }

@@ -153,6 +153,10 @@ const Versions = (() => {
     const inv = c.invoice,
       used = new Set([e.ref]),
       { date } = e;
+    check(
+      !inv.credited,
+      'Un avoir a été créé entre-temps sur ' + inv.ref + '. Abandonnez cette correction et complétez cet avoir.',
+    );
     const credit = Sales.next('AV', used);
     const list = [
       { op: 'credit', full: true, ref: credit, quote: inv.quote.ref, party: inv.party, date,
