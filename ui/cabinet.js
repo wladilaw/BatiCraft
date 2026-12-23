@@ -76,7 +76,7 @@ const Cabinet = (() => {
    metric('Lignes proposées',String(c.lines.rows.length),small('Hors cas signalés'))+metric('Écart',monetary(c.debit-c.credit),small('Débit − crédit'),'highlight'))+
    issues(c.lines.issues)+browse('Journal de travail',{'':'Tous les journaux',...journals},null,
     '<p class="cabHint">Écritures proposées sur la TVA facturée, y compris les pièces encore en revue. Les régimes de TVA et les comptes sont à valider avec le cabinet. Les propositions ne constituent pas un FEC.</p>')+
-   '<div class="hubTools">'+action('cabCsv','Exporter les écritures CSV','entries','download')+action('reports','TVA mensuelle','','chart')+action('journals','Journaux d’essai','','book')+'</div>';
+   '<div class="hubTools">'+action('generalMonth','Ouvrir au grand livre',c.month,'book')+action('cabCsv','Exporter les écritures CSV','entries','download')+action('reports','TVA mensuelle','','chart')+action('journals','Journaux d’essai','','book')+'</div>';
   const ar=c.aged.rows.filter(r=>r.kind==='client'&&!r.credit), ap=c.aged.rows.filter(r=>r.kind==='vendor');
   return grid(metric('À recevoir TTC',monetary(add(ar,'balance')),small('Clients · hors avoirs'))+
    metric('Dont en retard TTC',monetary(add(ar.filter(r=>r.days),'balance')),small('Créances clients'),'warn')+

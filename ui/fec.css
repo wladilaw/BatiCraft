@@ -1,0 +1,126 @@
+.fcWrap,
+.fcCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fcCard {
+  padding: 18px 20px;
+  gap: 12px;
+  font-size: 13px;
+}
+.fcCard .btn,
+.fcCard #fcFile {
+  white-space: normal;
+  max-width: 100%;
+  width: fit-content;
+}
+.fcCard h3 {
+  font-size: 16px;
+  color: var(--ink);
+  font-weight: 660;
+}
+.fcCard p {
+  margin: 0;
+  line-height: 1.55;
+}
+.fcCard p:empty,
+.fcCard #fcStatus:empty {
+  display: none;
+}
+.fcCard p:not(.error),
+.fcStats dt {
+  color: var(--muted);
+}
+.fcHead,
+.fcPage {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.fcPage {
+  justify-content: flex-end;
+}
+.fcNotice,
+.fcWarn {
+  border-radius: 8px;
+  background: #fff7e6;
+  color: #764300;
+  line-height: 1.6;
+  padding: 12px 15px;
+}
+.fcWarn {
+  background: #fff2ec;
+  color: #843e18;
+}
+.fcWarn ul {
+  max-height: 180px;
+  overflow: auto;
+  margin: 6px 0;
+  padding-inline-start: 20px;
+}
+.fcWarn summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.fcStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 14px;
+  margin: 4px 0;
+}
+.fcStats dd {
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  font-weight: 650;
+  margin: 3px 0 0;
+}
+.fcScroll {
+  max-height: 310px;
+  border: 1px solid var(--hub-stroke);
+  border-radius: 8px;
+  overflow: auto;
+}
+.fcScroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.fcScroll td,
+.fcScroll th {
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--hub-stroke);
+  white-space: nowrap;
+  text-align: left;
+}
+.fcScroll tr:last-child td {
+  border: 0;
+}
+.fcScroll tr > :is(:nth-child(12), :nth-child(13)) {
+  text-align: right;
+}
+.fcScroll th {
+  position: sticky;
+  top: 0;
+  background: #eef6f3;
+  color: #305446;
+  z-index: 1;
+}
+.fcScroll .hubLink {
+  color: var(--accent);
+  text-decoration: underline;
+  min-height: 22px;
+  padding: 0;
+}
+@media (max-width: 550px) {
+  .fcCard {
+    padding: 14px;
+  }
+}

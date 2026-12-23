@@ -64,6 +64,10 @@ const Supply = (() => {
     );
   };
   const types = {
+    glEntry: 'data',
+    glReverse: 'data',
+    glMatch: 'data',
+    glUnmatch: 'data',
     cabProfile: 'name email folder accounts',
     cabReview: 'side source state memo tax file',
     siteLink: 'source site',
@@ -120,6 +124,8 @@ const Supply = (() => {
       progress = typeof Progress === 'undefined' ? null : Progress.create(),
       maintenance = typeof Service === 'undefined' ? null : Service.create(),
       contacts = new Map(),
+      accounting = typeof General === 'undefined' ? null : General.create(),
+      matching = typeof Matching === 'undefined' ? null : Matching.create(),
       cabinet = { profile: null, reviews: new Map() },
       sources = new Set();
     function location(site, idx, required = false) {
@@ -251,6 +257,16 @@ const Supply = (() => {
     const supplierDeliveries = new Map();
     for (const [i, e] of log.entries()) {
       if (e.op === 'void') continue;
+      if (e.op === 'glEntry' || e.op === 'glReverse') {
+        check(accounting, 'Module de comptabilité générale indisponible.');
+        General.apply(accounting, e);
+        continue;
+      }
+      if (e.op === 'glMatch' || e.op === 'glUnmatch') {
+        check(matching, 'Module de lettrage indisponible.');
+        Matching.apply(matching, e);
+        continue;
+      }
       if (e.op === 'cabReview' || e.op === 'cabProfile') {
         check(typeof Practice !== 'undefined', 'Module comptable absent.');
         Practice.apply(cabinet, e, ledger, bills);
@@ -591,6 +607,8 @@ const Supply = (() => {
     return {
       log,
       cabinet,
+      accounting,
+      matching,
       vendors,
       items,
       orders,
