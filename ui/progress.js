@@ -48,7 +48,7 @@ const Progress = (() => {
         if (q.deductions?.length) allocation.push({row: rows.at(-1), tax: France.tax(q,r)});
       }
     }
-    if (q.deductions?.length) Variants.allocate(q, allocation);
+    if (q.deductions?.length) SalesBook.allocate(q, allocation);
     checkBasis(rows);
     return rows;
   }

@@ -16,6 +16,12 @@ const Variants=(()=>{
     check(net(r)>=0n&&['supplies','labour','fees'].every(k=>!r[k]||scaled(r[k],2)>=0n),
       'Vérifiez les quantités, le prix et la remise de la variante.');
   }
+  const maxChoices=1500;
+  function canAdd(q,row){
+    let count=row.variants?.length||0;
+    for(const g of q.groups)for(const r of g.rows)count+=r.variants?.length||0;
+    return count<=maxChoices;
+  }
   function valid(q){
     try{
       if(Object.hasOwn(q,'deductions')){
@@ -26,7 +32,7 @@ const Variants=(()=>{
       for(const g of q.groups)for(const r of g.rows)if(Object.hasOwn(r,'variants')){
         if(!Array.isArray(r.variants)||r.variants.length>12)return false;
         total+=r.variants.length;
-        if(total>1500)return false;
+        if(total>maxChoices)return false;
         r.variants.forEach(checkVariant);
       }
       return true;
@@ -58,25 +64,6 @@ const Variants=(()=>{
     check(ht>=0n&&gross>=0n,'Montant du devis trop élevé.');
     if(q.deductions?.length)check(ht>0n,'Les moins-values doivent laisser un montant à facturer.');
     return {ht,gross};
-  }
-  // Affectation analytique des moins-values pour les études de situation.
-  // La différence des cumuls répartis conserve exactement chaque centime.
-  function allocate(q,rows){
-    const byRate=new Map();
-    for(const item of q.deductions||[])
-      byRate.set(item.rate,(byRate.get(item.rate)||0n)+SalesBook.checkDeduction(item));
-    for(const [rate,amount] of byRate){
-      const scope=rows.filter(r=>r.tax===rate);
-      const base=scope.reduce((n,x)=>n+BigInt(x.row.net),0n);
-      check(amount<=base,'Revoyez les moins-values au taux de '+rate+' %.');
-      let used=0n,prior=0n;
-      for(const {row} of scope){
-        const original=BigInt(row.net);
-        used+=original;
-        const next=(used*amount+base/2n)/base;
-        row.net=String(original-(next-prior));prior=next;
-      }
-    }
   }
   const pos=(a,b,i=-1)=>'data-vpos="'+a+','+b+','+i+'"';
   const display=n=>n===null?'—':(n>0n?'+':'')+monetary(n);
@@ -341,5 +328,5 @@ const Variants=(()=>{
     }catch(error){message(error);}
     return true;
   }
-  return {valid,net,replace,allocate,totals,inline,footer,renderPanel,handle};
+  return {valid,canAdd,net,replace,totals,inline,footer,renderPanel,handle};
 })();

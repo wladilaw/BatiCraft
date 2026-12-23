@@ -1087,6 +1087,8 @@ function add(r, a = active[0], pos, focus = 'name') {
   const g = doc.groups[a];
   if (g.rows.length >= 500 || doc.groups.reduce((n, x) => n + x.rows.length, 0) >= 1500)
     return tell('Limite de lignes atteinte.');
+  if (r.variants?.length && !Variants.canAdd(doc, r))
+    return tell('Cette copie dépasserait 1 500 variantes. Retirez des variantes avant de dupliquer ce poste.');
   remember();
   view = 'lines';
   foldedRoot = false;
@@ -1623,7 +1625,7 @@ function act(k, el) {
     case 'after':
       return add(line(), a, b + 1);
     case 'duplicate':
-      return add({ ...r }, a, b + 1);
+      return add(clone(r), a, b + 1);
     case 'delete':
       if (!r) return;
       remember();

@@ -7,17 +7,17 @@ const load = (file, type = 'utf8') => readFile(new URL('../' + file, import.meta
 const { instance } = await WebAssembly.instantiate(await load('target/bridge.wasm', null), {});
 const wasm = instance.exports;
 const [app, ...scripts] = await Promise.all(
-  ['app', 'acceptance', 'consumer', 'france', 'ledger', 'supply', 'fulfilment', 'einvoice', 'postings', 'sales', 'variants']
+  ['app', 'acceptance', 'consumer', 'france', 'ledger', 'supply', 'fulfilment', 'einvoice', 'postings', 'sales', 'variants', 'progress']
     .map((name) => load('ui/' + name + '.js')),
 );
-const { SalesBook: S, Supply, Fulfilment, Einvoice, Sales, Postings, restore } = runInNewContext([
+const { SalesBook: S, Supply, Fulfilment, Einvoice, Sales, Postings, Progress, restore } = runInNewContext([
   app.match(/^const units = .*$/m)[0],
   app.match(/^const costKeys = .*$/m)[0],
   app.match(/^const vat = .*$/m)[0],
   app.match(/function scaled\([^]*?\n\}/)[0],
   app.match(/function valid\(d\)[^]*?\n\}/)[0],
   'let docs = [];', ...scripts,
-  '({SalesBook,Supply,Fulfilment,Einvoice,Sales,Postings,restore:data=>{docs=Sales.load(data);return JSON.parse(Sales.serialize())}})',
+  '({SalesBook,Supply,Fulfilment,Einvoice,Sales,Postings,Progress,restore:data=>{docs=Sales.load(data);return JSON.parse(Sales.serialize())}})',
 ].join('\n'), { wasm });
 
 const date = '2026-03-05', party = 'CL1';
@@ -94,6 +94,26 @@ test('MV-002 · les déductions au devis et en solde sont distinctes et arrondie
   assert.equal(S.sum(all, (inv) => inv.rows[3].net), -252n);
   assert.throws(() => replay(q, [{ ...stages[0], deduction: off('10') }]), /100 %/);
   assert.throws(() => replay(q, [stage(9900), { ...stage(10000), deduction: off('1100') }]), /encore facturable/);
+});
+
+test('MV-002 · les situations suivent les postes nets de l’étude, même aux demi-centimes', () => {
+  for (const count of [2, 500]) {
+    const rows = Array.from({ length: count }, () => row('Couvertine', '100,01', '20'));
+    const q = { ...quote(rows), deductions: [off(String(count), '20')] };
+    const base = Progress.basis(q), values = Progress.fresh(base);
+    Progress.spread(base, values, null, '5000');
+    const report = Progress.calculate(base, null, values);
+    const papers = [...replay(q, [stage(5000), stage(10000)]).papers.values()];
+    assert.equal(report.current, BigInt(count) * 5000n);
+    for (const inv of papers) {
+      assert.equal(inv.ht, report.current);
+      assert.equal(inv.vat, inv.ht / 5n);
+      assert.equal(inv.rows.at(-1).net, -BigInt(count) / 2n);
+      assert.equal(total(inv.rows, 'net'), inv.ht);
+      assert.ok(inv.rows.slice(0, -1).every((r) => r.net >= 0n));
+    }
+    for (let i = 0; i < count; i++) assert.equal(papers[0].rows[i].net + papers[1].rows[i].net, 10001n);
+  }
 });
 
 test('MV-002 · les demi-centimes de TVA se recalculent sur le net, jamais sur une remise isolée', () => {

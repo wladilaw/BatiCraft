@@ -80,6 +80,28 @@ const SalesBook = (() => {
     );
     return cents(item.amount);
   }
+  // Répartir au centime par taux avant tout calcul d’avancement. Les études
+  // de situation et les factures doivent partir des mêmes postes nets.
+  function allocate(q, rows) {
+    const byRate = new Map();
+    for (const item of q.deductions || []) {
+      const amount = checkDeduction(item);
+      byRate.set(item.rate, (byRate.get(item.rate) || 0n) + amount);
+    }
+    for (const [rate, amount] of byRate) {
+      const scope = rows.filter((x) => x.tax === rate);
+      const base = sum(scope, (x) => BigInt(x.row.net));
+      check(amount <= base, 'La moins-value dépasse le montant HT retenu au même taux sur le devis.');
+      let used = 0n, prior = 0n;
+      for (const { row } of scope) {
+        const original = BigInt(row.net);
+        used += original;
+        const next = (used * amount + base / 2n) / base;
+        row.net = String(original - (next - prior));
+        prior = next;
+      }
+    }
+  }
   function deductionLine({ rate, reason }, amount, invoice = false) {
     return {
       deduction: true,
@@ -128,8 +150,13 @@ const SalesBook = (() => {
     }
     if (Object.hasOwn(q, 'deductions')) {
       check(Array.isArray(q.deductions) && q.deductions.length <= 30, 'Liste de moins-values du devis invalide.');
+      if (q.deductions.length) {
+        const portions = rows.map(({ tax, net }) => ({ tax, row: { net } }));
+        allocate(q, portions);
+        rows.forEach((r, i) => { r.share = r.net - BigInt(portions[i].row.net); });
+      }
       for (const item of q.deductions) {
-        const amount = checkDeduction(item);
+        const amount = BigInt(item.amount);
         check(
           w.deduct(amount, scaled(item.rate, 2)) === 0n,
           'La moins-value dépasse le montant HT retenu au même taux sur le devis.',
@@ -145,25 +172,40 @@ const SalesBook = (() => {
   }
   function period(rows, from, to, deduction) {
     const at = (n, p) => (n * BigInt(p) + 5000n) / 10000n;
-    const bases = new Map();
-    const lines = rows.map((r) => {
+    const bases = new Map(), portions = new Map();
+    for (const r of rows) {
+      if (!r.deduction) continue;
+      const p = portions.get(r.tax) || { total: 0n, start: 0n, end: 0n };
+      p.total += -r.net;
+      p.start += at(-r.net, from);
+      p.end += at(-r.net, to);
+      portions.set(r.tax, p);
+    }
+    const lines = rows.map(({ share = 0n, ...r }) => {
       let a, b;
-      const x = bases.get(r.tax) || [0n, 0n, 0n];
       if (r.deduction) {
-        // Au même taux, répartir le rabais selon le cumul des lignes déjà
-        // arrondies. Au dernier centime il est ainsi intégralement déduit,
-        // sans créer de base négative sur une situation intermédiaire.
-        check(x[2] >= -r.net && x[2] > 0n, 'Base insuffisante pour la moins-value du devis.');
-        const part = (n) => -((n * -r.net + x[2] / 2n) / x[2]);
-        a = part(x[0]);
-        b = part(x[1]);
+        a = -at(-r.net, from);
+        b = -at(-r.net, to);
       } else {
-        a = at(r.net, from);
-        b = at(r.net, to);
+        a = at(r.net - share, from);
+        b = at(r.net - share, to);
+        if (share) {
+          // Réintégrer la part des moins-values affichées séparément.
+          // Répartir le reliquat garantit des cumuls croissants, même si
+          // plusieurs postes atteignent un demi-centime à la même étape.
+          const p = portions.get(r.tax);
+          const part = (n) => (n * share + p.total / 2n) / p.total;
+          const start = part(p.start), end = part(p.end);
+          a += start;
+          b += end;
+          p.start -= start;
+          p.end -= end;
+          p.total -= share;
+        }
       }
+      const x = bases.get(r.tax) || [0n, 0n];
       x[0] += a;
       x[1] += b;
-      x[2] += r.net;
       bases.set(r.tax, x);
       return { ...r, net: b - a };
     });
@@ -740,5 +782,5 @@ const SalesBook = (() => {
       creditRoom,
     };
   }
-  return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, quotation };
+  return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, allocate, quotation };
 })();
