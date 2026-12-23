@@ -5,6 +5,7 @@
 //! appliqué à la somme des montants HT nets correspondants.
 
 pub mod billing;
+pub mod france;
 pub mod measure;
 pub mod sections;
 pub mod study;

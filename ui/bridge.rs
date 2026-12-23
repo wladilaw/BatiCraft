@@ -2,6 +2,7 @@
 //! Number. Deux devis indépendants, prestations retenues (0) et options (1).
 
 use baticraft::billing::{self, MAX_SAFE_INTEGER};
+use baticraft::france;
 use baticraft::measure::{wall_area, Opening};
 use baticraft::study::Price;
 use baticraft::{Line, Quote, QuoteError};
@@ -181,4 +182,19 @@ pub extern "C" fn prorata(amount: i64, before: i64, after: i64, base: i64) -> i6
 #[no_mangle]
 pub extern "C" fn retention(gross: i64, bp: i32) -> i64 {
     billing::retention(gross, bp).unwrap_or(ERROR)
+}
+
+#[no_mangle]
+pub extern "C" fn payment_deadline(issue: i32, performed: i32, mode: i32) -> i32 {
+    france::payment_deadline(issue, performed, mode).unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "C" fn retention_release(reception: i32) -> i32 {
+    france::retention_release(reception).unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "C" fn retention_limit(ttc: i64) -> i64 {
+    france::retention_limit(ttc).unwrap_or(ERROR)
 }

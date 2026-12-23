@@ -41,11 +41,11 @@ def assemble():
     fields = {
         "{{STYLE}}": "\n".join(
             (UI / name).read_text(encoding="utf-8")
-            for name in ("style.css", "sales.css", "invoice-print.css")
+            for name in ("style.css", "sales.css", "invoice-print.css", "france.css")
         ),
         "{{SCRIPT}}": "\n".join(
             (UI / name).read_text(encoding="utf-8")
-            for name in ("ledger.js", "invoice-print.js", "sales.js", "app.js")
+            for name in ("france.js", "ledger.js", "invoice-print.js", "sales.js", "app.js")
         ),
         "{{WASM}}": base64.b64encode(WASM.read_bytes()).decode("ascii"),
     }

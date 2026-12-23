@@ -78,7 +78,7 @@ const SalesBook = (() => {
           scaled(r.q, 3),
           scaled(r.price, 2),
           scaled(r.disc, 2),
-          scaled(r.tax, 2),
+          scaled(France.tax(q, r), 2),
           0,
         );
         check(net >= 0n && r.name.trim(), 'Vérifiez les lignes retenues du devis.');
@@ -90,7 +90,7 @@ const SalesBook = (() => {
           q: r.hidden ? '' : r.q,
           price: r.hidden ? '' : r.price,
           disc: r.hidden ? '' : r.disc,
-          tax: r.tax,
+          tax: France.tax(q, r),
           net,
         });
       }
@@ -130,12 +130,17 @@ const SalesBook = (() => {
       papers = new Map(),
       receipts = new Map(),
       accounts = new Map(),
+      identities = new Map(),
       dues = new Map(),
       chains = new Map(),
       refs = new Set(),
       remittances = [];
-    check(quotes.size === docs.length);
-    let company = '';
+    check(
+      quotes.size === docs.length && docs.every((q) => France.valid(q.france)),
+      'Profil de facturation ou devis invalide.',
+    );
+    let company = '',
+      sellerId = '';
     const tx = (e, party, amount, parts) => {
       check(modes.includes(e.mode) || e.mode === 'Avoir', 'Mode de paiement inconnu.');
       check(
@@ -154,6 +159,7 @@ const SalesBook = (() => {
       check(typeof e.op === 'string', 'Le type d’opération doit être une chaîne de caractères.');
       check(isDate(e.date), 'Date de pièce incorrecte.');
       const billable = e.op === 'invoice' || e.op === 'progress';
+      check(billable || !Object.hasOwn(e, 'france'), 'Mentions de paiement inattendues.');
       check(!Object.hasOwn(e, 'retained'), 'Le montant de la retenue est calculé automatiquement.');
       if (Object.hasOwn(e, 'retention')) {
         const rg = e.retention;
@@ -174,6 +180,44 @@ const SalesBook = (() => {
         );
       }
       refs.add(e.ref);
+      if (e.op === 'reception') {
+        const target = papers.get(e.source);
+        const d = target?.dues.find((d) => d.retained);
+        check(
+          d &&
+            d.balance > 0n &&
+            target.france &&
+            typeof e.opposed === 'boolean' &&
+            isDate(e.reception) &&
+            e.reception <= e.date &&
+            e.date >= (d.last || d.issued) &&
+            note(e.reason) &&
+            e.reason.trim(),
+          'Vérifiez la réception, le motif et la date de suivi de la retenue.',
+        );
+        const actual = France.release(w, e.reception);
+        check(
+          actual && actual > d.issued && !target.dues.some((x) => !x.retained && x.date >= actual),
+          'La date calculée doit suivre les échéances ordinaires.',
+        );
+        check(
+          target.france.reception !== e.reception || target.france.opposed !== e.opposed,
+          'La retenue est déjà dans cet état.',
+        );
+        // Garder les événements et les montants d’origine intacts lors du rejeu.
+        target.france = { ...target.france, reception: e.reception, opposed: e.opposed };
+        (target.followup ??= []).push({
+          date: e.date,
+          prev: d.date,
+          release: actual,
+          reason: e.reason,
+          opposed: e.opposed,
+        });
+        d.date = actual;
+        d.pending = e.opposed;
+        d.last = e.date;
+        continue;
+      }
       if (e.op === 'payment') {
         check(
           Array.isArray(e.parts) && e.parts.length && e.parts.length <= 10000,
@@ -283,6 +327,17 @@ const SalesBook = (() => {
         !company || company === q.business.trim(),
         'Un dossier de ventes ne peut contenir qu’une entreprise. Entreprise active : ' + company,
       );
+      check(
+        France.validateSale(w, q, e),
+        'Vérifiez la réalisation, le délai de paiement et la date de réception des travaux.',
+      );
+      if (q.france?.sellerId) {
+        check(
+          !sellerId || sellerId === q.france.sellerId,
+          'Un seul SIREN émetteur est autorisé par dossier.',
+        );
+        sellerId = q.france.sellerId;
+      }
       company = q.business.trim();
       let chain = chains.get(q.ref);
       if (!chain) {
@@ -303,6 +358,12 @@ const SalesBook = (() => {
         !owner || owner === q.client.trim(),
         'Ce code tiers est déjà associé à un autre client.',
       );
+      const identity = France.identity(q);
+      check(
+        !identities.has(e.party) || identities.get(e.party) === identity,
+        'Ce code tiers est associé à un autre profil. Vérifiez le SIREN ou l’adresse.',
+      );
+      identities.set(e.party, identity);
       accounts.set(e.party, q.client.trim());
       const inv = {
         ref: e.ref,
@@ -310,6 +371,7 @@ const SalesBook = (() => {
         label: labels[e.op],
         party: e.party,
         quote: q,
+        france: e.france,
         date: e.date,
         rows: [],
         taxes: [],
@@ -439,6 +501,8 @@ const SalesBook = (() => {
         // La garantie diffère une part du TTC de cette pièce, sans réduire le solde.
         if (e.retention) {
           inv.retained = w.retention(inv.gross, e.retention.bp);
+          if (q.france && inv.retained > w.retention_limit(inv.gross))
+            inv.retained = w.retention_limit(inv.gross);
           check(
             inv.retained > 0n && inv.retained <= inv.due,
             'La retenue de garantie est nulle ou dépasse le net après acomptes.',
@@ -456,7 +520,10 @@ const SalesBook = (() => {
             amount,
             balance: amount,
           };
-          if (suffix === 'RG') d.retained = true;
+          if (suffix === 'RG') {
+            d.retained = true;
+            d.pending = !e.france?.reception || e.france.opposed;
+          }
           inv.dues.push(d);
           dues.set(d.id, d);
         };
@@ -491,7 +558,7 @@ const SalesBook = (() => {
           'Solde incohérent.',
         );
       }
-    return { papers, receipts, dues, accounts, chains, refs, remittances, company };
+    return { papers, receipts, dues, accounts, identities, chains, refs, remittances, company };
   }
   return { replay, labels, modes, check, sum, isDate, month };
 })();
