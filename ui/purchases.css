@@ -1,0 +1,282 @@
+/* Suivi des engagements, commandes et réceptions */
+.buyStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(154px, 1fr));
+  border: 1px solid var(--hub-stroke);
+  border-radius: 12px;
+  margin: 0;
+  background: white;
+  overflow: hidden;
+}
+.buyStats div {
+  padding: 15px 20px;
+  min-width: 0;
+  box-shadow:
+    -1px 0 var(--hub-stroke),
+    0 -1px var(--hub-stroke);
+}
+.buyStats dt,
+.buyFoot,
+.buyPage td small,
+.buyForm small,
+#buyTip {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 450;
+}
+.buyPage td small,
+.buyForm small {
+  display: block;
+}
+.buyStats dd {
+  font-size: clamp(18px, 1.65vw, 24px);
+  letter-spacing: -0.03em;
+  margin: 4px 0 0;
+  line-height: 1.28;
+  font-weight: 670;
+}
+.buyStats div:last-child {
+  color: var(--accent);
+  background: #f0faf4;
+}
+.buyFilters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.8fr) minmax(150px, 1fr) minmax(150px, 1fr);
+  gap: 10px;
+  padding: 16px 20px;
+}
+.buyFilters label {
+  position: relative;
+}
+.buyFilters label i {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.buyFilters input {
+  padding-left: 34px;
+}
+.buyFoot {
+  border-top: 1px solid var(--hub-stroke);
+  padding: 12px 20px;
+}
+.buyPage .hubTable strong {
+  white-space: nowrap;
+  font-weight: 630;
+}
+.buyPage .hubTable :is(th, td) {
+  padding: 12px 14px;
+}
+.buyPage .hubTable tr > *:first-child {
+  padding-inline-start: 20px;
+}
+.buyPage .hubTable tr > *:last-child {
+  padding-inline-end: 20px;
+}
+.buyPage .hubTable .hubLink {
+  white-space: normal;
+  text-align: start;
+}
+.buyPage .hubTable tbody tr:hover {
+  background: #f8fbfa;
+}
+.buyFlow,
+.buyBar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.buyFlow {
+  color: var(--muted);
+  margin-top: -6px;
+}
+.buyBar {
+  justify-content: space-between;
+}
+#buyTotal {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  margin-left: 12px;
+  color: var(--accent);
+}
+dialog.buyWide {
+  width: min(1040px, 96vw);
+}
+.buyDialog .content {
+  overflow-wrap: anywhere;
+}
+.buyForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.buyForm label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  color: #344f4b;
+  font-size: 12px;
+  font-weight: 600;
+}
+.buyForm :is(input, select) {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 430;
+  border-color: #819396;
+  height: 40px;
+  padding: 8px;
+  scroll-margin-block: 82px;
+}
+.buyForm :is([readonly], select:disabled) {
+  background: #f3f6f7;
+  color: #48625a;
+}
+.buyForm :is(.buyPrice, .buyQty, #buyAmount) {
+  text-align: right;
+}
+.buyMeta,
+.buyLine,
+.buyAllocation {
+  display: grid;
+  gap: 12px;
+  align-items: end;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.buyPair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.buyNotice,
+#buyAfter {
+  background: #f2f7f6;
+  color: #294e44;
+  padding: 11px 14px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+#buyLines,
+#buyAllocations {
+  border-top: 1px solid var(--hub-stroke);
+}
+.buyLine,
+.buyAllocation {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--hub-stroke);
+}
+.buyLine {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.35fr) minmax(100px, 0.7fr) minmax(
+      115px,
+      0.8fr
+    ) minmax(96px, 0.85fr) 36px;
+}
+.buyAllocation {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.15fr) minmax(130px, 0.55fr) 125px;
+}
+.buyAllocation > div {
+  align-self: center;
+}
+.buyAllocation button,
+.buyLine .mini {
+  min-height: 40px;
+}
+.buyLine .mini {
+  color: #924e42;
+}
+.buyPacking {
+  grid-column: 1/-1;
+  margin-top: -5px;
+}
+.buySubtotal {
+  line-height: 40px;
+  font-weight: 630;
+  text-align: end;
+}
+#buyError:not(:empty) {
+  background: #fff2ee;
+  border-radius: 6px;
+  padding: 12px;
+  font-size: 13px;
+  scroll-margin-block: 90px;
+}
+#buyError:empty,
+#buyLines:empty {
+  display: none;
+}
+.buyPrint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.buyPrint h3 {
+  text-align: right;
+}
+@container hub (max-width:620px) {
+  .buyStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .buyStats div {
+    padding: 12px;
+  }
+  .buyStats div:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  .buyFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+    gap: 8px;
+  }
+  .buyFilters label {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 860px) {
+  .buyLine {
+    grid-template-columns: 1fr 1fr minmax(0, 1fr) 38px;
+  }
+  .buyLine label:nth-child(-n + 2) {
+    grid-column: span 2;
+  }
+  .buyAllocation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .buyMeta:not(.buyPair) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .buyMeta:not(.buyPair) label:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 560px) {
+  .buyDialog .content {
+    padding: 14px;
+  }
+  .buyLine,
+  .buyAllocation,
+  .buyMeta {
+    gap: 8px;
+  }
+  .buyLine {
+    grid-template-columns: 1fr 1fr;
+  }
+  .buyLine .mini {
+    justify-self: end;
+  }
+  .buySubtotal {
+    text-align: left;
+  }
+  .buyForm :is(input, select) {
+    font-size: 16px;
+  }
+  .buyDialog .actions .btn {
+    white-space: normal;
+  }
+  .buyBar {
+    font-size: 12px;
+  }
+  .buyPacking {
+    margin-top: 0;
+  }
+}

@@ -1,0 +1,167 @@
+.savWrap .hubTools,
+.savDialog .hubTools {
+  flex-wrap: wrap;
+}
+.savWrap .hubTools label,
+.savForm label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+.savWrap .hubTools input,
+.savWrap .hubTools select,
+.savForm input,
+.savForm select {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+  min-height: 37px;
+  font-size: 13px;
+  width: 100%;
+}
+.savWrap .hubTools input,
+.savWrap .hubTools select {
+  width: auto;
+  max-width: 100%;
+}
+.savRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 2.4fr);
+  gap: 14px;
+  align-items: center;
+  padding: 14px 20px;
+  font-size: 13px;
+  border-top: 1px solid var(--hub-stroke);
+  font-variant-numeric: tabular-nums;
+}
+.savRow .hubTools {
+  justify-content: flex-end;
+}
+.savRow .hubLink {
+  text-align: left;
+}
+.savRow small {
+  display: block;
+  margin-top: 4px;
+}
+.savRow b,
+.savRow .hubLink {
+  font-weight: 620;
+  font-size: 13px;
+}
+.savFigures dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 16px 20px;
+}
+.savFigures dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.savFigures dd {
+  font-size: 17px;
+  font-weight: 650;
+  margin: 5px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.savInfo,
+.savFigures p {
+  padding: 0 20px 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.savDialog {
+  width: min(670px, 96vw);
+}
+.savForm,
+.savTriple {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
+.savForm p + p {
+  margin: 0;
+}
+.savForm .btn,
+.savForm .hubLink {
+  white-space: normal;
+  align-self: end;
+}
+.savForm input:disabled {
+  background: #edf1f3;
+  color: #526664;
+}
+.savTriple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+}
+.savLetter {
+  white-space: pre-wrap;
+}
+#savAmounts,
+#savSchedule,
+#savRegime,
+#savReceipt:not(:empty) {
+  border-radius: 8px;
+  background: #edf6f1;
+  color: #154f40;
+  padding: 12px;
+  font-size: 13px;
+}
+#savError:empty,
+#savReceipt:empty {
+  display: none;
+}
+#savError {
+  margin-top: 12px;
+  scroll-margin-block: 85px;
+  color: #b73c32;
+}
+@container hub (max-width:860px) {
+  .savRow,
+  .savFigures dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .savRow .hubTools {
+    justify-content: flex-start;
+  }
+}
+@container hub (max-width:510px) {
+  .savRow {
+    padding: 14px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .savFigures dl {
+    padding: 14px;
+  }
+  .savFigures dd {
+    font-size: 14px;
+  }
+  .savRow .btn,
+  .savWrap .hubTools .btn {
+    white-space: normal;
+  }
+}
+@media (max-width: 570px) {
+  .savForm,
+  .savTriple {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .savDialog .content {
+    padding: 14px;
+  }
+  .savDialog .btn {
+    white-space: normal;
+  }
+  .savDialog .actions {
+    padding: 10px;
+  }
+  .savDialog h2 {
+    font-size: 16px;
+  }
+}

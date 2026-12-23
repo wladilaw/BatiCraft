@@ -124,7 +124,21 @@ const SalesBook = (() => {
       });
     return { rows: lines, taxes };
   }
-  function replay(w, docs, events) {
+  // Les bons sont dans un journal distinct. Rejouer uniquement les livraisons
+  // des devis concernés, une seule fois, sans accepter de HT fourni par l’avoir.
+  function returnSlips(purchases, quotes, ledger, linked) {
+    check(
+      typeof Fulfilment !== 'undefined' && Array.isArray(purchases) && purchases.length <= 50000,
+      'Journal des livraisons indisponible.',
+    );
+    const state = Fulfilment.create();
+    for (const e of purchases) {
+      if (e?.op !== 'delivery' || !linked.has(e.data?.quote)) continue;
+      Fulfilment.apply(state, e, [quotes.get(e.data.quote)], ledger);
+    }
+    return state.returns;
+  }
+  function replay(w, docs, events, purchases = []) {
     check(Array.isArray(events) && events.length <= 10000, 'Journal illisible ou trop volumineux.');
     const quotes = new Map(docs.map((q) => [q.ref, q])),
       papers = new Map(),
@@ -134,7 +148,9 @@ const SalesBook = (() => {
       dues = new Map(),
       chains = new Map(),
       refs = new Set(),
-      remittances = [];
+      remittances = [],
+      creditRoom = new Map(),
+      linked = new Set();
     check(
       quotes.size === docs.length && docs.every((q) => France.valid(q.france)),
       'Profil de facturation ou devis invalide.',
@@ -425,6 +441,14 @@ const SalesBook = (() => {
         );
         inv.source = src.ref;
         inv.reason = e.reason;
+        if (Object.hasOwn(e, 'returnRef')) {
+          check(
+            typeof e.returnRef === 'string' && /^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(e.returnRef),
+            'Référence du bon de retour incorrecte.',
+          );
+          inv.returnRef = e.returnRef;
+          linked.add(q.ref);
+        }
         inv.taxes = splitTaxes(
           w,
           src.taxes,
@@ -566,7 +590,52 @@ const SalesBook = (() => {
           addDue('RG', e.retention.date, inv.retained);
         }
       }
+      if (inv.kind === 'invoice' && inv.taxes.filter((t) => t.ht).length === 1) {
+        const ht = inv.deposit ? inv.ht - w.prorata(inv.ht, 0n, inv.deposit, inv.gross) : inv.ht;
+        creditRoom.set(inv.ref, { ht, vat: inv.due - ht });
+      }
       papers.set(inv.ref, inv);
+    }
+    // Les soldes et règlements sont en TTC. Seule la ventilation change.
+    const returns = linked.size && returnSlips(purchases, quotes, { papers, chains }, linked);
+    const used = new Set(),
+      residuals = new Map();
+    for (const inv of papers.values()) {
+      if (inv.kind !== 'credit') continue;
+      const room = creditRoom.get(inv.source);
+      if (inv.returnRef) {
+        const slip = returns.get(inv.returnRef);
+        check(
+          room &&
+            slip?.invoice === inv.source &&
+            !used.has(slip.ref) &&
+            slip.date <= inv.date &&
+            slip.gross === inv.gross,
+          'L’avoir doit reprendre le retour de sa facture, à une date compatible, une seule fois.',
+        );
+        used.add(slip.ref);
+        const rate = papers.get(inv.source).taxes.find((t) => t.ht).rate;
+        inv.ht = slip.ht;
+        inv.vat = inv.gross - inv.ht;
+        inv.taxes = [{ rate, ht: inv.ht, vat: inv.vat, ttc: inv.gross }];
+      } else if (residuals.has(inv.source)) {
+        // Après un retour, répartir les avoirs manuels sur le reliquat exact
+        // par différences de cumuls, sans toucher aux avoirs déjà enregistrés.
+        const base = residuals.get(inv.source);
+        const from = base.ttc - room.ht - room.vat;
+        inv.taxes = splitTaxes(w, [base], from, from + inv.gross);
+        inv.ht = inv.taxes[0].ht;
+        inv.vat = inv.taxes[0].vat;
+      }
+      if (!room) continue;
+      room.ht -= inv.ht;
+      room.vat -= inv.vat;
+      check(
+        room.ht >= 0n && room.vat >= 0n,
+        'Les avoirs dépassent le HT ou la TVA disponibles après déduction des acomptes.',
+      );
+      if (inv.returnRef)
+        residuals.set(inv.source, { rate: inv.taxes[0].rate, ...room, ttc: room.ht + room.vat });
     }
     for (const inv of papers.values())
       if (inv.dues.length) {
@@ -577,7 +646,18 @@ const SalesBook = (() => {
           'Solde incohérent.',
         );
       }
-    return { papers, receipts, dues, accounts, identities, chains, refs, remittances, company };
+    return {
+      papers,
+      receipts,
+      dues,
+      accounts,
+      identities,
+      chains,
+      refs,
+      remittances,
+      company,
+      creditRoom,
+    };
   }
-  return { replay, labels, modes, check, sum, isDate, month };
+  return { replay, labels, modes, check, sum, isDate, month, splitTaxes };
 })();

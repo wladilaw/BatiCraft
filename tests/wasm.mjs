@@ -292,6 +292,22 @@ import "./ops.mjs";
 import "./planning.mjs";
 import "./sites.mjs";
 import "./hub.mjs";
+import "./supply.mjs";
+import "./purchases.mjs";
+import "./catalog-ui.mjs";
+import "./assemblies.mjs";
+import "./tender.mjs";
+import "./contacts.mjs";
+import "./journals.mjs";
+import "./metre.mjs";
+import "./einvoice.mjs";
+import "./service.mjs";
+import "./sections.mjs";
+import "./fulfilment.mjs";
+import "./progress.mjs";
+import "./adjust.mjs";
+import "./reports.mjs";
+import "./field.mjs";
 
 test("CHA-002 · coût du pointage arrondi par intervention sans heures décimales", () => {
   const { labour_cost } = instance.exports;

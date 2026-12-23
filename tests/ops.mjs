@@ -13,7 +13,11 @@ const files = [
   'france',
   'ledger',
   'invoice-print',
+  'supply',
+  'supply-ui',
   'sales',
+  'paperwork',
+  'fulfilment',
   'hub',
   'sites',
   'planning',
@@ -22,7 +26,7 @@ const files = [
 const scripts = await Promise.all(files.map((name) => load('../ui/' + name + '.js', 'utf8')));
 const source = scripts.join('\n').replace(/\nstart\(\);\s*$/, '\n');
 
-function atelier() {
+export function atelier() {
   const localStorage = {
     content: null,
     getItem() {
@@ -60,7 +64,8 @@ function atelier() {
     tell = text => { message = text; };
     closePanel = useDoc = () => {};
     ({
-      sales: Sales, localStorage, message: () => message,
+      sales: Sales, Hub, Supply, SupplyUI, Sites, localStorage, message: () => message,
+      orderSnapshot(q) { return Fulfilment.basis(q).snapshot; },
       load(input) {
         docs = Sales.load(input);
         doc = docs[0];
@@ -124,6 +129,119 @@ const invoice = {
   first: '2026-01-15',
   count: 1,
 };
+
+const agreement = (q, extra = {}) => ({
+  op: 'approval',
+  date: '2026-01-16',
+  source: q.ref,
+  ref: 'ACCORD-001',
+  code: '4',
+  method: 'email',
+  proof: 'ACCORD-1',
+  snapshot: JSON.parse(JSON.stringify(q)),
+  ...extra,
+});
+
+test('Accord · le contrat incomplet reste modifiable et la preuve reprend les mentions France', () => {
+  const a = atelier();
+  for (const version of [4, 5, 6]) {
+    const q = a.quote('D1', version);
+    a.load({ format: 'BatiCraft/Dossier-' + version, docs: [q], events: [] });
+    const before = a.sales.serialize();
+    assert.throws(() => a.sales.postSupply(agreement(q)), /mentions France/i);
+    assert.equal(a.sales.locked(), false);
+    assert.equal(a.sales.serialize(), before);
+    assert.equal(a.localStorage.content, null);
+  }
+  const q = a.quote('D1', 6);
+  const c = q.france.contract;
+  Object.assign(c, { signed: '2026-01-16', channel: 'away', notice: 'NOTICE-J' });
+  c.process.acceptRef = 'X'.repeat(220);
+  a.load({ format: 'BatiCraft/Dossier-6', docs: [q], events: [] });
+  assert.throws(() => a.sales.postSupply(agreement(q)), /justificatif/);
+  const e = agreement(q, { proof: c.process.acceptRef });
+  assert.throws(() => a.sales.postSupply({ ...e, method: 'online' }), /mode/);
+  assert.throws(() => a.sales.postSupply({ ...e, date: '2026-01-17' }), /date/);
+  // L'accord du jour est possible même si l'encaissement ne l'est pas encore.
+  a.sales.postSupply(e);
+  assert.equal(a.sales.locked(), true);
+  const archive = a.data();
+  a.load(archive);
+  assert.equal(a.sales.supply().approvals.get('D1').proof, c.process.acceptRef);
+  assert.throws(
+    () => a.load({ ...archive, purchases: [{ ...e, proof: 'AUTRE' }] }),
+    /justificatif/,
+  );
+});
+
+test('Accord · la signature en ligne exige un parcours qualifié et le même justificatif', () => {
+  const a = atelier();
+  const q = a.quote('D1', 6);
+  const c = q.france.contract;
+  Object.assign(c, { signed: '2026-01-16', channel: 'online', notice: 'NOTICE-J' });
+  c.process.method = 'portal';
+  a.load({ format: 'BatiCraft/Dossier-6', docs: [q], events: [] });
+  assert.throws(() => a.sales.postSupply(agreement(q, { method: 'online' })), /portail/);
+  c.process.webRef = 'PORTAIL-42';
+  assert.throws(() => a.sales.postSupply(agreement(q)), /mode/);
+  a.sales.postSupply(agreement(q, { method: 'online' }));
+  a.load(a.data());
+  assert.equal(a.sales.supply().approvals.get('D1').method, 'online');
+});
+
+test('Accord · ni commande ni facture antérieure, au transfert et à la restauration', () => {
+  const a = atelier();
+  const q = a.quote();
+  a.load([q]);
+  assert.throws(() => a.sales.postSupply(agreement(q, { date: '9999-12-31' })), /future/);
+  const e = agreement(q);
+  a.sales.postSupply(e);
+  const order = {
+    ref: 'CC-1',
+    op: 'delivery',
+    date: invoice.date,
+    data: { kind: 'order', quote: q.ref, snapshot: a.orderSnapshot(q) },
+  };
+  const before = a.sales.serialize();
+  a.previewInvoice(0);
+  assert.match(a.confirmInvoice(), /accord/);
+  assert.throws(() => a.sales.postSupply(order), /commande.*accord/);
+  assert.throws(() => a.load({ ...a.data(), purchases: [e, order] }), /commande.*accord/);
+  assert.throws(() => a.sales.inspectArchive({ ...a.data(), events: [invoice] }), /accord/);
+  assert.equal(a.sales.serialize(), before);
+  const same = { ...invoice, date: e.date, first: e.date };
+  assert.equal(a.sales.init({ ...a.data(), events: [same] }).parsed.papers.size, 1);
+  a.sales.postSupply({ ...order, date: e.date });
+  a.load(a.data());
+  assert.equal(a.sales.supply().deliveries.orders.get(q.ref).date, e.date);
+});
+
+test('Dossier-8 · signaler un conflit de créneau sans détacher sa note terrain', () => {
+  const a = atelier();
+  a.load({ ...archive(a), slots: [slot()] });
+  const before = a.sales.serialize();
+  const incoming = {
+    ...archive(a, 'D2'),
+    format: 'BatiCraft/Dossier-8',
+    slots: [{ ...slot('D2'), date: '2026-01-21' }],
+    purchases: [
+      {
+        op: 'field',
+        ref: 'NOTE-1',
+        source: 'D2',
+        task: 'PL-1',
+        date: '2026-01-21',
+        audience: 'team',
+        content: 'Préparation terminée',
+        photo: '',
+      },
+    ],
+  };
+  assert.equal(a.sales.init(incoming).inventory.fieldNotes.length, 1);
+  assert.throws(() => a.sales.inspectArchive(incoming), /Conflit de créneau PL-1.*note terrain/);
+  assert.equal(a.sales.serialize(), before);
+  assert.equal(a.localStorage.content, null);
+});
 
 function archive(a, ref = 'D1') {
   const q = a.quote(ref);
@@ -377,4 +495,44 @@ test('Dossier-7 · renuméroter uniquement les collisions entre chantiers, puis 
     assert.equal(a.sales.serialize(), before);
   }
   assert.deepEqual(ids(), ['PL-1', 'PL-3', 'PL-2']);
+});
+
+test('FAC-017 · deux chaînes ont des avancements distincts, sans fusion ni écriture partielle', () => {
+  const t = atelier(),
+    docs = [t.quote('D1'), { ...t.quote('D2'), client: 'Autre client' }];
+  const events = docs.map((q, i) => ({
+    ...invoice,
+    op: 'progress',
+    quote: q.ref,
+    ref: 'S' + i,
+    party: 'T' + i,
+    bps: i === 0 ? 2500 : 5000,
+  }));
+  t.load({ format: 'BatiCraft/Dossier-2', docs, events });
+  const inputs = [
+    { source: 'D1', bps: 7500 },
+    { source: 'D2', bps: 6000 },
+  ];
+  const target = (rows) => t.sales.stageEntries(rows, '2026-02-01', '2026-03-01');
+  const entries = target(inputs);
+  assert.notEqual(entries[0].ref, entries[1].ref);
+  assert.throws(() => target([inputs[0], inputs[0]]), /sélectionné/);
+  assert.throws(
+    () => t.sales.commitStage(target([inputs[0], { source: 'D2', bps: 3500 }])),
+    /augmenter/,
+  );
+  assert.equal(t.data().events.length, 2);
+  t.localStorage.full = true;
+  assert.throws(() => t.sales.commitStage(entries), /Aucune/);
+  assert.equal(t.data().events.length, 2);
+  t.localStorage.full = false;
+  t.sales.commitStage(entries);
+  const ledger = t.sales.snapshot();
+  assert.equal(ledger.papers.size, 4);
+  assert.equal(ledger.chains.get('D1').progress, 7500);
+  assert.equal(ledger.chains.get('D2').progress, 6000);
+  assert.equal(ledger.papers.get(entries[0].ref).previous, '25');
+  assert.equal(ledger.papers.get(entries[1].ref).previous, '50');
+  assert.equal(ledger.papers.get(entries[0].ref).party, 'T0');
+  assert.equal(ledger.papers.get(entries[1].ref).party, 'T1');
 });

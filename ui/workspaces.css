@@ -1,0 +1,55 @@
+.page .quotePrintHeader th:first-child {
+  text-align: left;
+  color: #134e41;
+  border-bottom: 2px solid #134e41;
+  font-size: 14px;
+  padding-block: 9px;
+}
+@media print {
+  .page tr.newQuotePage {
+    break-before: page;
+    page-break-before: always;
+  }
+}
+@media screen {
+  .page .newQuotePage td {
+    border-top: 3px dashed #7ba89a;
+    padding-top: 16px;
+  }
+}
+.workCode,
+.viewChoices,
+.viewStar,
+.workFilters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+.workFilters input {
+  flex: 1;
+  min-width: 140px;
+}
+.viewChoices {
+  padding: 12px;
+  background: #f2f7f5;
+  border-radius: 8px;
+}
+.viewChoices label,
+.viewStar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 550;
+}
+#modal .viewChoices input,
+#modal .viewStar input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #147656;
+}
+#side #favoriteQuotes[hidden] {
+  display: none;
+}

@@ -1,6 +1,10 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const paths = {
+  cart: 'M2 4h3l3 12h11l3-9H6M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0m10 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+  box: 'm3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+  truck:
+    'M3 17V5h12v12H9m-6 0h2m10-9h4l3 5v4h-1m-4 0h-2M9 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   dashboard: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   helmet: 'M3 16v-2a9 9 0 0 1 6-8m6 0a9 9 0 0 1 6 8v2M9 10V4h6v6M2 16h20v4H2z',
   chart: 'M4 20v-6h3v6zM11 20V9h3v11zM18 20V4h3v16z',
@@ -89,7 +93,7 @@ const items = [
   ['ELE-01', 'Remplacement de prise murale', 'u', '62'],
   ['MO-01', 'Main-d’œuvre qualifiée', 'h', '52'],
 ];
-const storageKey = 'baticraft.dossier.2';
+const storageKey = typeof Workspaces === 'undefined' ? 'baticraft.dossier.2' : Workspaces.localKey;
 // Le mode reste fixe pendant toute la vie du document, même si le fragment change.
 const trialHash = '#essai-prive';
 let privateTrial = window.location.hash === trialHash;
@@ -199,6 +203,7 @@ function valid(d) {
     new Date(d.date).toISOString().slice(0, 10) === d.date &&
     ['terms', 'validity'].every((k) => d[k] === undefined || text(d[k])) &&
     France.valid(d.france) &&
+    (!Object.hasOwn(d, 'printHeading') || text(d.printHeading)) &&
     text(d.notes, 1600) &&
     text(d.image, 900000) &&
     (!d.image || /^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(d.image)) &&
@@ -208,7 +213,12 @@ function valid(d) {
     d.groups.every(
       (g) =>
         g &&
+        (!Object.hasOwn(g, 'pageBreak') || typeof g.pageBreak === 'boolean') &&
         text(g.name) &&
+        (!Object.hasOwn(g, 'path') ||
+          (Array.isArray(g.path) &&
+            g.path.length <= 5 &&
+            g.path.every((t) => text(t) && t.trim() === t && t && !/[\x00-\x1f\x7f]/.test(t)))) &&
         typeof g.option === 'boolean' &&
         Array.isArray(g.rows) &&
         g.rows.length <= 500 &&
@@ -225,7 +235,8 @@ function valid(d) {
             ['q', 'price', 'disc'].every((k) => text(r[k], 17)),
         ),
     ) &&
-    d.groups.reduce((n, g) => n + g.rows.length, 0) <= 1500
+    d.groups.reduce((n, g) => n + g.rows.length, 0) <= 1500 &&
+    (typeof Metre === 'undefined' || Metre.valid(d))
   );
 }
 let docs = [demo()],
@@ -288,9 +299,18 @@ function remember(recheck = true) {
   future = [];
   editing = false;
 }
+function linkedChange(patch) {
+  return (
+    Sales.supply().sources.has(doc.ref) &&
+    ['ref', 'client', 'business'].some((k) => patch[k] !== doc[k])
+  );
+}
+const linkedMessage =
+  'Ce devis est lié à une fiche client ou à une commande. Dupliquez-le pour changer la référence, le client ou l’entreprise.';
 function rewind(redo) {
   const from = redo ? future : past;
   if (!from.length) return;
+  if (linkedChange(from.at(-1))) return tell(linkedMessage);
   (redo ? past : future).push(clone(doc));
   doc = docs[0] = from.pop();
   collapsed.clear();
@@ -384,6 +404,10 @@ function commitHeader() {
   ].map((k) => $('f-' + k).value.trim());
   const keys = ['ref', 'date', 'title', 'client', 'site', 'business', 'validity', 'terms'];
   const patch = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
+  if (linkedChange(patch)) {
+    $('headerror').textContent = linkedMessage;
+    return false;
+  }
   if (!valid({ ...doc, ...patch }) || docs.some((d) => d !== doc && d.ref === patch.ref)) {
     $('headerror').textContent = 'Vérifiez la date, le titre et le numéro unique du devis.';
     return false;
@@ -415,7 +439,8 @@ function rowBlock(r, a, b, g) {
       ? 'placeholder="Désignation" title="' + esc(r.name) + '"'
       : k === 'ref'
         ? 'placeholder="Code" title="Saisir une référence puis Entrée, ou F4"'
-        : 'inputmode="decimal"') +
+        : 'inputmode="decimal"' +
+          (k === 'q' && r.metre ? ' title="Quantité calculée par métré · F8"' : '')) +
     '>';
   const opt = r.option || g.option;
   const attrsForPrice = 'aria-label="Prix ' + number + '" title="Modifier le déboursé et le prix"';
@@ -541,7 +566,9 @@ function render() {
       '</div>' +
       btn(
         root ? 'info' : 'rename',
-        root ? doc.title.toUpperCase() : g.name + (g.option ? ' · Variante' : ''),
+        root
+          ? doc.title.toUpperCase()
+          : [...(g.path || []), g.name].join(' › ') + (g.option ? ' · Variante' : ''),
         '',
         'label',
       ) +
@@ -1015,6 +1042,7 @@ function info(newDoc) {
     if (!data.title || !data.ref || !valid({ ...x, ...data }))
       return ($('formError').textContent = 'Vérifiez le titre, la référence et la date.');
     if (fresh) return Hub.start({ ...x, ...data });
+    if (!newDoc && linkedChange(data)) return ($('formError').textContent = linkedMessage);
     if (docs.some((d) => d.ref === data.ref && (newDoc || d !== doc)))
       return ($('formError').textContent = 'Cette référence existe déjà.');
     if (newDoc) useDoc({ ...x, ...data });
@@ -1105,6 +1133,36 @@ function catalog(replace = false) {
   $('search').oninput();
   $('search').focus();
 }
+function chooseMaterial() {
+  if (Sales.locked()) return tell('Dupliquez le devis avant de modifier un article.');
+  const items = [...Sales.supply().items.values()];
+  show(
+    'Articles et tarifs',
+    '<label class="fields"><input class="full" id="search" type="search" placeholder="Référence ou désignation…" aria-label="Rechercher un article"></label><div id="found"></div>',
+  );
+  $('search').oninput = () => {
+    const query = $('search').value.toLocaleLowerCase('fr').trim();
+    $('found').innerHTML =
+      items
+        .filter((i) => [i.code, i.family, i.name].join(' ').toLocaleLowerCase('fr').includes(query))
+        .map(
+          (i) =>
+            '<button class="choose" data-act="replaceMaterial" data-key="' +
+            esc(i.code) +
+            '"><span>' +
+            esc(i.name) +
+            '<br><small>' +
+            esc(i.code + ' · ' + i.unit) +
+            '</small></span><span class="spacer"></span><b>' +
+            monetary(BigInt(i.price)) +
+            ' HT</b></button>',
+        )
+        .join('') ||
+      '<p class="empty">Aucun article trouvé. Ajoutez une référence dans Articles et tarifs.</p>';
+  };
+  $('search').oninput();
+  $('search').focus();
+}
 function measure() {
   show(
     'Métré d’un mur',
@@ -1171,25 +1229,34 @@ function sheet() {
       .map((r, b) =>
         r.hidden
           ? ''
-          : '<tr><td>' +
-            esc(r.name) +
-            (g.option || r.option ? ' <b>(option)</b>' : '') +
-            '</td><td>' +
-            esc(r.q) +
-            '</td><td>' +
-            esc(r.unit) +
-            '</td><td>' +
-            priceText(scaled(r.price, 2)) +
-            '</td><td>' +
-            esc(r.disc) +
-            ' %</td><td>' +
-            esc(France.vatLabel(doc, r.tax)) +
-            '</td><td>' +
-            priceText(priceRows[a][b]) +
-            '</td></tr>',
+          : Tender.isNote(r)
+            ? '<tr><td colspan="7">' + esc(r.name) + '</td></tr>'
+            : '<tr><td>' +
+              esc(r.name) +
+              (g.option || r.option ? ' <b>(option)</b>' : '') +
+              '</td><td>' +
+              esc(r.q) +
+              '</td><td>' +
+              esc(r.unit) +
+              '</td><td>' +
+              priceText(scaled(r.price, 2)) +
+              '</td><td>' +
+              esc(r.disc) +
+              ' %</td><td>' +
+              esc(France.vatLabel(doc, r.tax)) +
+              '</td><td>' +
+              priceText(priceRows[a][b]) +
+              '</td></tr>',
       )
       .join('');
-    if (fields) body += '<tr class="sub"><td colspan="7">' + esc(g.name) + '</td></tr>' + fields;
+    if (fields)
+      body +=
+        '<tr class="sub' +
+        (g.pageBreak && body ? ' newQuotePage' : '') +
+        '"><td colspan="7">' +
+        esc([...(g.path || []), g.name].join(' › ')) +
+        '</td></tr>' +
+        fields;
   });
   return (
     '<article class="page"><div class="pair"><b>' +
@@ -1200,10 +1267,15 @@ function sheet() {
     esc(doc.title) +
     '</h2><p>Devis ' +
     esc(doc.ref) +
-    ' · Brouillon</p><p>' +
+    (Sales.supply().approvals.has(doc.ref) ? ' · Accord consigné' : ' · Brouillon') +
+    '</p><p>' +
     esc([doc.client, doc.site].filter(Boolean).join(' · ')) +
     '</p>' +
-    '<table><thead><tr><th>Désignation</th><th>Qté</th><th>Unité</th><th>PU HT</th><th>Rem.</th><th>TVA</th><th>Total HT</th></tr></thead><tbody>' +
+    '<table><thead>' +
+    (doc.printHeading
+      ? '<tr class="quotePrintHeader"><th colspan="7">' + esc(doc.printHeading) + '</th></tr>'
+      : '') +
+    '<tr><th>Désignation</th><th>Qté</th><th>Unité</th><th>PU HT</th><th>Rem.</th><th>TVA</th><th>Total HT</th></tr></thead><tbody>' +
     body +
     '</tbody></table>' +
     (doc.groups.some((g) => g.rows.some((r) => r.hidden))
@@ -1245,43 +1317,7 @@ function save() {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 function list() {
-  show(
-    'Devis clients',
-    '<input type="search" id="filterDoc" placeholder="Numéro, chantier ou client" aria-label="Filtrer les devis"><div id="results"></div>',
-    'new',
-    'Nouveau devis',
-    true,
-  );
-  const filter = () => {
-    const q = $('filterDoc').value.trim().toLowerCase();
-    $('results').innerHTML = grid(
-      ['N° de devis', 'Date', 'Client', 'Chantier', 'Lieu', 'État', ''],
-      docs.flatMap((d, i) =>
-        [d.ref, d.title, d.client, d.site].join(' ').toLowerCase().includes(q)
-          ? [
-              [
-                btn('switch', d.ref, '', '', 'data-idx="' + i + '"'),
-                dateText(d.date),
-                esc(d.client),
-                esc(d.title),
-                esc(d.site),
-                Sales.locked(d) ? 'Verrouillé' : 'Brouillon',
-                btn(
-                  'transferIndex',
-                  Sales.snapshot().chains.has(d.ref) ? 'Pièces' : 'Transférer',
-                  '',
-                  '',
-                  'data-key="' + i + '"',
-                ),
-              ],
-            ]
-          : [],
-      ),
-    );
-  };
-  $('filterDoc').oninput = filter;
-  filter();
-  $('filterDoc').focus();
+  Workspaces.quotes();
 }
 // Modifier en place pour conserver le focus et ne pas perdre le prochain clic.
 function refreshLine(a, b) {
@@ -1332,9 +1368,9 @@ function commitReference(el) {
   storeDoc();
 }
 document.addEventListener('focusout', (e) => commitReference(e.target));
-function applyCode(a, b, index) {
+function applyCode(a, b, index, article) {
   const r = doc.groups[a].rows[b],
-    item = line(index);
+    item = article ? SupplyUI.entry(article) : line(index);
   remember();
   Object.assign(r, {
     ...item,
@@ -1355,6 +1391,28 @@ function act(k, el) {
     r = g.rows[b];
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
+  if (
+    Field.handle(k, el) ||
+    Reporting.handle(k, el) ||
+    Paperwork.handle(k, el) ||
+    Adjust.handle(k, el) ||
+    Progress.handle(k, el) ||
+    Service.handle(k, el) ||
+    Fulfilment.handle(k, el) ||
+    Einvoice.handle(k, el) ||
+    Workspaces.handle(k, el) ||
+    Sections.handle(k, el) ||
+    Metre.handle(k, el) ||
+    Contacts.handle(k, el) ||
+    Journals.handle(k, el) ||
+    Assemblies.handle(k, el) ||
+    Tender.handle(k, el) ||
+    SupplyUI.handle(k, el) ||
+    Purchases.handle(k, el) ||
+    StockUI.handle(k, el) ||
+    CatalogUI.handle(k, el)
+  )
+    return;
   if (Sales.handle(k, el)) return;
   if (Sales.protect(k)) return tell('Ce devis est verrouillé. Dupliquez-le pour le modifier.');
   switch (k) {
@@ -1499,6 +1557,13 @@ function act(k, el) {
       return window.print();
     case 'add':
       return add(line());
+    case 'replaceMaterial': {
+      const material = Sales.supply().items.get(el.dataset.key);
+      if (!material || !r) return;
+      applyCode(a, b, null, material);
+      tell('Vérifiez le prix de vente, l’unité et la TVA de la ligne.');
+      return;
+    }
     case 'catalog':
       return catalog();
     case 'insert':
@@ -1633,12 +1698,14 @@ function act(k, el) {
       const dest = +$('dest').value;
       if (dest === a) return closePanel();
       if (doc.groups[dest].rows.length >= 500) return tell('Le lot de destination est plein.');
+      const moved = Metre.relocate(doc, r, dest);
+      if (!moved) return;
       remember();
       g.rows.splice(b, 1);
-      if (g.option && !doc.groups[dest].option) r.option = true;
-      if (!r.option && !g.option && doc.groups[dest].option)
+      if (g.option && !doc.groups[dest].option) moved.option = true;
+      if (!moved.option && !g.option && doc.groups[dest].option)
         tell('Ligne transférée dans un lot en option, hors total.');
-      doc.groups[dest].rows.push(r);
+      doc.groups[dest].rows.push(moved);
       active = [dest, doc.groups[dest].rows.length - 1];
       collapsed.delete(dest);
       closePanel();
@@ -1647,7 +1714,7 @@ function act(k, el) {
     case 'help':
       show(
         'Travailler avec BatiCraft',
-        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Exporter le dossier sauvegarde aussi les chantiers, les heures et le journal. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p>' +
+        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque et Maj + F4 les articles du dossier. F8 ouvre la feuille de métré et Ctrl + F8 les variables générales. Ctrl + F2 télécharge le devis et Ctrl + F5 affiche son aperçu. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Exporter le dossier sauvegarde aussi les chantiers, les heures et le journal. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p>' +
           (privateTrial
             ? '<p><b>Essai privé.</b> BatiCraft travaille en mémoire dans cet onglet. Un rechargement ou une fermeture efface les modifications.</p>'
             : '<p>Le navigateur tente une sauvegarde locale en clair. Pour tester une autre opération sans toucher à ce dossier, cliquez sur <b>Essai privé</b>. Un nouvel onglet démarre sur le devis de démonstration sans lire ni écrire le stockage local.</p>') +
@@ -1705,6 +1772,7 @@ document.addEventListener('input', (e) => {
   else {
     const area = el.closest('.line'),
       r = doc.groups[+area.dataset.a].rows[+area.dataset.b];
+    if (el.dataset.field === 'q') delete r.metre;
     r[el.dataset.field] = el.value;
     if (el.dataset.field === 'unit') {
       refreshLine(+area.dataset.a, +area.dataset.b);
@@ -1774,7 +1842,15 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     return findLine();
   }
-  if (e.ctrlKey && e.key === 'F5') {
+  if (e.ctrlKey && e.key === 'F2') {
+    e.preventDefault();
+    if (!e.repeat && commitHeader()) {
+      storeDoc();
+      save();
+    }
+    return;
+  }
+  if ((e.ctrlKey || e.shiftKey) && e.key === 'F5') {
     e.preventDefault();
     return act('preview');
   }
@@ -1784,9 +1860,13 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     return pricing(a, b);
   }
+  if (e.key === 'F8') {
+    e.preventDefault();
+    return act(e.ctrlKey ? 'metreGeneral' : 'metre');
+  }
   if (e.key === 'F4') {
     e.preventDefault();
-    return catalog(true);
+    return e.shiftKey ? chooseMaterial() : catalog(true);
   }
   if (e.key === 'Enter' && e.target.dataset.field === 'ref') {
     e.preventDefault();
@@ -1863,6 +1943,11 @@ $('loadimage').onchange = async (e) => {
 };
 window.addEventListener('beforeprint', () => {
   if (!wasm) return;
+  const labels = CatalogUI.printContent();
+  if (labels) {
+    $('paper').innerHTML = labels;
+    return;
+  }
   if (Sales.active()) {
     $('paper').innerHTML = Sales.printContent();
     return;
@@ -1904,7 +1989,9 @@ async function start() {
   let raw;
   try {
     previousSave = localStorage.getItem(storageKey);
-    raw = previousSave ?? localStorage.getItem('baticraft.devis.1');
+    raw =
+      previousSave ??
+      (Workspaces.current === Workspaces.main ? localStorage.getItem('baticraft.devis.1') : null);
     if (raw === null) {
       portfolio = true;
       privateTrial = true;
@@ -1947,6 +2034,7 @@ async function start() {
     $('trialNotice').hidden = false;
     privateTrial = portfolio = false;
   }
+  Workspaces.refresh();
   render();
   Hub.dashboard();
   if (!storageOK) tell('Stockage local indisponible. Exportez votre devis en JSON.');

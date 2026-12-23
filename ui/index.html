@@ -20,9 +20,11 @@
 <nav id="side" aria-label="Navigation principale">
 <button class="brand" data-act="dashboard"><svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32"><path fill="#92edb8" d="M3 9 18 1l15 8-7 4-8-4-8 4v11l8 4 8-4v-3l-8 4-5-3v-6l20-10v22l-15 8L3 28z"/><path fill="#36bd94" d="M18 28v8L3 28V9l7 4v11z"/></svg>BatiCraft</button>
 <span class="sideGroup">Pilotage</span>
+<button id="favoriteQuotes" data-act="favoriteQuotes" hidden><i data-icon="pin"></i>Mes devis favoris</button>
 <button data-act="dashboard"><i data-icon="dashboard"></i>Tableau de bord</button>
 <button data-act="sites"><i data-icon="helmet"></i>Chantiers</button>
 <button data-act="planning"><i data-icon="calendar"></i>Planning</button>
+<button data-act="service"><i data-icon="clock"></i>Entretien et SAV</button>
 <button data-act="analysis"><i data-icon="chart"></i>Analyse des ventes</button>
 <span class="sideGroup">Gestion commerciale</span>
 <button data-act="customers"><i data-icon="users"></i>Clients</button>
@@ -31,6 +33,12 @@
 <button data-act="deadlines"><i data-icon="clock"></i>Échéances</button>
 <button data-act="payments"><i data-icon="wallet"></i>Règlements</button>
 <button data-act="remit"><i data-icon="bank"></i>Remises en banque</button>
+<span class="sideGroup">Achats et stocks</span>
+<button data-act="purchases"><i data-icon="cart"></i>Commandes</button>
+<button data-act="stock"><i data-icon="box"></i>Stocks</button>
+<button data-act="vendors"><i data-icon="truck"></i>Fournisseurs</button>
+<button data-act="supplies"><i data-icon="layers"></i>Articles et tarifs</button>
+<button data-act="payables"><i data-icon="note"></i>Factures d’achat</button>
 <span class="sideGroup">Atelier</span>
 <button data-act="hubCurrent"><i data-icon="edit"></i>Devis en cours</button>
 <button data-act="new"><i data-icon="plus"></i>Nouveau devis</button>
@@ -59,9 +67,12 @@
 <button data-act="redo" id="redo" class="mini" title="Rétablir" aria-label="Rétablir"><i data-icon="redo"></i></button>
 <span class="divider"></span>
 <button data-act="section"><i data-icon="folder"></i>Tranche</button>
+<button data-act="sectionTree"><i data-icon="layers"></i>Lots</button>
 <button data-act="add"><i data-icon="plus"></i>Ligne</button>
 <button data-act="catalog" title="Bibliothèque des ouvrages"><i data-icon="book"></i>Bibliothèque</button>
-<button data-act="measure"><i data-icon="ruler"></i>Métré</button>
+<button data-act="tender" title="Importer un bordereau de prix ou une consultation"><i data-icon="upload"></i>Consultation</button>
+<button data-act="metre" title="Feuille de métré (F8)"><i data-icon="ruler"></i>Métré</button>
+<button data-act="measure" title="Surface d’un mur avec ouverture">Mur</button>
 <button data-act="price" title="Prix de la ligne sélectionnée (Alt + P)"><i data-icon="edit"></i>Prix</button>
 <span class="divider"></span>
 <button data-act="details" id="details" aria-pressed="true"><i data-icon="layers"></i>Composants</button>
@@ -93,6 +104,12 @@
 <button class="btn" data-act="info">Propriétés</button>
 <button class="btn" data-act="sections">Tranches</button>
 <button class="btn" data-act="hubSite">Chantier</button>
+<button class="btn" data-act="delivery">Livraisons client</button>
+<button class="btn" data-act="orderQuote" title="Préparer une commande depuis le devis">Commander</button>
+<button class="btn" data-act="progressStudy">Situations</button>
+<button class="btn" data-act="adjust">Ajuster le prix</button>
+<button class="btn" data-act="agreement">Accord client</button>
+<button class="btn" data-act="template">Mise en page</button>
 <button class="btn" data-act="study">Étude de prix</button>
 <button class="btn" data-act="recap">Récapitulatif</button>
 <button class="btn" data-act="open">Ouvrir JSON</button>

@@ -8,6 +8,25 @@ import tempfile
 from playwright.sync_api import sync_playwright
 
 from pilotage import check_portfolio
+from achats import check_purchases
+from annuaire import check_catalog
+from magasin import check_stock
+from pointage import check_hours
+from consultation import check_tender
+from ouvrages import check_assemblies
+from contacts import check_contacts
+from journaux import check_journals
+from dematerialisation import check_einvoice
+from metres import check_measures
+from dossiers import check_folders
+from maintenance import check_service
+from tranches import check_sections
+from situations import check_progress
+from livraisons import check_delivery
+from presentation import check_paperwork
+from ajustement import check_adjust
+from etats import check_reports
+from terrain import check_field
 
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
@@ -84,6 +103,18 @@ def check(browser):
     context = browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024})
     errors = []
     requests = []
+    # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
+    failures = []
+    for scenario in (check_journals, check_measures, check_einvoice, check_folders,
+                     check_service, check_sections, check_progress, check_delivery,
+                     check_paperwork, check_adjust, check_reports, check_field):
+        try:
+            scenario(browser, URL, errors, requests)
+        except Exception as error:
+            error.add_note(scenario.__name__)
+            failures.append(error)
+    if failures:
+        raise ExceptionGroup('Parcours de gestion', failures)
     context.on("request", lambda r: requests.append(r.url) if r.url.startswith("http") else None)
 
     def start(width=1440):
@@ -453,6 +484,13 @@ def check(browser):
 
     check_dashboard(browser, errors, requests)
     check_portfolio(browser, URL, errors, requests)
+    check_purchases(browser, URL, errors, requests)
+    check_catalog(browser, URL, errors, requests)
+    check_stock(browser, URL, errors, requests)
+    check_hours(browser, URL, errors, requests)
+    check_tender(browser, URL, errors, requests)
+    check_assemblies(browser, URL, errors, requests)
+    check_contacts(browser, URL, errors, requests)
     check_france(browser, errors, requests)
     check_consumer(browser, errors, requests)
     check_work_process(browser, errors, requests)

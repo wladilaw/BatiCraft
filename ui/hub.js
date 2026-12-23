@@ -227,13 +227,36 @@ const Hub = (() => {
         rate: '3200',
       }),
     );
-    return { format: 'BatiCraft/Dossier-7', docs: rows, events, sites, slots };
+    return {
+      format: 'BatiCraft/Dossier-8',
+      docs: rows,
+      events,
+      sites,
+      slots,
+      purchases: [
+        ...Supply.example(today),
+        ...[101, 102, 103].map((id) => ({
+          op: 'contact',
+          ref: 'TI-' + id,
+          source: 'EX-D' + id,
+          date: today,
+          billing: 'Bureau ' + id + ' · Reims',
+          delivery: 'Chantier ' + id + ' · ' + examples[id - 101][2],
+          rep: id === 102 ? 'Hugo Vidal' : 'Léa Martin',
+          custom: id === 102 ? 'LOT-CENTRE' : 'LOT-EST',
+        })),
+      ],
+    };
   }
   function company() {
     const business = Sales.snapshot()?.company || doc.business || 'Mon dossier';
     $('hubCompanyName').textContent = business;
     $('hubInitials').textContent = initials(business);
     $('hubCompany').title = business + ' · Gérer le dossier';
+    if (typeof Workspaces !== 'undefined' && Workspaces.current !== Workspaces.main) {
+      $('hubCompanyName').textContent = Workspaces.current + ' · ' + business;
+      $('hubCompany').title = Workspaces.current + ' · ' + business + ' · Gérer le dossier';
+    }
   }
   const keyAttr = (key) => 'data-key="' + esc(key) + '"';
   const link = (act, key, label, cls = 'hubLink') => btn(act, label, '', cls, keyAttr(key));
@@ -540,7 +563,9 @@ const Hub = (() => {
       ) +
         '<div class="hubMetrics">' +
         metrics +
-        '</div><div class="hubGrid">' +
+        '</div>' +
+        SupplyUI.dashboard() +
+        '<div class="hubGrid">' +
         card(
           'Facturation et encaissements',
           '<div id="hubChart">' + chart(data) + '</div>',
@@ -602,7 +627,9 @@ const Hub = (() => {
       heading(
         'Ventes par mois',
         'Ouvrez un mois pour retrouver les pièces et les encaissements associés.',
-        btn('dashboard', 'Tableau de bord', 'dashboard', 'btn'),
+        btn('reports', 'TVA et chantiers', 'chart', 'btn') +
+          btn('journals', 'Journaux d’essai', 'book', 'btn') +
+          btn('dashboard', 'Tableau de bord', 'dashboard', 'btn'),
       ) +
         card(
           'Depuis la création du dossier',
@@ -639,7 +666,8 @@ const Hub = (() => {
       heading(
         'Répertoire clients',
         'Les devis sans code tiers restent séparés pour éviter les homonymes.',
-        btn('new', 'Nouveau devis', 'plus', 'btn primary'),
+        btn('contacts', 'Fiches et courriers', 'users', 'btn') +
+          btn('new', 'Nouveau devis', 'plus', 'btn primary'),
       ) +
         '<input type="search" id="hubCustomers" placeholder="Nom, lieu, devis ou code tiers" aria-label="Filtrer les clients"><div id="hubPeople"></div>',
     );
@@ -680,6 +708,26 @@ const Hub = (() => {
   }
   function search() {
     const entries = [];
+    const stock = Sales.supply();
+    for (const c of stock.contacts.values()) {
+      const q = getDoc(c.source);
+      entries.push([
+        'contacts',
+        c.source,
+        'Fiche client',
+        q.client,
+        c.custom,
+        c.rep,
+        c.billing,
+        c.delivery,
+      ]);
+    }
+    for (const o of stock.orders.values())
+      entries.push(['buyOpen', o.ref, 'Commande', o.supplier.name, o.note, o.source]);
+    for (const a of stock.items.values())
+      entries.push(['itemEdit', a.code, 'Article', a.name, a.family, a.vendor]);
+    for (const v of stock.vendors.values())
+      entries.push(['vendorEdit', v.code, 'Fournisseur', v.name, v.email]);
     for (const s of Sales.ops().sites) {
       const q = getDoc(s.ref);
       entries.push(['siteOpen', s.ref, 'Chantier', q.title, q.client, q.site]);
@@ -737,6 +785,7 @@ const Hub = (() => {
         btn('hubBlank', 'Créer mon premier devis', 'plus', 'btn primary') +
         btn('open', 'Importer un dossier ou un devis JSON', 'upload', 'btn') +
         btn('hubExample', 'Partir du seul devis exemple', 'file', 'btn') +
+        btn('folders', 'Changer de dossier', 'folder', 'btn') +
         btn('backup', 'Exporter la démo', 'download', 'btn') +
         '</div><p>Le navigateur conserve les données en clair sur cet appareil. Utilisez des données fictives et sauvegardez le dossier avant de changer de fichier ou de navigateur.</p>',
     );
@@ -752,7 +801,7 @@ const Hub = (() => {
       Sales.init(first);
       if (
         localStorage.getItem(storageKey) !== null ||
-        localStorage.getItem('baticraft.devis.1') !== null
+        (storageKey === 'baticraft.dossier.2' && localStorage.getItem('baticraft.devis.1') !== null)
       ) {
         throw Error('Un dossier existe déjà. Rechargez la page pour le retrouver.');
       }
@@ -764,8 +813,9 @@ const Hub = (() => {
       $('tourNotice').hidden = true;
       $('openTrial').hidden = false;
       docs = Sales.load(first);
+      if (typeof Workspaces !== 'undefined') Workspaces.refresh();
       useDoc(docs[0]);
-      if (first.events.length || first.sites?.length) dashboard();
+      if (first.events.length || first.sites?.length || first.purchases?.length) dashboard();
     } catch (error) {
       const msg =
         error.name === 'Error'
@@ -786,7 +836,9 @@ const Hub = (() => {
         size > 6000000 ||
         !valid(input.doc) ||
         input.format !== France.format(input.doc) ||
-        ['sites', 'slots', 'ops', 'events', 'docs'].some((k) => Object.hasOwn(input, k))
+        ['sites', 'slots', 'ops', 'events', 'docs', 'purchases'].some((k) =>
+          Object.hasOwn(input, k),
+        )
       )
         throw Error();
     } else if (!input.format || Array.isArray(input)) throw Error();
@@ -799,7 +851,9 @@ const Hub = (() => {
         data.rows.length +
         ' devis, ' +
         data.parsed.papers.size +
-        ' pièce(s) et ' +
+        ' pièce(s) de vente, ' +
+        data.inventory.orders.size +
+        ' commande(s) et ' +
         data.ops.sites.length +
         ' chantier(s).</p>' +
         (issues
@@ -854,6 +908,7 @@ const Hub = (() => {
                   : 'Les données sont conservées en clair dans ce navigateur. Exportez votre dossier avant toute mise à jour.',
               ) +
               '</p><div class="hubSetup">' +
+              (!privateTrial ? btn('folders', 'Changer de dossier', 'folder', 'btn') : '') +
               btn('backup', 'Exporter le dossier', 'download', 'btn') +
               btn('open', 'Importer un fichier JSON', 'upload', 'btn') +
               '</div>',

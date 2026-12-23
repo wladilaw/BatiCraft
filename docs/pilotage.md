@@ -24,7 +24,7 @@ Un chantier correspond à un devis. Le gel ne prouve ni l’accord du client ni 
 
 Un créneau couvre une seule journée civile. Les salariés sont distingués par leur nom normalisé, ce qui impose de différencier les homonymes. Les nouvelles saisies de pointages futurs sont refusées. Le suivi des heures ne génère ni paie ni déclaration. La gestion est locale, sans synchronisation d’équipe. Le répertoire regroupe les devis par code tiers confirmé et sépare les devis sans code.
 
-Le premier chantier fait évoluer l’export vers **BatiCraft/Dossier-7**. Les formats précédents restent lisibles. Un conflit d’horaires, une référence orpheline ou deux versions différentes du même chantier bloquent l’import. Préserver les exports avant tout changement de navigateur ou d’emplacement du HTML. Les exports contiennent des données en clair et des coûts internes.
+Le premier chantier fait évoluer l’export vers **BatiCraft/Dossier-7**. Dès le premier événement du [journal étendu](achats-stocks.md), l’export utilise **BatiCraft/Dossier-8**, avec ou sans chantier. Les formats précédents restent lisibles. Un conflit d’horaires, une référence orpheline ou deux versions différentes du même chantier bloquent l’import. Préserver les exports avant tout changement de navigateur ou d’emplacement du HTML. Les exports contiennent des données en clair et des coûts internes.
 
 ## Contrôles et références
 

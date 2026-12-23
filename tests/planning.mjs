@@ -137,3 +137,103 @@ test('Planning · les interventions d’un chantier terminé restent figées', (
   assert.throws(() => replace(ops, null, done.id), /Rouvrez/);
   assert.throws(() => replace(ops, { ...done, ref: 'D2' }, done.id), /Rouvrez/);
 });
+
+const { weekReport, confirmWeek, payrollCsv } = planning;
+const monday = '2026-03-23';
+const friday = '2026-03-27';
+
+test('AVA-005 · huit heures ventilées par tâche et salarié, avec filtres par chantier', () => {
+  const slots = [
+    shift('A', { minutes: 180, done: true }),
+    shift('B', { time: '11:00', minutes: 300, task: 'Enduit', person: 'LÉA  D.', done: true }),
+    shift('C', { time: '16:00', minutes: 30, ref: 'D2', done: true }),
+    shift('D', { time: '16:30', minutes: 30, ref: 'D2', done: false }),
+  ];
+  validate(slots, sites);
+  const scope = weekReport(visible(slots, 'site', 'D1'), monday, friday);
+  assert.equal(scope.people.size, 1);
+  const worker = scope.people.get('léa d.');
+  assert.equal(worker.done, 480);
+  assert.equal(worker.cost, 16000n);
+  assert.equal(worker.days.size, 1);
+  assert.deepEqual(
+    Array.from(worker.tasks.values(), (t) => [t.task, t.done, t.cost]),
+    [
+      ['Préparation', 180, 6000n],
+      ['Enduit', 300, 10000n],
+    ],
+  );
+  const full = weekReport(slots, monday, friday);
+  assert.equal(full.people.get('léa d.').tasks.size, 3);
+  assert.equal(full.total.minutes, 540);
+  assert.equal(full.total.done, 510);
+  assert.equal(full.total.cost, totals(slots, monday).week.cost);
+});
+
+test('CHA-006 · deux jours, un panier, aucune valorisation automatique du panier', () => {
+  const slots = [sample, shift('B', { date: '2026-03-24', meal: true })];
+  validate(slots, sites);
+  assert.equal(weekReport(slots, monday, friday).total.meals, 0);
+  const next = confirmWeek({ sites, slots }, monday, friday, ['A', 'B']);
+  const worker = weekReport(next.slots, monday, friday).people.get('léa d.');
+  assert.equal(worker.days.size, 2);
+  assert.equal(worker.meals, 1);
+  assert.equal(worker.done, 840);
+  assert.equal(worker.cost, 28000n);
+  assert.equal(slots[0].done, false);
+  assert.equal(slots[1].done, false);
+  for (const meal of [0, 1, null, 'oui', undefined, []])
+    assert.throws(() => validate([{ ...sample, meal }], sites));
+  validate([{ ...sample, meal: false }], sites);
+  assert.throws(() => validate([{ ...sample, meal: true, extras: 1 }], sites));
+  const undone = replace(next, slots[1], 'B');
+  assert.equal(weekReport(undone.slots, monday, friday).total.meals, 0);
+});
+
+test('MOB-002 · fichier de la semaine rapproché pour deux salariés, hors prévisions et hors période', () => {
+  const slots = [
+    shift('A', { person: 'Anne', meal: true }),
+    shift('B', { person: 'Bob', minutes: 240, ref: 'D2', task: '=1+2;"Test"' }),
+    shift('C', { date: '2026-03-24', person: 'Bob', minutes: 120, done: true }),
+    shift('D', { date: '2026-03-25', person: 'Anne' }),
+    shift('E', { date: '2026-03-30', person: 'Anne', done: true }),
+  ];
+  const next = confirmWeek({ sites, slots }, monday, friday, ['A', 'B']);
+  const report = weekReport(next.slots, monday, friday);
+  assert.equal(report.people.get('anne').done, 420);
+  assert.equal(report.people.get('bob').done, 360);
+  assert.equal(report.total.done, 780);
+  assert.equal(report.confirmed.length, 3);
+  const rows = payrollCsv(report, friday).trimEnd().split('\r\n');
+  assert.ok(rows[0].startsWith('\ufeff"Semaine du"'));
+  assert.equal(rows.length, 4);
+  assert.match(rows[1], /"A";"Anne";"D1".*;"420";"1"$/);
+  assert.match(rows[2], /"B";"Bob";"D2";"'=1\+2;""Test""".*;"240";"0"$/);
+  assert.match(rows[3], /"C";"Bob";"D1".*;"120";"0"$/);
+  const person = weekReport(visible(next.slots, 'person', 'anne'), monday, friday);
+  assert.doesNotMatch(payrollCsv(person, friday), /Bob/);
+  assert.throws(() => payrollCsv(report, monday), /futur/);
+  assert.throws(() => payrollCsv(weekReport([sample], monday, friday), friday), /aucune/);
+});
+
+test('Validation groupée · rejeter tout le lot si une ligne est indisponible', () => {
+  const slots = [
+    sample,
+    shift('B', { person: 'Bob', ref: 'D2' }),
+    shift('C', { date: '2026-03-24', done: true }),
+    shift('D', { date: '2026-03-29' }),
+    shift('E', { date: '2026-03-22' }),
+  ];
+  for (const ids of [[], ['A', 'A'], ['A', 'B'], ['A', 'C'], ['A', 'D'], ['A', 'E'], ['A', '?']]) {
+    assert.throws(() => confirmWeek({ sites, slots }, monday, friday, ids, 'site', 'D1'));
+    assert.equal(slots[0].done, false);
+  }
+  assert.throws(() =>
+    confirmWeek({ sites: [{ ref: 'D1', status: 'done' }, sites[1]], slots }, monday, friday, ['A']),
+  );
+  const one = confirmWeek({ sites, slots }, monday, friday, ['A'], 'person', 'léa d.');
+  assert.equal(one.slots[0].done, true);
+  assert.equal(one.slots[1].done, false);
+  assert.equal(one.slots.length, slots.length);
+  assert.throws(() => confirmWeek(one, monday, friday, ['A']), /déjà pointée/);
+});

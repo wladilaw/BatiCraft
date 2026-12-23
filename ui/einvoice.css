@@ -1,0 +1,138 @@
+.eiDialog {
+  width: min(920px, 96vw);
+}
+.eiForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  overflow-wrap: anywhere;
+}
+.eiNotice {
+  font-size: 13px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #fff6e3;
+  color: #6b490a;
+}
+.eiHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.eiHeader h3 {
+  margin: 0;
+}
+.eiHeader small {
+  color: var(--muted);
+}
+.eiGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.eiGrid label,
+.eiGrid dt {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 550;
+}
+.eiGrid :is(input, select) {
+  margin-top: 5px;
+  font-size: 14px;
+  color: var(--ink);
+  border-color: #819396;
+  font-weight: 410;
+}
+.eiGrid dd {
+  margin: 2px 0 0;
+  font-weight: 540;
+}
+.eiTotals {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  background: #f1f8f5;
+  padding: 14px;
+  border: 1px solid #d5e8df;
+  border-radius: 8px;
+}
+.eiTotals dd {
+  font-size: 16px;
+  font-weight: 650;
+}
+.eiTotals div:last-child {
+  color: var(--accent);
+}
+.eiForm summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 580;
+  font-size: 13px;
+}
+.eiLines .hubScroll {
+  max-height: 290px;
+  margin-block: 12px;
+}
+.eiLines .hubTable :is(th, td) {
+  padding: 8px;
+  min-width: 80px;
+  text-align: right;
+}
+.eiLines .hubTable tr > *:first-child {
+  min-width: 160px;
+  text-align: left;
+}
+.eiLines p {
+  font-size: 13px;
+}
+#eiXml {
+  font:
+    12px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  max-height: 260px;
+  overflow: auto;
+  background: #f6f7fa;
+  padding: 14px;
+}
+#eiHistory {
+  display: grid;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#eiHistory li {
+  padding-left: 12px;
+  border-left: 3px solid #268862;
+}
+#eiHistory li:nth-child(2) {
+  border-color: #b85725;
+}
+#eiHistory span {
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: 10px;
+}
+#eiError {
+  scroll-margin-block: 85px;
+}
+#eiError:empty {
+  display: none;
+}
+@media (max-width: 560px) {
+  .eiDialog .content {
+    padding: 12px;
+  }
+  .eiGrid:not(.eiTotals) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .eiGrid :is(input, select) {
+    font-size: 16px;
+  }
+  .eiDialog .btn {
+    white-space: normal;
+  }
+}

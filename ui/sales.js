@@ -2,6 +2,7 @@
 const Sales = (() => {
   const { sum, check, labels, modes, isDate, replay } = SalesBook;
   let book,
+    supply,
     events = [],
     operations = { sites: [], slots: [] },
     screen = '',
@@ -15,6 +16,7 @@ const Sales = (() => {
   const contractFormat = 'BatiCraft/Dossier-5';
   const acceptanceFormat = 'BatiCraft/Dossier-6';
   const siteFormat = 'BatiCraft/Dossier-7';
+  const supplyFormat = 'BatiCraft/Dossier-8';
   const formats = [
     standardFormat,
     retainedFormat,
@@ -22,6 +24,7 @@ const Sales = (() => {
     contractFormat,
     acceptanceFormat,
     siteFormat,
+    supplyFormat,
   ];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
@@ -154,6 +157,17 @@ const Sales = (() => {
   function saveOps(next) {
     const candidate = validateOps(next, docs, book);
     const byRef = new Map(candidate.sites.map((s) => [s.ref, s]));
+    for (const ref of supply.parties.keys())
+      check(
+        !byRef.has(ref),
+        'Détachez le devis de son chantier principal avant de créer un chantier.',
+      );
+    const jobs = new Map(candidate.slots.map((s) => [s.id, s.ref]));
+    for (const note of supply.fieldNotes)
+      check(
+        jobs.get(note.task) === note.source,
+        'Ce créneau possède une note terrain. Conservez-le sur son chantier.',
+      );
     for (const old of operations.sites) {
       const current = byRef.get(old.ref);
       check(
@@ -175,10 +189,56 @@ const Sales = (() => {
     }
     refreshLock();
   }
+  function checkClosed(candidate) {
+    // L'annulation au dépôt peut recalculer la valeur d'un transfert antérieur.
+    const closed = new Set(operations.sites.filter((s) => s.status === 'done').map((s) => s.ref));
+    if (!closed.size) return;
+    const frozen = (db) =>
+      JSON.stringify(
+        [db.moves.filter((m) => closed.has(m.site)), [...closed].map((ref) => db.costs.get(ref))],
+        (_k, v) => (typeof v === 'bigint' ? String(v) : v),
+      );
+    check(
+      frozen(supply) === frozen(candidate),
+      'Cette opération modifierait un chantier terminé. Rouvrez-le d’abord.',
+    );
+  }
+  function postSupply(input) {
+    const changes = Array.isArray(input) ? input : [input];
+    check(changes.length, 'Aucune opération à enregistrer.');
+    const previous = supply;
+    const candidate = Supply.replay(
+      [...previous.log, ...changes],
+      operations.sites,
+      docs,
+      previous.log.length,
+      book,
+      operations.slots,
+    );
+    for (const e of changes) if (e.op === 'approval') Paperwork.verify(e);
+    if (candidate.approvals.size) Paperwork.dates(candidate, book);
+    checkClosed(candidate);
+    supply = candidate;
+    if (!storeDoc()) {
+      supply = previous;
+      throw Error('Aucun achat enregistré. Vérifiez le stockage disponible et les autres onglets.');
+    }
+    if (locked()) {
+      past = [];
+      future = [];
+    }
+    refreshLock();
+    return supply;
+  }
   function checkFormat(data) {
     check(data && typeof data === 'object');
     check(
-      data.format === siteFormat || !['sites', 'slots', 'ops'].some((k) => Object.hasOwn(data, k)),
+      !Object.hasOwn(data, 'purchases') || data.format === supplyFormat,
+      'Les achats nécessitent le format Dossier-8.',
+    );
+    check(
+      [siteFormat, supplyFormat].includes(data.format) ||
+        !['sites', 'slots', 'ops'].some((k) => Object.hasOwn(data, k)),
       'Les chantiers et le planning nécessitent un dossier de version 7.',
     );
   }
@@ -188,7 +248,16 @@ const Sales = (() => {
     check(Array.isArray(data) || formats.includes(data.format));
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
-    const withSites = data.format === siteFormat;
+    const hasSupply = data.format === supplyFormat;
+    const withSites = data.format === siteFormat || hasSupply;
+    if (hasSupply)
+      check(
+        Array.isArray(data.purchases) &&
+          data.purchases.length &&
+          Array.isArray(data.sites) &&
+          Array.isArray(data.slots),
+        'Le journal d’achats ou les chantiers sont manquants.',
+      );
     check(
       withSites ||
         rows.some((q) => q.france?.contract?.process) === (data.format === acceptanceFormat),
@@ -206,16 +275,31 @@ const Sales = (() => {
         [frenchFormat, contractFormat, acceptanceFormat].includes(data.format),
       'Ces mentions nécessitent un dossier de version 4.',
     );
-    const parsed = replay(wasm, rows, log);
+    const parsed = replay(wasm, rows, log, hasSupply ? data.purchases : []);
     check(
       data.format !== standardFormat || !includesRetention(log),
       'Les retenues nécessitent un dossier de version 3.',
     );
-    const ops = withSites ? validateOps(data, rows, parsed) : { sites: [], slots: [] };
-    return { rows, log, parsed, ops };
+    const ops =
+      withSites && !(hasSupply && !data.sites.length && !data.slots.length)
+        ? validateOps(data, rows, parsed)
+        : { sites: [], slots: [] };
+    const inventory = Supply.replay(
+      hasSupply ? data.purchases : [],
+      ops.sites,
+      rows,
+      undefined,
+      parsed,
+      ops.slots,
+    );
+    for (const e of inventory.approvals.values()) Paperwork.verify(e);
+    if (inventory.approvals.size) Paperwork.dates(inventory, parsed);
+    return { rows, log, parsed, ops, inventory };
   }
   function load(data) {
-    const { rows, log, parsed, ops } = init(data);
+    const { rows, log, parsed, ops, inventory } = init(data);
+    if (typeof Assemblies !== 'undefined') Assemblies.reset();
+    supply = inventory;
     book = parsed;
     events = log;
     operations = ops;
@@ -223,6 +307,14 @@ const Sales = (() => {
   }
   function serialize() {
     // Un ancien lecteur ne doit jamais enregistrer un dossier en perdant son planning.
+    if (supply?.log.length)
+      return JSON.stringify({
+        format: supplyFormat,
+        docs,
+        events,
+        ...operations,
+        purchases: supply.log,
+      });
     if (operations.sites.length)
       return JSON.stringify({ format: siteFormat, docs, events, ...operations });
     const format = docs.some((q) => q.france?.contract?.process)
@@ -243,7 +335,7 @@ const Sales = (() => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
-  function mergeOps(incoming, rows, ledger) {
+  function mergeOps(incoming, rows, ledger, notes) {
     // Le planning est modifiable. Réunir deux versions différentes d’un même
     // chantier pourrait ressusciter des heures supprimées ou les compter deux fois.
     if (!operations.sites.length) return incoming;
@@ -251,12 +343,21 @@ const Sales = (() => {
     // Deux dossiers indépendants commencent souvent tous deux par PL-1.
     // Réserver d’abord tous les ID existants, y compris les ID importés libres.
     const owners = new Map(operations.slots.map((s) => [s.id, s.ref]));
+    const pinned = new Set(notes.map((n) => n.task));
     const reserved = new Set([...owners.keys(), ...incoming.slots.map((s) => s.id)]);
     const signature = ({ id, ...values }) => JSON.stringify(values, Object.keys(values).sort());
     const known = new Map(operations.slots.map((s) => [signature(s), s.id]));
     let n = 1;
     const importedSlots = incoming.slots.map((s) => {
       if (!owners.has(s.id) || owners.get(s.id) === s.ref) return s;
+      // L'identifiant figure dans le journal des notes. Le renommer rendrait
+      // les prochaines importations du même historique incompatibles.
+      check(
+        !pinned.has(s.id),
+        'Conflit de créneau ' +
+          s.id +
+          ' entre deux chantiers. Une note terrain y est rattachée. Ouvrez la sauvegarde dans un dossier vide pour conserver les deux versions.',
+      );
       // Lors d’une réimportation, ne retrouver un ID renommé que si tous
       // les champs métier, dont le chantier, la date et l’heure, concordent.
       if (existing.has(s.ref)) return { ...s, id: known.get(signature(s)) ?? s.id };
@@ -300,7 +401,11 @@ const Sales = (() => {
     restore = null;
     checkFormat(obj);
     if (!formats.includes(obj.format)) return false;
-    const { rows, log, parsed, ops } = init(obj);
+    const { rows, log, parsed, ops, inventory } = init(obj);
+    check(
+      supply.log.every((e, i) => JSON.stringify(e) === JSON.stringify(inventory.log[i])),
+      'Le journal des achats diverge ou serait tronqué. Utilisez un profil de navigateur vide pour ouvrir cette autre version.',
+    );
     // N’autoriser qu’un journal identique ou un prolongement strict, jamais un retour en arrière.
     check(
       events.every((e, i) => JSON.stringify(e) === JSON.stringify(log[i])),
@@ -322,13 +427,36 @@ const Sales = (() => {
         continue;
       }
       if (JSON.stringify(conflict) === JSON.stringify(old)) continue;
+      check(
+        !supply.sources.has(old.ref) ||
+          (old.client === conflict.client && old.business === conflict.business),
+        'Le client ou l’entreprise du devis lié ' + old.ref + ' diffère de la sauvegarde.',
+      );
       check(!locked(old), 'Le devis verrouillé ' + old.ref + ' diffère de la sauvegarde.');
       let i = 1;
       while ([...merged, ...docs].some((q) => q.ref === 'COPIE-' + i)) i++;
       merged.push(France.copy(old, 'COPIE-' + i, old.date));
     }
-    const mergedBook = replay(wasm, merged, log);
-    restore = { rows: merged, log, parsed: mergedBook, ops: mergeOps(ops, merged, mergedBook) };
+    const mergedBook = replay(wasm, merged, log, inventory.log);
+    const combined = mergeOps(ops, merged, mergedBook, inventory.fieldNotes);
+    // Les sites inconnus de ce dossier peuvent avoir été clôturés dans la sauvegarde.
+    const knownClosed = new Set(
+      operations.sites.filter((s) => s.status === 'done').map((s) => s.ref),
+    );
+    const places = combined.sites.map((s) =>
+      knownClosed.has(s.ref) ? s : { ...s, status: 'active' },
+    );
+    const mergedInventory = Supply.replay(
+      inventory.log,
+      places,
+      merged,
+      supply.log.length,
+      mergedBook,
+      combined.slots,
+      true,
+    );
+    checkClosed(mergedInventory);
+    restore = { rows: merged, log, parsed: mergedBook, ops: combined, inventory: mergedInventory };
     show(
       'Ouvrir une sauvegarde',
       '<p>' +
@@ -338,6 +466,15 @@ const Sales = (() => {
         ' pièces et ' +
         parsed.receipts.size +
         ' règlements dans le fichier.</p>' +
+        (inventory.log.length
+          ? '<p>' +
+            inventory.orders.size +
+            ' commande(s), ' +
+            inventory.bills.size +
+            ' facture(s) d’achat et ' +
+            inventory.moves.length +
+            ' mouvement(s) de stock.</p>'
+          : '') +
         (restore.ops.sites.length
           ? '<p>Le fichier contient ' +
             ops.sites.length +
@@ -363,7 +500,7 @@ const Sales = (() => {
     return true;
   }
   function confirmRestore() {
-    const old = { docs, doc, events, book, operations };
+    const old = { docs, doc, events, book, operations, supply };
     try {
       check(restore, 'Sauvegarde manquante.');
       docs = restore.rows;
@@ -371,21 +508,31 @@ const Sales = (() => {
       book = restore.parsed;
       events = restore.log;
       operations = restore.ops;
+      supply = restore.inventory;
       check(storeDoc(), 'Stockage local indisponible. Import interrompu.');
     } catch (err) {
-      ({ docs, doc, events, book, operations } = old);
+      ({ docs, doc, events, book, operations, supply } = old);
       restore = null;
       closePanel();
       tell(err.message);
       return;
     }
     restore = null;
+    if (typeof Assemblies !== 'undefined') Assemblies.reset();
     leave();
     useDoc(doc);
     directory('invoices');
   }
   function locked(q = doc) {
-    return book?.chains.has(q.ref) || operations.sites.some((site) => site.ref === q.ref);
+    return (
+      supply?.approvals.has(q.ref) ||
+      operations.sites.some(
+        (site) => site.status === 'done' && site.ref === supply?.parties.get(q.ref),
+      ) ||
+      supply?.deliveries?.sources.has(q.ref) ||
+      book?.chains.has(q.ref) ||
+      operations.sites.some((site) => site.ref === q.ref)
+    );
   }
   function refreshLock() {
     const frozen = locked();
@@ -432,9 +579,16 @@ const Sales = (() => {
           )
         : '') + (!chain?.progress ? action('deposit', 'Saisir un acompte versé') : '');
     $('quoteWarning').hidden = !frozen;
-    $('quoteWarning').textContent = hasSite
-      ? 'Ce devis et ses mentions sont verrouillés par le chantier. Dupliquez le devis pour le modifier.'
-      : 'Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.';
+    const approved = supply.approvals.get(doc.ref);
+    $('quoteWarning').textContent = approved
+      ? 'Accord consigné · état ' +
+        approved.code +
+        ' · ' +
+        dateText(approved.date) +
+        ' · Devis verrouillé.'
+      : hasSite
+        ? 'Ce devis et ses mentions sont verrouillés par le chantier. Dupliquez le devis pour le modifier.'
+        : 'Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.';
     $('invoiceCount').textContent = book?.papers.size || 0;
   }
   const allowed = new Set([
@@ -480,8 +634,10 @@ const Sales = (() => {
     return '';
   }
   function previewEvents(log) {
-    const candidate = replay(wasm, docs, log);
+    const candidate = replay(wasm, docs, log, supply?.log || []);
     validateIssuer(operations.sites, docs, candidate);
+    if (supply?.deliveries) Fulfilment.validate(supply.deliveries, candidate);
+    if (supply?.approvals.size) Paperwork.dates(supply, candidate);
     return candidate;
   }
   function commit(e) {
@@ -510,7 +666,19 @@ const Sales = (() => {
     document.body.dataset.screen = key || 'quote';
     $('sales').classList.toggle(
       'hubArea',
-      ['dashboard', 'sites', 'planning', 'customers', 'analysis'].includes(key),
+      [
+        'dashboard',
+        'sites',
+        'planning',
+        'service',
+        'customers',
+        'analysis',
+        'purchases',
+        'stock',
+        'supplies',
+        'vendors',
+        'payables',
+      ].includes(key),
     );
     $('sales').scrollTop = 0;
     $('side')
@@ -596,6 +764,7 @@ const Sales = (() => {
         inp('partyCode', 'Code tiers', partyOf(q), 'text', chain ? 'readonly' : '') +
         '</div>' +
         '<div id="saleFields" class="saleFields"></div><div id="saleReview"></div>' +
+        (!locked(q) ? action('agreement', 'Consigner un accord avant le transfert', q.ref) : '') +
         '<p class="notice">Simulation locale. La validation fige cette pièce et verrouille son devis. Vous pourrez dupliquer le devis pour le modifier.</p>',
       'confirmSale',
       'Valider le transfert',
@@ -768,6 +937,131 @@ const Sales = (() => {
       msg('salesError', err);
     }
   }
+  // FAC-017. Les situations sans profil fiscal ni retenue peuvent être
+  // poursuivies en une fois. Le rejeu et l'enregistrement portent sur tout le lot.
+  function batchable() {
+    const retained = new Set(
+      [...book.papers.values()].filter((p) => p.retained).map((p) => p.quote.ref),
+    );
+    return [...book.chains.values()].filter(
+      (c) => c.progress && !c.final && !c.quote.france && !retained.has(c.quote.ref),
+    );
+  }
+  function stageEntries(lines, date, due) {
+    check(
+      isDate(date) && isDate(due) && due >= date,
+      'Vérifiez la date de pièce et l’échéance commune.',
+    );
+    const eligible = new Map(batchable().map((c) => [c.quote.ref, c]));
+    const used = new Set(book.refs),
+      picked = new Set();
+    let n = 1;
+    check(lines.length, 'Sélectionnez des situations à poursuivre.');
+    return lines.map(({ source, bps }) => {
+      const c = eligible.get(source);
+      check(
+        c && !picked.has(source),
+        'Ce devis a déjà été sélectionné ou nécessite un transfert individuel.',
+      );
+      picked.add(source);
+      let ref;
+      do {
+        ref = 'ST-' + date.slice(0, 4) + '-' + String(n++).padStart(4, '0');
+      } while (used.has(ref));
+      used.add(ref);
+      return {
+        op: 'progress',
+        quote: source,
+        ref,
+        date,
+        first: due,
+        count: 1,
+        party: c.party,
+        bps,
+        ...(c.policy ? { policy: c.policy } : {}),
+      };
+    });
+  }
+  function batchForm() {
+    const rows = batchable();
+    if (!rows.length) {
+      show(
+        'Poursuivre les situations',
+        '<p>Aucune situation simple en cours. Commencez par transférer un devis en situation intermédiaire. Les pièces avec mentions France ou retenue se poursuivent individuellement.</p>',
+      );
+      return;
+    }
+    const date = rows.reduce((d, c) => maxDate(c.last, d), day());
+    dialog(
+      'Poursuivre les situations',
+      '<p>Seules les simulations sans profil France ni retenue sont proposées. Chaque ligne sélectionnée créera une pièce indépendante, avec une seule échéance.</p>' +
+        '<div class="saleFields">' +
+        inp('batchDate', 'Date de pièce', date, 'date') +
+        inp('batchDue', 'Échéance', date, 'date') +
+        '</div>' +
+        data(
+          ['Devis', 'Client', 'Précédent', 'Nouveau cumul (%)'],
+          rows.map((c) => [
+            '<label><input type="checkbox" class="batchCheck" value="' +
+              esc(c.quote.ref) +
+              '">' +
+              esc(c.quote.ref) +
+              '</label>',
+            esc(c.quote.client),
+            decimal(BigInt(c.progress)) + ' %',
+            '<input class="batchRate" aria-label="Cumul ' +
+              esc(c.quote.ref) +
+              '" inputmode="decimal" value="100" maxlength="6">',
+          ]),
+        ) +
+        '<div id="batchPreview" aria-live="polite"></div>',
+      'batchSave',
+      'Créer les situations',
+    );
+    const refresh = () => {
+      $('batchPreview').innerHTML = '';
+      $('salesError').textContent = '';
+      try {
+        const items = readStage(),
+          candidate = previewEvents([...events, ...items]);
+        $('batchPreview').innerHTML = data(
+          ['Référence', 'Devis', 'Période HT', 'Acompte déduit', 'Net TTC'],
+          items.map((e) => {
+            const p = candidate.papers.get(e.ref);
+            return [esc(p.ref), esc(e.quote), monetary(p.ht), monetary(p.deposit), monetary(p.due)];
+          }),
+        );
+      } catch (error) {
+        msg('salesError', error);
+      }
+    };
+    modal.querySelector('.content').oninput = refresh;
+  }
+  function readStage() {
+    return stageEntries(
+      [...modal.querySelectorAll('.batchCheck:checked')].map((el) => ({
+        source: el.value,
+        bps: Number(scaled(el.closest('tr').querySelector('.batchRate').value, 2)),
+      })),
+      $('batchDate').value,
+      $('batchDue').value,
+    );
+  }
+  function commitStage(items) {
+    const was = events;
+    const all = [...events, ...items];
+    const candidate = previewEvents(all);
+    events = all;
+    if (!storeDoc()) {
+      events = was;
+      throw Error('Aucune situation enregistrée. Vérifiez le stockage local.');
+    }
+    book = candidate;
+    past = [];
+    future = [];
+    refreshLock();
+    closePanel();
+  }
   function orderedDues() {
     return [...book.dues.values()].sort(
       (a, b) =>
@@ -835,6 +1129,7 @@ const Sales = (() => {
             : key === 'deadlines'
               ? action('late', 'Relances')
               : '') +
+          (invoices ? action('batchForm', 'Situations groupées', '', 'btn', 'layers') : '') +
           action('returnQuote', 'Retour au devis'),
       ) +
       (bank
@@ -1094,6 +1389,10 @@ const Sales = (() => {
       action('invoices', 'Liste des factures', '', 'btn', 'folder') +
       action('sourceQuote', 'Devis ' + q.ref, ref) +
       action('frCheck', 'Contrôle France', ref) +
+      (['invoice', 'progress'].includes(inv.kind)
+        ? action('einvoice', 'Dépôt simulé', ref, 'btn', 'upload')
+        : '') +
+      action('delivery', 'Livraisons client', ref, 'btn', 'truck') +
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
       (retentionDue && retentionDue.balance === inv.balance
         ? action('payDue', 'Régler la retenue', retentionDue.id, 'btn primary')
@@ -1472,9 +1771,9 @@ const Sales = (() => {
               : action('cancelPayment', 'Annuler le règlement', ref, 'btn danger')),
     );
   }
-  function adjustment(op, ref) {
+  function adjustment(op, ref, returnRef = '') {
     const r = op === 'void' ? book.receipts.get(ref) : book.papers.get(ref);
-    draft = { op, ref };
+    draft = { op, ref, returnRef };
     const label =
       op === 'void'
         ? 'Annuler le règlement'
@@ -1516,6 +1815,7 @@ const Sales = (() => {
       e.quote = i.quote.ref;
     }
     if (op === 'credit') e.amount = minor('adjAmount');
+    if (draft.returnRef) e.returnRef = draft.returnRef;
     commit(e);
     if (op === 'void') directory('payments');
     else detail(e.ref);
@@ -1578,6 +1878,13 @@ const Sales = (() => {
           useDoc(q);
           break;
         }
+        case 'batchForm':
+          batchForm();
+          break;
+        case 'batchSave':
+          commitStage(readStage());
+          directory('invoices');
+          break;
         case 'transferQuote':
           transfer();
           break;
@@ -1704,7 +2011,7 @@ const Sales = (() => {
           adjustment('reversal', key);
           break;
         case 'newCredit':
-          adjustment('credit', key);
+          adjustment('credit', key, el?.dataset?.returnRef);
           break;
         case 'applyCredit':
           payment('', key);
@@ -1741,6 +2048,8 @@ const Sales = (() => {
   }
   return {
     handle,
+    stageEntries,
+    commitStage,
     leave,
     serialize,
     load,
@@ -1755,6 +2064,8 @@ const Sales = (() => {
     directory,
     detail,
     ops: () => operations,
+    supply: () => supply,
+    postSupply,
     saveOps,
     snapshot: () => book,
     onscreen: () => screen,

@@ -1,0 +1,146 @@
+/* Journal de démonstration. La vue ne reprend pas les rubriques du bureau. */
+dialog.fieldDialog {
+  width: min(710px, 96vw);
+  background: #f5f8f8;
+}
+.fieldDialog::backdrop {
+  background: #12352f;
+}
+#fieldView,
+.fieldEditor,
+#fieldResults {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.fieldHeading,
+.fieldTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.fieldHeading {
+  justify-content: space-between;
+}
+.fieldHeading h2 {
+  max-width: 100%;
+  font-size: 21px;
+  letter-spacing: -0.03em;
+}
+.fieldTools {
+  align-items: end;
+}
+.fieldTools label {
+  flex: 1;
+  min-width: 142px;
+}
+.fieldTools button {
+  min-height: 40px;
+}
+.fieldTools label,
+.fieldEditor label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.fieldDialog :is(input, select) {
+  border-color: #819396;
+  font-size: 14px;
+  font-weight: 430;
+  min-height: 40px;
+  padding: 8px;
+}
+.fieldSearch {
+  position: relative;
+}
+.fieldSearch i {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.fieldSearch input {
+  padding-left: 34px;
+}
+.fieldHint,
+.fieldTask .fieldHeading,
+.fieldCosts small,
+.fieldNote small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.fieldTask,
+.fieldCosts {
+  background: white;
+  border: 1px solid var(--hub-stroke);
+  padding: 16px;
+  border-radius: 12px;
+}
+.fieldDialog .fieldTask h3,
+.fieldDialog .fieldCosts h3 {
+  font-size: 16px;
+  font-weight: 640;
+  margin: 6px 0;
+}
+.fieldTask .btn {
+  margin-top: 8px;
+}
+.fieldNote,
+.fieldCosts .fieldHeading {
+  border-top: 1px solid var(--hub-stroke);
+  margin-top: 10px;
+  padding-block: 10px 0;
+}
+.fieldNote p {
+  margin-top: 4px;
+}
+.fieldCosts small {
+  display: block;
+}
+.fieldDialog img {
+  display: block;
+  max-height: 290px;
+  max-width: 100%;
+  margin-block: 10px;
+  border-radius: 6px;
+}
+.fieldEmpty {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 18px;
+  text-align: center;
+}
+#fieldError:empty,
+#fieldPicture:empty {
+  display: none;
+}
+.fieldEditor .hubLink {
+  justify-self: start;
+}
+@media (max-width: 550px) {
+  .fieldDialog .content {
+    padding: 12px;
+  }
+  .fieldDialog :is(input, select) {
+    font-size: 16px;
+  }
+  .fieldTools label {
+    flex-basis: 100%;
+  }
+  .fieldDialog .btn {
+    white-space: normal;
+    min-height: 42px;
+  }
+  .fieldTools button {
+    flex: 1;
+  }
+  .fieldTask,
+  .fieldCosts {
+    padding: 12px;
+  }
+}
