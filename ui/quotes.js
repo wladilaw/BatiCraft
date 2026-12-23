@@ -71,6 +71,11 @@ const Quotes = (() => {
     check(!Sales.locked(q), 'Ce devis est verrouillé. Son suivi ne change plus.');
     const before = q.tracking;
     q.tracking = { ...empty, ...before, ...patch };
+    if (!valid(q.tracking)) {
+      if (before) q.tracking = before;
+      else delete q.tracking;
+      throw Error('Vérifiez la date et le motif du suivi.');
+    }
     if (storeDoc()) return;
     if (before) q.tracking = before;
     else delete q.tracking;
@@ -145,19 +150,20 @@ const Quotes = (() => {
 
   // --- Liste
   let filterState = '', filterClient = '';
-  function listState(q) {
-    const raw = stateOf(q);
-    const follow = typeof FollowUp === 'undefined' ? null : FollowUp.quoteState(q);
+  function listState(q, today = day()) {
+    const raw = stateOf(q, today);
+    const follow = typeof FollowUp === 'undefined' ? null : FollowUp.quoteState(q, Sales.snapshot(), Sales.supply(), today);
     let key = raw, state = states[raw][0];
     if (follow && !['old', 'fix', 'billed', 'billing', 'accepted'].includes(raw)) {
       if (follow.group === 'declined') key = 'refused';
-      else if (follow.group === 'waiting' && raw === 'draft') key = 'sent';
+      else if (follow.group === 'waiting' && (raw === 'draft' || (!follow.ready && raw === 'remind'))) key = 'sent';
       else if (follow.group === 'ongoing') key = 'billing';
       else if (follow.group === 'accepted') key = 'accepted';
       state = key === 'sent' && follow.group === 'waiting' ? follow.state : states[key][0];
     }
     const next = ['draft', 'sent', 'remind', 'expired'].includes(key) ? follow?.next || '' : '';
-    return { key, state, next, ready: !!next && follow.ready };
+    return { key, state, next, ready: !!next && follow.ready, sent: q.tracking?.sent ||
+      follow?.rows.find(e => e.data.action === 'sent')?.date || '' };
   }
   function rowsFor(view, search, from, until, sort) {
     const amounts = new Map();
@@ -171,7 +177,8 @@ const Quotes = (() => {
       .map(row => ({ ...row, ...info.get(row.d) }))
       .filter(r => (!filterClient || r.d.client === filterClient) && (!from || r.d.date >= from) &&
         (!until || r.d.date <= until) && (!filterState ||
-          (filterState === 'ready' ? r.ready : (groups[filterState] || [filterState]).includes(r.key))))
+          (filterState === 'ready' ? r.ready : filterState === 'remind' ?
+            (r.ready && !!r.sent) || r.key === 'expired' : (groups[filterState] || [filterState]).includes(r.key))))
       .map(row => ({ ...row, price: value(row.d) }));
     if (sort === 'ttc') found.sort((a,b) => Number((b.price?.ttc ?? -1n) - (a.price?.ttc ?? -1n)));
     if (sort === 'date') found.sort((a,b) => b.d.date.localeCompare(a.d.date));
@@ -228,7 +235,7 @@ const Quotes = (() => {
               '<span class="quoteActions">' +
                 (['billed', 'billing', 'accepted', 'fix'].includes(r.key)
                   ? action('transferIndex', r.key === 'billed' ? 'Voir la facture' : 'Facturer', r.i, 'saleLink')
-                  : ['old', 'refused'].includes(r.key) ? '' : action('quoteMail', r.d.tracking?.sent ? 'Relancer' : 'Envoyer', r.d.ref, 'saleLink')) +
+                  : ['old', 'refused'].includes(r.key) ? '' : action('quoteMail', r.sent && r.ready ? 'Relancer' : 'Envoyer', r.d.ref, 'saleLink')) +
                 (['draft','sent','remind','expired'].includes(r.key)
                   ? action('transferIndex','Transférer',r.i,'saleLink') : '') +
                 action('quoteFollow', 'Suivi', r.d.ref, 'saleLink') +
@@ -262,7 +269,8 @@ const Quotes = (() => {
   function follow(ref) {
     const q = quoteOf(ref);
     if (!q) return;
-    const key = listState(q).key,
+    const state = listState(q);
+    const key = state.key,
       t = q.tracking || empty,
       v = Hub.quote(q),
       end = expiry(q),
@@ -278,17 +286,18 @@ const Quotes = (() => {
         step('Envoyé le', t.sent && dateText(t.sent)) +
         step('Relancé', t.count && t.count + ' fois, la dernière le ' + dateText(t.last)) +
         step('Valable jusqu’au', end && dateText(end)) +
+        step('Prochain rappel', state.next && dateText(state.next)) +
         step('Refusé le', t.refused && dateText(t.refused) + (t.reason ? ' · ' + esc(t.reason) : '')) +
         step('Remplacé par', b.successors.has(ref) && esc(b.successors.get(ref))) +
         '</ul><div class="hubSetup">' +
-        action('quoteMail', t.sent ? 'Préparer une relance' : 'Préparer l’e-mail', ref, 'btn primary', 'upload') +
+        (!['refused', 'old'].includes(key) ? action('quoteMail', t.sent && state.ready ? 'Préparer une relance' : 'Préparer l’e-mail', ref, 'btn primary', 'upload') : '') +
         (open && !t.sent ? action('quoteSent', 'Déjà remis au client', ref) : '') +
         (open ? action('agreement', 'Accepté par le client', ref, 'btn', 'ok') : '') +
         (open && !t.refused ? action('quoteRefuse', 'Refusé', ref) : '') +
         (open && t.refused ? action('quoteReopen', 'Rouvrir', ref) : '') +
         action('followQuote', 'Échanges', ref) +
         action('quoteCopy', 'Dupliquer', ref, 'btn', 'file') +
-        (open && !Sales.supply().touches?.has('quote:' + ref) ? action('quoteDelete', 'Supprimer', ref, 'btn danger') : '') +
+        (open && !b.versions.has(ref) && !q.corrects && !Sales.supply().touches?.has('quote:' + ref) ? action('quoteDelete', 'Supprimer', ref, 'btn danger') : '') +
         '</div><p id="followError" class="error" role="alert"></p>',
     );
   }
@@ -353,8 +362,10 @@ const Quotes = (() => {
     const q = inv.quote,
       open = inv.dues.filter((d) => d.balance > 0n && !d.pending).sort((a,b) => a.date.localeCompare(b.date)),
       late = open.filter((d) => d.date < today),
-      again = late.length && inv.sent?.length && (!follow || follow.ready);
+      sent = inv.sent?.length || follow?.rows?.some(e => ['sent', 'remind'].includes(e.data.action)),
+      again = late.length && sent && (!follow || follow.ready);
     const amount = sum(again ? late : open, (d) => d.balance);
+    const deadline = open.length > 1 ? ' selon l’échéancier joint' : open.length ? ' avant le ' + dateText(open[0].date) : '';
     const bank = q.letterhead?.bank && amount ? '\n\nRèglement par virement : ' + q.letterhead.bank : '';
     const name = (inv.kind === 'credit' ? 'l’avoir ' : inv.kind === 'deposit' ? 'la facture d’acompte ' : 'la facture ') + inv.ref;
     return {
@@ -367,7 +378,7 @@ const Quotes = (() => {
           bank + '\n\n' + sign(q)
         : 'Bonjour,\n\nVous trouverez en pièce jointe ' + name + ' du ' + dateText(inv.date) +
           (q.title ? ', chantier « ' + q.title + ' »' : '') + ', d’un montant de ' + monetary(inv.gross) + ' TTC.' +
-          (amount ? '\nIl reste ' + monetary(amount) + ' à régler avant le ' + dateText(open[0].date) + '.' : '') + bank + '\n\n' + sign(q),
+          (amount ? '\nIl reste ' + monetary(amount) + ' à régler' + deadline + '.' : '') + bank + '\n\n' + sign(q),
     };
   }
   let mailing;
@@ -379,7 +390,9 @@ const Quotes = (() => {
       check(Hub.quote(q), 'Complétez les prix de ce devis avant de l’envoyer.');
       check(!['old', 'refused'].includes(listState(q).key), 'Rouvrez le suivi ou choisissez le devis en cours.');
     }
-    const m = paper ? invoiceMessage(paper, day(), FollowUp.invoiceState(paper)) : quoteMessage(q);
+    const state = !paper && listState(q);
+    const m = paper ? invoiceMessage(paper, day(), FollowUp.invoiceState(paper)) :
+      quoteMessage({ ...q, tracking: state.sent && state.ready ? { sent: state.sent } : undefined });
     mailing = { kind, ref };
     show(
       (paper ? 'Envoyer ' : 'Envoyer le devis ') + ref,
@@ -412,8 +425,16 @@ const Quotes = (() => {
     }
     const q = quoteOf(ref);
     if (!Sales.locked(q)) {
-      if (to && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to) && to.length <= 140) q.clientEmail = to;
-      track(q, contacted(q));
+      check(to.length <= 140 && validMail(to), 'Vérifiez l’adresse e-mail du client.');
+      const previous = q.clientEmail;
+      if (to) q.clientEmail = to;
+      try {
+        track(q, contacted(q));
+      } catch (error) {
+        if (previous === undefined) delete q.clientEmail;
+        else q.clientEmail = previous;
+        throw error;
+      }
     }
     closePanel();
     back();
@@ -499,5 +520,5 @@ const Quotes = (() => {
     window.print();
     pendingPrint = null;
   }
-  return { valid, expiry, stateOf, states, directory, handle, assist, clients, quoteMessage, invoiceMessage };
+  return { valid, expiry, stateOf, listState, states, directory, handle, assist, clients, quoteMessage, invoiceMessage };
 })();

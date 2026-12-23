@@ -438,8 +438,13 @@ const SalesBook = (() => {
           old.last = e.date;
         }
         carried.delete(e.source);
-        if (advances.length)
+        if (advances.length) {
+          const from = quotes.get(e.source), to = quotes.get(e.quote);
+          check(from.client.trim() === to.client.trim() && from.business.trim() === to.business.trim() &&
+            France.contactKey(from) === France.contactKey(to) && from.france?.sellerId === to.france?.sellerId,
+            'La version qui reprend un acompte doit conserver le client et l’entreprise de départ.');
           carried.set(e.quote, { party: (old || kept).party, advances, last: e.date });
+        }
         continue;
       }
       if (e.op === 'reception') {

@@ -322,7 +322,7 @@ function linkedChange(patch) {
   if (book.advancesOf(doc.ref).length &&
       ['client', 'business', 'clientAddress'].some(k => (patch[k] || '') !== (doc[k] || '')))
     return true;
-  if (Sales.supply().touches?.has('quote:' + doc.ref) &&
+  if ((doc.tracking?.sent || doc.tracking?.refused || Sales.supply().touches?.has('quote:' + doc.ref)) &&
       ['date', 'ref', 'client', 'business', 'clientAddress'].some(k => (patch[k] || '') !== (doc[k] || '')))
     return true;
   return (
@@ -337,7 +337,11 @@ function rewind(redo) {
   if (!from.length) return;
   if (linkedChange(from.at(-1))) return tell(linkedMessage);
   (redo ? past : future).push(clone(doc));
-  doc = docs[0] = from.pop();
+  const previous = from.pop();
+  // Annuler un poste ne doit jamais effacer un envoi ou rétablir un ancien refus.
+  if (doc.tracking) previous.tracking = clone(doc.tracking);
+  else delete previous.tracking;
+  doc = docs[0] = previous;
   collapsed.clear();
   render();
 }
@@ -575,14 +579,17 @@ function rowBlock(r, a, b, g) {
     html += '<div class="varInline" id="varInline'+a+'-'+b+'" '+attrs+'></div>';
   return html;
 }
+function refreshQuoteMeta() {
+  $('meta').textContent = [doc.business, doc.site, dateText(doc.date), Quotes.listState(doc).state]
+    .filter(Boolean)
+    .join('     ·     ');
+}
 function render() {
   editing = false;
   $('title').textContent = doc.title;
   $('ref').textContent = doc.ref;
   $('client').textContent = doc.client ? ' · ' + doc.client : '';
-  $('meta').textContent = [doc.business, doc.site, dateText(doc.date), 'Brouillon']
-    .filter(Boolean)
-    .join('     ·     ');
+  refreshQuoteMeta();
   $('count').textContent = docs.length;
   Hub.company();
   $('notes').value = doc.notes;

@@ -101,6 +101,9 @@ const FollowUp = (() => {
     } else if (supply.deliveries?.sources.has(q.ref)) {
       state = 'En commande';
       group = 'ongoing';
+    } else if (typeof Sales !== 'undefined' && Sales.snapshot() === book && Sales.locked(q)) {
+      state = 'Chantier ouvert';
+      group = 'ongoing';
     } else if (q.tracking?.refused || declined(rows)) {
       state = 'Refusé';
       group = 'declined';
@@ -551,6 +554,10 @@ const FollowUp = (() => {
     }
     Sales.postSupply({ op: 'clientTouch', ref: Supply.next('SUI'), date, data });
     renderBoard();
+    if (kind === 'quote') {
+      $('quoteState')?.dispatchEvent(new Event('input'));
+      if (doc === q) refreshQuoteMeta();
+    }
     detail(kind, ref);
     $('fuCopied').textContent = 'Échange enregistré.';
   }

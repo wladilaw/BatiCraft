@@ -857,6 +857,11 @@ const France = (() => {
       return false;
     }
     if (JSON.stringify(doc.france) !== JSON.stringify(f)) {
+      if (Sales.snapshot().advancesOf(doc.ref).length && (f?.sellerId !== doc.france?.sellerId ||
+          contactKey(doc) !== contactKey({ ...doc, france: f }))) {
+        $('frError').textContent = 'Conservez l’identité de l’entreprise et du client associée à l’acompte.';
+        return false;
+      }
       remember(false);
       if (f) doc.france = f;
       else delete doc.france;

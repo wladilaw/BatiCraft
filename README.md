@@ -42,7 +42,9 @@ Dans **Comptabilité → Fin d’exercice**, choisir le mois de début, examiner
 
 ### Préparer un devis
 
-Dans **Options et moins-values**, essayer le lot fictif **Exemple mur et couvertines** sur un devis vierge. Comparer les tuiles au béton, choisir la finition et ajouter une déduction. Utiliser **Acomptes** pour conserver un montant en attente, puis **Mise en page** pour préparer l’en-tête du devis et des factures. [Guide du chantier et montants de contrôle](docs/options-acomptes.md).
+[Essayer le parcours client](docs/suivi-clients.md) pour comparer les versions, organiser les rappels, reprendre une facture et répartir un règlement entre plusieurs pièces.
+
+Dans **Options et moins-values**, essayer le lot fictif **Exemple mur et couvertines** sur un devis vierge. Comparer les tuiles au béton, choisir la finition et ajouter une déduction. Utiliser **Acomptes** pour conserver un montant en attente, puis **Papier à en-tête** pour préparer l’en-tête du devis et des factures. [Guide du chantier et montants de contrôle](docs/options-acomptes.md).
 
 1. Ouvrir **Devis en cours** puis essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.
 2. Créer un devis, ajouter des lots et des postes ou insérer un article depuis la bibliothèque. Le métré soustrait une ouverture rectangulaire. La TVA par défaut de 10 % est un exemple à adapter.
@@ -75,7 +77,7 @@ Dans le devis, ouvrir **Mentions France** puis choisir un professionnel ou un pa
 
 ## Du devis au règlement
 
-1. Sur le devis de démonstration de 5 619,02 € TTC, cliquer sur **Transférer** (F6). Choisir **Facture d’acompte** puis saisir 1 000 € déjà versés. Vérifier le client, le code tiers et la date. La première validation verrouille le devis. Pour le modifier, ouvrir le devis source et le dupliquer.
+1. Sur le devis de démonstration de 5 619,02 € TTC, cliquer sur **Transférer** (F6). Choisir **Facture d’acompte** puis saisir 1 000 € déjà versés. Vérifier le client, le code tiers et la date. La première validation verrouille le devis. Pour le modifier avec son acompte, ouvrir le devis source et choisir **Modifier en gardant l’acompte**. **Nouvel indice** crée une proposition indépendante.
 2. Sur l’acompte, cliquer sur **Facturer le solde**. Laisser **Facture directe**, vérifier les 4 619,02 € restant à encaisser et choisir éventuellement plusieurs échéances mensuelles. Pour tester une facturation progressive sur un autre devis, choisir **Situation de travaux** et saisir un avancement cumulé, par exemple 30 %, puis 65 %, puis 100 %. Après une avance, sélectionner la déduction intégrale à la première situation ou au prorata.
 3. Choisir **Régler**, saisir un virement de 600 € et valider. Vérifier le solde de **4 019,02 €** dans **Factures clients** et le détail dans **Échéances**. Pour répartir un montant entre plusieurs factures d’un même tiers, partir de **Règlements** et ajuster les affectations avant validation. Les montants sont calculés au centime.
 4. **Créer un avoir** génère un crédit disponible. **Imputer l’avoir** permet de choisir quelle dette du client réduire. **Relances** filtre les retards sans rien envoyer. **Remises en banque** regroupe les chèques de simulation uniquement.

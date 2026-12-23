@@ -15,14 +15,16 @@ const names = [
   'supply',
   'hub',
   'workspaces',
+  'versions',
+  'quotes',
   'follow-up',
   'variants',
   'app',
 ];
 const scripts = await Promise.all(names.map((n) => load('ui/' + n + '.js')));
-const { F, S, W, open, save } = runInNewContext(
+const { F, S, Q, W, open, save } = runInNewContext(
   scripts.join('\n').replace(/\nstart\(\);\s*$/, '') +
-    '\nwasm=bridge; ({F:FollowUp,S:Sales,W:Workspaces,open(x){docs=Sales.load(x);doc=docs[0]},save(){return JSON.parse(Sales.serialize())}})',
+    '\nwasm=bridge; ({F:FollowUp,S:Sales,Q:Quotes,W:Workspaces,open(x){docs=Sales.load(x);doc=docs[0]},save(){return JSON.parse(Sales.serialize())}})',
   {
     bridge: instance.exports,
     document: { querySelectorAll: () => [], getElementById: () => ({}), addEventListener() {} },
@@ -207,4 +209,55 @@ test('FAC-001 · deux clients homonymes avec des adresses distinctes gardent des
   assert.equal(S.partyOf({...q,ref:'DV2',clientAddress:' 12 Rue  du test '}),inv.party);
   assert.notEqual(S.partyOf({...q,ref:'DV2',clientAddress:'1 rue du Test'}),inv.party);
   assert.notEqual(S.partyOf({...q,ref:'DV2'}),inv.party);
+});
+
+test('DEV-022 · un envoi noté est repris dans les rappels et le contact manuel prime', () => {
+  const d = { ...q, tracking:{sent: date, last:date, refused:'', reason:'', count:0} };
+  const state = (at, entries=[]) => {
+    open({...data(entries),docs:[d]});
+    const [item] = F.schedule([d], S.snapshot(), S.supply(), at);
+    const list = Q.listState(d, at);
+    assert.equal(item.ready, list.ready);
+    assert.equal(item.next, list.next);
+    return list;
+  };
+  assert.equal(state('2026-10-19').ready, false);
+  assert.equal(state('2026-10-20').ready, true);
+  const defer = { ...contact('call', '2026-11-12'), date:'2026-10-18' };
+  const postponed = state(today,[defer]);
+  assert.equal(postponed.ready, false);
+  assert.equal(postponed.next, '2026-11-12');
+  assert.equal(postponed.key, 'sent');
+  assert.equal(state('2026-11-12',[defer]).ready, true);
+  d.tracking.refused = today;
+  assert.equal(state(today).key, 'refused');
+  assert.equal(state(today).next, '');
+});
+test('REG-004 · le courrier reprend les seuls impayés échus, y compris après un envoi saisi dans Échanges', () => {
+  const [s] = pending([contact('sent','','','invoice')],[inv]);
+  const paper=S.snapshot().papers.get(inv.ref);
+  const msg=Q.invoiceMessage(paper,today,s);
+  assert.match(msg.subject,/Relance/);
+  assert.match(msg.body,/600,00/);
+  assert.doesNotMatch(msg.body,/200,00|10\/11\/2026/);
+  const [promise]=pending([contact('promise','2026-11-13','','invoice')],[inv]);
+  assert.doesNotMatch(Q.invoiceMessage({...paper,sent:[{date}]},today,promise).subject,/Relance/);
+  const canceled={...paper,canceled:'AV01'};
+  const closed=F.invoiceState(canceled,S.snapshot(),S.supply(),today);
+  assert.equal(closed.amount,0n);
+  assert.equal(closed.ready,false);
+  assert.throws(()=>F.draft(q,canceled,closed,'send'),/annulée/);
+  assert.throws(()=>Q.invoiceMessage(canceled,today,closed),/annulée/);
+});
+test('DEV-021 · aucun rappel du devis remplacé ou du devis qui reprend son acompte', () => {
+  const d = { ...q, ref:'D2' };
+  const deposit={ op:'deposit',ref:'AC1',date,quote:q.ref,party,mode:'Virement',cashed:date,memo:'',amount:'30000' };
+  const version={ op:'version',ref:'VD1',date,source:q.ref,quote:d.ref };
+  const archive={ ...data([contact('sent', today)],[deposit,version]),docs:[q,d] };
+  open(archive);
+  assert.equal(Q.listState(q,today).key,'old');
+  assert.equal(Q.listState(q,today).ready,false);
+  assert.equal(F.quoteState(d).state,'Acompte reçu');
+  for(const change of [{business:'Autre'},{client:'Autre'},{clientAddress:'Autre adresse'}])
+    assert.throws(()=>open({...archive,docs:[q,{...d,...change}]}),/reprend un acompte/);
 });

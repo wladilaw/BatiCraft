@@ -35,6 +35,7 @@ const Versions = (() => {
       supply = Sales.supply();
     if (!['invoice', 'progress'].includes(inv.kind) || inv.canceled) return 'Elle est déjà annulée.';
     if (inv.sent) return 'Son envoi du ' + dateText(inv.sent[0].date) + ' est noté.';
+    if (supply.touches?.has('invoice:' + inv.ref)) return 'Des échanges sont déjà enregistrés pour cette pièce.';
     if ([...b.receipts.values()].some((r) => r.parts.some((p) => p.invoice === inv.ref)))
       return 'Un règlement y a été enregistré.';
     if (inv.credited) return 'Un avoir y est déjà lié.';
@@ -220,7 +221,7 @@ const Versions = (() => {
             ? 'La situation est reprise sans avoir. Vous saisissez le bon avancement.'
             : 'La facture est reprise sans avoir. Vous corrigez le devis et vous facturez à nouveau.', early) +
         choice('late', 'Oui, il l’a reçue',
-          'Vous corrigez, puis l’ancienne facture est annulée et remplacée. L’avoir obligatoire se fait tout seul.', late) +
+          'Vous corrigez, puis l’ancienne facture est annulée et remplacée. Le logiciel prépare aussi l’avoir.', late) +
         '</fieldset>' + field('fixReason', 'Ce qui doit être corrigé', '', 'text', true, 'placeholder="Ex. Moins-value oubliée"') +
         '<p id="fixError" class="error" role="alert"></p>',
       'fixConfirm',
@@ -293,10 +294,25 @@ const Versions = (() => {
           const q = docs.find((d) => d.ref === key),
             inv = q && correction(q)?.invoice;
           if (!inv) break;
-          docs = docs.filter((d) => d !== q);
+          // Une note, un achat ou une préparation peut déjà citer ce brouillon.
+          // Rejouer les liens avant de confirmer l’abandon et conserver les échanges.
+          const before = docs;
+          const keep = Sales.supply().touches?.has('quote:' + q.ref);
+          if (keep) {
+            const draft = { ...q };
+            delete draft.corrects;
+            docs = docs.map(d => d === q ? draft : d);
+          } else docs = docs.filter((d) => d !== q);
+          try {
+            Sales.record([], true);
+          } catch (error) {
+            docs = before;
+            throw error;
+          }
           open(inv.quote);
           Sales.detail(inv.ref);
-          tell('Correction abandonnée. La facture ' + inv.ref + ' est inchangée.');
+          tell('Correction abandonnée. La facture ' + inv.ref + ' est inchangée.' +
+            (keep ? ' Le brouillon et ses échanges sont conservés.' : ''));
           break;
         }
         case 'versionNew':

@@ -29,7 +29,7 @@ En cas de situations successives, **Au prorata** calcule la déduction sur le TT
 
 ## Soigner la présentation et conserver les saisies
 
-- Dans **Mise en page**, sélectionner la couleur et, si souhaité, un logo PNG ou JPEG de 2 Mo maximum. Compléter l’activité, l’adresse, le téléphone, l’e-mail et le chargé d’affaires. Le titre au-dessus des lignes et le saut de page permettent de séparer les lots.
+- Dans **Papier à en-tête**, sélectionner la couleur et, si souhaité, un logo PNG ou JPEG de 2 Mo maximum. Compléter l’activité, l’adresse, le téléphone, l’e-mail et le chargé d’affaires. Le titre au-dessus des lignes et le saut de page permettent de séparer les lots.
 - Relire le devis, les options hors total, le motif des déductions et les mentions de simulation avant d’imprimer. La facture reprend les coordonnées et les travaux retenus.
 - **Enregistrer** conserve le seul devis. **Exporter le dossier** conserve également les préparations, les pièces et les règlements. Les nouvelles données utilisent les formats BatiCraft/5 et BatiCraft/Dossier-9 pour empêcher une ancienne version de recalculer un montant en ignorant les déductions. Les fichiers contiennent des données internes en clair, notamment les coûts. Garder les sauvegardes séparées des pièces clients.
 

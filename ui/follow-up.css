@@ -1,12 +1,8 @@
 #modal.fuDialog {
   width: min(920px, 96vw);
 }
-#modal.qDirectory {
-  width: min(1240px, 97vw);
-}
 .fuWrap,
-.fuBoard,
-.qDirectory .content {
+.fuBoard {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -20,7 +16,6 @@
   font-size: 12px;
 }
 .fuWrap :is(input, textarea, select),
-.qDirectory :is(input, select),
 .fuBoard :is(input, select) {
   border: 1px solid #cbd6db;
   background: #fff;
@@ -61,8 +56,7 @@
 }
 .fuWrap small,
 .fuBoard small,
-.fuHint,
-.qPrice b {
+.fuHint {
   display: block;
 }
 .fuStats,
@@ -225,86 +219,33 @@
   white-space: nowrap;
   font-weight: 550;
 }
-.fu-accepted,
-.fu-billed {
-  background: #e0f3e7;
-  color: #195c41;
-}
-.fu-waiting,
-.fu-ongoing {
-  background: #e8f1fd;
-  color: #245080;
-}
-.fu-declined,
 .fuDue {
   background: #fff0df;
   color: #8a4319;
 }
-.fuBoard .scroll,
-.qDirectory .scroll {
+.fuBoard .scroll {
   overflow: auto;
   max-width: 100%;
   border: 1px solid var(--line);
   border-radius: 7px;
 }
-.fuBoard .data,
-.qDirectory .data {
+.fuBoard .data {
   min-width: 860px;
   width: 100%;
   font-size: 13px;
   border: 0;
 }
-.fuBoard .data :is(th, td),
-.qDirectory .data :is(td, th) {
+.fuBoard .data :is(th, td) {
   padding: 11px 9px;
   text-align: left;
 }
-.fuBoard .data th,
-.qDirectory .data th {
+.fuBoard .data th {
   font-size: 12px;
   background: #eff4f7;
   color: #364f63;
 }
-.fuBoard .data tbody tr:hover,
-.qDirectory .data tbody tr:hover {
+.fuBoard .data tbody tr:hover {
   background: #f8fafc;
-}
-.qPrice {
-  display: block;
-  white-space: nowrap;
-  text-align: right;
-}
-.qDirectory .workFilters {
-  margin: 0 0 12px;
-}
-.qDirectory .workFilters select {
-  flex: 0 1 200px;
-}
-.qDirectory .data td:first-child button,
-.qDirectory .data .qActs button {
-  color: #096450;
-  white-space: normal;
-  text-align: left;
-  font-weight: 600;
-  font-size: 12px;
-  justify-content: start;
-  padding: 3px 4px;
-}
-.qDirectory .data td:first-child button {
-  font-size: 13px;
-}
-.qDirectory .data .qActs button:hover {
-  background: #dcece6;
-  border-radius: 4px;
-}
-.qActs {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 5px;
-  min-width: 165px;
-}
-#qAmount {
-  font-weight: 600;
 }
 @media (max-width: 730px) {
   .fuColumns,
@@ -319,11 +260,10 @@
   #fuCounters > * {
     padding: 10px;
   }
-  #modal:is(.qDirectory, .fuDialog) .content {
+  #modal.fuDialog .content {
     padding: 12px;
   }
-  .fuFilters > *,
-  .qDirectory .workFilters select {
+  .fuFilters > * {
     flex-grow: 1;
     min-width: 0;
   }

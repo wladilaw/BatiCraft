@@ -1532,7 +1532,8 @@ const Sales = (() => {
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
       (inv.voided || inv.canceled
         ? ''
-        : action('invoiceMail', inv.sent && inv.dues.some(late) ? 'Relancer' : 'Envoyer', ref, 'btn', 'upload')) +
+        : action('invoiceMail', (inv.sent || supply.touches?.get('invoice:' + ref)?.some(e => ['sent', 'remind'].includes(e.data.action))) &&
+          inv.dues.some(late) && FollowUp.invoiceState(inv).ready ? 'Relancer' : 'Envoyer', ref, 'btn', 'upload')) +
       (inv.canceled || inv.voided ? '' : retentionDue && retentionDue.balance === inv.balance
         ? action('payDue', 'Régler la retenue', retentionDue.id, 'btn primary')
         : inv.dues.length && inv.balance
