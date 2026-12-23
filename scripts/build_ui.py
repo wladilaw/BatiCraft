@@ -16,10 +16,19 @@ HTML = TARGET / "BatiCraft.html"
 
 def compile_bridge():
     release = TARGET / PLATFORM / "release"
+    # Les diagnostics embarqués par Rust peuvent révéler le chemin du profil local.
+    # Les mêmes préfixes s’appliquent à la bibliothèque et au pont.
+    sysroot = subprocess.check_output(
+        ["rustc", "--print", "sysroot"], cwd=ROOT, text=True,
+    ).strip()
+    remap = [
+        f"--remap-path-prefix={sysroot}=/rust",
+        f"--remap-path-prefix={ROOT}=/baticraft",
+    ]
     subprocess.run(
         [
-            "cargo", "build", "--lib", "--release", "--locked", "--offline",
-            "--target", PLATFORM, "--target-dir", TARGET,
+            "cargo", "rustc", "--lib", "--release", "--locked", "--offline",
+            "--target", PLATFORM, "--target-dir", TARGET, "--", *remap,
         ],
         cwd=ROOT, check=True,
     )
@@ -29,10 +38,13 @@ def compile_bridge():
             "--extern", f"baticraft={release / 'libbaticraft.rlib'}",
             "-L", f"dependency={release / 'deps'}", "-C", "opt-level=s",
             "-C", "panic=abort", "-C", "strip=symbols", "-D", "warnings",
-            UI / "bridge.rs", "-o", WASM,
+            *remap, UI / "bridge.rs", "-o", WASM,
         ],
         cwd=ROOT, check=True,
     )
+    compiled = WASM.read_bytes()
+    if any(path.encode() in compiled for path in (str(ROOT), sysroot)):
+        raise SystemExit("Chemin de compilation local détecté dans le module.")
     print(f"{WASM.name} — {WASM.stat().st_size:,} octets")
 
 
