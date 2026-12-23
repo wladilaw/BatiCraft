@@ -115,7 +115,8 @@ const SituationLines = (() => {
         const p = posts[i];
         const extra = p.amendment;
         const start = pairs.has(added[p.draft]), end = pairs.has(added[p.draft - 1]) && p.draft != null;
-        const actions = start ? '<div class="adActions">' + button('adUndo' + p.draft, 'Annuler le remplacement') + '</div>' :
+        const actions = start ? '<div class="adActions">' + button('adRevise' + p.draft, 'Modifier le remplacement') +
+          button('adUndo' + p.draft, 'Annuler le remplacement') + '</div>' :
           end ? '<small>Nouvelle prestation du remplacement</small>' :
           p.draft != null ? '<div class="adActions">' +
           button('adEdit' + p.draft, 'Modifier') + button('adRemove' + p.draft, 'Retirer') + '</div>' : '';
@@ -137,6 +138,8 @@ const SituationLines = (() => {
         '</label>' + button('slAll', 'Appliquer partout') + button('slReset', 'Revenir au précédent') +
         (study.rates ? button('slStudy', 'Reprendre l’étude') : '') + '</div>' +
         '<p>La quantité est convertie en pourcentage au centième près. Le HT du poste tient compte des moins-values du devis. Les options non retenues sont exclues.</p>' +
+        (prior?.extras?.some(x => x.reduction) ?
+          '<p class="adLock">Situation reprise. Les retraits et les nouvelles prestations sont indépendants. Vérifiez les deux lignes de chaque remplacement et le cumul de l’ancien poste.</p>' : '') +
         (locked.size ? '<p class="adLock">Les postes remplacés et les retraits associés restent à 100 %. Les commandes groupées conservent ces cumuls.</p>' : '') +
         (extras.some(x => x.reduction) ?
           '<p>Sur les lignes de moins-value, le cumul indique la part déjà déduite, situation en cours comprise. Le bouton « Appliquer partout » ajuste aussi ces lignes.</p>' : '') +
@@ -234,21 +237,42 @@ const SituationLines = (() => {
         lock();
         refresh();
       };
-      swap = () => {
+      swap = (index = added.length) => {
         const rates = snapshot();
         if (!rates) return;
-        Addenda.swap({ q, chain, added, rates,
+        const previous = pairs.get(added[index]);
+        const position = initialCount + frozen + index;
+        const rest = added.slice();
+        let draft;
+        if (previous) {
+          // Réouvrir sans modifier le brouillon. Une annulation ou une
+          // erreur conserve l'ancienne paire et tous les autres cumuls.
+          draft = {source:previous.source, item:added[index+1], rate:rates[position+1]};
+          rates[previous.source] = previous.previous;
+          rates.splice(position,2);
+          rest.splice(index,2);
+        }
+        Addenda.swap({ q, chain, added:rest, rates, draft,
           done({ next, market, current, preview }, source) {
+            if (previous) {
+              // L'assistant prépare sa paire en fin de liste. Restaurer
+              // l'ordre initial des postes et vérifier le marché avant écriture.
+              next.splice(index,0,...next.splice(-2));
+              current.splice(position,0,...current.splice(-2));
+              market = SalesBook.amend(wasm,q,chain,next,$('saleDate').value);
+              SalesBook.lineProgress(market.base.rows,current,market.previous);
+              pairs.delete(added[index]);
+            }
             pairs.set(preview.minus, { source, previous: rates[source] });
             replace(next, market, current);
-            $('slRate' + (current.length - 1)).focus();
+            $('slRate' + (position + 1)).focus();
           },
           cancel() {
             editor.hidden = true;
             editor.replaceChildren();
             lock();
             refresh();
-            $('slSwap').focus();
+            $(previous ? 'adRevise' + index : 'slSwap').focus();
           },
         });
         lock();
@@ -257,6 +281,7 @@ const SituationLines = (() => {
       added.forEach((item, i) => {
         if (pairs.has(added[i - 1])) return;
         if (pairs.has(item)) {
+          $('adRevise' + i).onclick = () => swap(i);
           $('adUndo' + i).onclick = () => {
             const rates = snapshot();
             if (!rates) return;

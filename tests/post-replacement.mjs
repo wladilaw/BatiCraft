@@ -72,7 +72,7 @@ test('FAC-013 · remise, déduction du devis, prix forfaitaire et changement de 
 test('FAC-013 · aucun ajout partiel après un échec de validation ou un conflit de référence', () => {
   const q=base(),chain=first(q),rates=[4000],added=[];
   const apply=(x,rate='50')=>helper.replacement(q,chain,added,rates,0,x,rate,date);
-  for (const change of [{proof:''},{approved:'2026-12-03'},{price:'0'},{name:''},{ref:'X'.repeat(31)}])
+  for (const change of [{proof:''},{approved:'2026-12-03'},{price:'0'},{tax:'0'},{name:''},{ref:'X'.repeat(31)}])
     assert.throws(()=>apply({...item,...change}));
   for (const rate of ['-1','100,01','']) assert.throws(()=>apply(item,rate));
   assert.deepEqual(added,[]);

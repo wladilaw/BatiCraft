@@ -119,6 +119,9 @@ const Addenda = (() => {
   // Un remplacement utilise deux postes ordinaires du journal. Leur lien
   // n'existe que pendant la préparation de la situation. Le cumul soldé
   // de l'ancien poste l'exclut des remplacements suivants.
+  function amendmentTaxes(q, base) {
+    return France.exempt(q) ? ['0'] : vat.filter(t => t !== '0' || base.taxes.some(x => x.rate === t));
+  }
   function replacementSources(q, chain, added) {
     const base = chain?.base || SalesBook.quotation(wasm, q);
     const rows = base.rows.filter(r => !r.note && !r.deduction);
@@ -150,6 +153,7 @@ const Addenda = (() => {
     const minus = { ref, name: ('Retrait · ' + p.name).slice(0, 220).trim(), reduction: true,
       q: '1', unit: 'forfait', tax: p.tax, price: Supply.eur(p.remaining), approved: item.approved, proof: item.proof };
     const base = chain?.base || SalesBook.quotation(wasm, q);
+    check(amendmentTaxes(q, base).includes(item.tax), 'Choisissez un taux de TVA applicable au marché.');
     const available = SalesBook.reductionLimit(wasm, q, chain, p.tax) +
       sum(added.filter(y => y.tax === p.tax && y.reduction), y => estimate(y).ht);
     check(p.remaining <= available, 'Les autres retraits ne permettent plus de remplacer tout ce poste à ce taux.');
@@ -190,7 +194,7 @@ const Addenda = (() => {
       '</strong></div><p>Seule la part restant à facturer est remplacée. Les situations déjà établies sont inchangées. ' +
       'Cette proposition ne vaut ni accord ni facture.</p></article>';
   }
-  function swap({ q, chain, added, rates, done, cancel }) {
+  function swap({ q, chain, added, rates, done, cancel, draft }) {
     const box = $('adEditor'), choices = replacementSources(q, chain, added);
     box.classList.remove('adMinus');
     box.hidden = false;
@@ -201,11 +205,11 @@ const Addenda = (() => {
       $('adCancel').onclick = cancel;
       return;
     }
-    const taxes = France.exempt(q) ? ['0'] : vat;
+    const taxes = amendmentTaxes(q, chain?.base || SalesBook.quotation(wasm, q));
     const refs = [...(chain?.extras || []), ...added];
     const ref = nextRef([...refs, ...refs.filter(x => x.ref.endsWith('-R')).map(x => ({ref:x.ref.slice(0,-2)}))]);
     const numeric = 'inputmode="decimal" autocomplete="off"';
-    box.innerHTML = '<div class="adHead"><h3>Remplacer le reste d’un poste</h3></div>' +
+    box.innerHTML = '<div class="adHead"><h3>' + (draft ? 'Modifier le remplacement' : 'Remplacer le reste d’un poste') + '</h3></div>' +
       '<div class="adSwap"><label>Poste à retirer<select id="adFrom">' +
       choices.map(p => option(String(p.id), [p.group, p.name, monetary(p.remaining) + ' HT'].filter(Boolean).join(' · '), '')).join('') +
       '</select></label><label>Nouvelle prestation<select id="adChoice"></select></label></div>' +
@@ -226,7 +230,7 @@ const Addenda = (() => {
       '</div><p>L’ancien poste et son retrait sont portés ensemble à 100 % et se compensent sur la période. ' +
       'L’accord couvre les deux lignes. Vérifiez l’avancement du nouveau poste avant de valider la situation.</p>' +
       '<div id="adError" class="error" role="alert"></div><div class="adBar">' +
-      button('Cancel', 'Annuler') + button('Insert', 'Intégrer les deux postes', 'primary') + '</div>';
+      button('Cancel', 'Annuler') + button('Insert', draft ? 'Mettre à jour les deux postes' : 'Intégrer les deux postes', 'primary') + '</div>';
     const value = id => $('ad' + id).value.trim();
     const read = () => ({ ref: value('Ref').toUpperCase(), name: value('Name'), q: value('Qty'), unit: value('Unit'),
       price: value('Price'), tax: value('Tax'), approved: value('Approved'), proof: value('Proof') });
@@ -254,6 +258,7 @@ const Addenda = (() => {
       if (v) {
         try {
           fields = fromVariant(q, p, v);
+          check(taxes.includes(fields.tax), 'Taux de la variante indisponible sur ce marché. Vérifiez le taux de TVA.');
           $('adVariant').textContent = 'Proposition au prorata du reste de la variante, au millième d’unité. ' +
             (scaled(v.disc,2) ? 'Remise incluse dans un forfait net. ' : '') +
             'Vérifiez la quantité et le tarif convenus.';
@@ -302,7 +307,16 @@ const Addenda = (() => {
         done(replacement(q, chain, added, rates, p.id, read(), value('Rate'), $('saleDate').value, $('adCheck').checked), p.id);
       } catch (e) { error(e.message); }
     };
+    if (draft) $('adFrom').value = String(draft.source);
     choose();
+    if (draft) {
+      const fields = draft.item;
+      for (const [id, key] of Object.entries({Ref:'ref',Name:'name',Qty:'q',Unit:'unit',
+        Price:'price',Tax:'tax',Proof:'proof',Approved:'approved'}))
+        $('ad' + id).value = fields[key];
+      $('adRate').value = String(draft.rate / 100).replace('.', ',');
+      render();
+    }
     $('adFrom').focus();
   }
 
@@ -314,7 +328,7 @@ const Addenda = (() => {
     const base = chain?.base || SalesBook.quotation(wasm, q);
     const posts = sources(base, chain, added, index);
     const remaining = remainingMarket(q, base, chain, added, index);
-    const rates = France.exempt(q) ? ['0'] : vat.filter(t => t !== '0' || base.taxes.some(x => x.rate === t));
+    const rates = amendmentTaxes(q, base);
     const x = old || {
       ref: nextRef([...existing, ...added]), name: '', q: '1', unit: 'forfait',
       price: '', tax: rates.length === 1 ? rates[0] : '20', approved: '', proof: '',

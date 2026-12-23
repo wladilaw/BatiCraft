@@ -80,7 +80,9 @@ Le devis porte sur 10 mètres de couvertines en béton à 100 € HT le mètre. 
 1. Depuis la première situation, ouvrir la situation suivante et **Remplacer un poste**. Choisir les couvertines en béton, puis la variante en tuiles. Une saisie libre permet aussi de définir les nouvelles quantités, le prix et la TVA.
 2. Contrôler le retrait de 600 € HT et les 480 € HT de nouvelle prestation. Le prix du marché baisse de 120 € HT, soit 144 € TTC. Imprimer le projet si nécessaire. Vérifier les autres retraits au même taux avant de continuer.
 3. Renseigner la date et la référence interne de l’accord. Si 3 mètres de tuiles ont été posés, saisir 50 % sur la nouvelle prestation. Les 600 € de solde de l’ancien poste et le retrait de 600 € se compensent. La nouvelle situation vaut 240 € HT, soit 288 € TTC. Les 100 % de l’ancien poste indiquent sa clôture pour la facturation. Seuls 4 mètres de béton ont été posés.
-4. Avant validation, **Annuler le remplacement** enlève les deux lignes et rétablit le cumul initial du brouillon. Après validation, les deux lignes du journal portent des références distinctes et un même justificatif interne. Au prochain solde, les 3 derniers mètres de tuiles donnent 288 € TTC. Le cumul final vaut 1 056 € TTC.
+4. Avant validation, **Modifier le remplacement** rouvre la saisie des deux lignes. Une modification de prix efface les références d’accord à confirmer. **Annuler le remplacement** enlève les deux lignes et rétablit le cumul initial du brouillon. Après validation, les deux lignes du journal portent des références distinctes et un même justificatif interne. Au prochain solde, les 3 derniers mètres de tuiles donnent 288 € TTC. Le cumul final vaut 1 056 € TTC.
+
+Lors de la reprise d’une situation pour correction, les deux lignes sont indépendantes. Vérifier le retrait, son remplacement et le cumul de l’ancien poste avant toute nouvelle validation.
 
 Si la nouvelle prestation n’a pas commencé et qu’aucun autre travail n’est à facturer, conserver le projet imprimé et attendre une situation positive. Le remplacement ne réécrit aucune pièce antérieure. Il ne rembourse aucun acompte et ne crée aucun avoir.
 

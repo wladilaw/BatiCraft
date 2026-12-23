@@ -30,6 +30,7 @@ def check_post_replacement(browser, url, errors, requests):
 
         def swap():
             loc('#slSwap').click()
+            assert not loc('#adTax option[value="0"]').count()
             loc('#adChoice').select_option('0')
             assert loc('#adQty').input_value() == '6'
             assert '−600,00€' in compact('#adSwapPreview')
@@ -58,6 +59,21 @@ def check_post_replacement(browser, url, errors, requests):
         loc('#slMode').check()
         loc('#slRate0').fill('65')
         swap()
+        loc('#adRevise0').click()
+        assert loc('#adQty').input_value() == '6'
+        assert loc('#adProof').input_value() == 'ACCORD-PRIVE'
+        loc('#adPrice').fill('90')
+        assert loc('#adProof').input_value() == ''
+        loc('#adCancel').click()
+        assert '288,00€' in compact('#saleReview .grand')
+        loc('#adRevise0').click()
+        assert loc('#adPrice').input_value() == '80'
+        loc('#adPrice').fill('90')
+        loc('#adProof').fill('NOUVEL-ACCORD')
+        loc('#adApproved').fill('2026-12-23')
+        loc('#adInsert').click()
+        assert '324,00€' in compact('#saleReview .grand')
+        assert len(page.evaluate("JSON.parse(Sales.serialize())")['events']) == 1
         loc('#slTarget').fill('30')
         loc('#slAll').click()
         assert loc('#slRate0').input_value() == loc('#slRate1').input_value() == '100'
