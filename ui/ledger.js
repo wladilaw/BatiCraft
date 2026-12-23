@@ -237,6 +237,7 @@ const SalesBook = (() => {
         (target.followup ??= []).push({
           date: e.date,
           prev: d.date,
+          prevPending: d.pending,
           release: actual,
           reason: e.reason,
           opposed: e.opposed,

@@ -269,7 +269,7 @@ const Purchases = (() => {
         const o = detached(b.order),
           late = b.due < day() && b.balance > 0n;
         return [
-          esc(b.document) + help(b.ref),
+          link('cabBuy', b.document, b.ref) + help(b.ref + ' · Comptabilité'),
           withOrder ? openOrder(o.ref) + help(titleOf(o)) : dateText(b.date),
           dateText(b.due) + (late ? '<br>' + tagged('En retard', 'over') : ''),
           monetary(BigInt(b.amount)),

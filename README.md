@@ -32,6 +32,10 @@ Le premier lancement affiche un portefeuille fictif de dix chantiers. **Mon doss
 - Dans **Stocks**, rechercher **CIM-25** et transférer 6 sacs du dépôt au chantier EX-D101. Consommer 48 € à 12 € par sac sur place. Vérifier les 2 sacs restants et le coût ajouté au chantier.
 - Suivre le [guide des achats et stocks](docs/achats-stocks.md) pour les retours, tarifs, conditionnements et réapprovisionnements. Consulter [les parcours et leurs limites](docs/parcours.md) pour le SAV, les devis, les situations, les échanges de fichiers et les profils locaux.
 
+### Préparer un mois pour le cabinet
+
+Dans **Comptabilité**, ouvrir la facture fournisseur **FA-001**, relever la TVA de la pièce et joindre un justificatif fictif. Vérifier les comptes proposés, la balance âgée et les encaissements rapprochés. **Préparer le dossier** crée une archive locale de travail. Aucun envoi, aucune écriture définitive ni déclaration. Les rapprochements bancaires sont temporaires. [Consulter le guide du cabinet](docs/cabinet.md).
+
 ### Préparer un devis
 
 1. Ouvrir **Devis en cours** puis essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.

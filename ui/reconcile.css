@@ -1,0 +1,84 @@
+#cabBank {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
+  min-width:0;
+  overflow-wrap:anywhere;
+  container: reconcile / inline-size;
+}
+#cabBank .btn { white-space: normal; max-width: 100%; }
+#cabBank .hubNote { margin: 0; }
+#cabBank .hubCardHead p { margin-top:5px; }
+#cabBank .rcBody, #cabBank .rcRules {padding: 0 20px 18px;}
+#cabBank .rcRules {padding-top:16px;}
+#cabBank .rcInfo {
+  padding:12px 14px;
+  background:#e9f5ef;
+  color:#265644;
+  border-radius:8px;
+  margin-bottom:16px;
+}
+#rcImport label {font-weight:600;}
+#rcInput {
+  margin:8px 0 12px;
+  background:#fafcfb;
+  font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;
+}
+#cabBank .rcLine {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:10px;
+}
+#cabBank .rcFigures {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  border-block:1px solid var(--hub-stroke);
+  gap:12px;
+  padding:16px 0;
+  margin:0 0 10px;
+}
+#rcStats dt, #rcList small, #rcList span {
+  display:block;
+  font-size:12px;
+  color:var(--muted);
+  margin-bottom:4px;
+}
+#rcStats dd {
+  margin: 0;
+  font-size:18px;
+  font-weight:650;
+  letter-spacing:-.3px;
+}
+#rcStats div:nth-child(3) dd, #rcList b {color:#116545;}
+#rcList, #rcResults details {margin:14px 0;}
+#cabBank summary {cursor:pointer;font-weight:600;color:#1c5f4b;}
+#rcPending {max-height:300px;overflow:auto;}
+#cabBank .rcRules p, #rcPending p, #rcResults .hubTools {margin-top:12px;}
+#rcList .rcEntry {
+  display:grid;
+  align-items:center;
+  gap:16px;
+  grid-template-columns:minmax(0,1fr) minmax(100px,.4fr) minmax(0,1.5fr) 84px;
+  border-top:1px solid var(--hub-stroke);
+  padding:14px 0;
+}
+#rcList .rcEntry:last-child {border-bottom:1px solid var(--hub-stroke);}
+#rcList .rcEntry button {width:100%;}
+#rcList .rcEntry select {text-overflow:ellipsis;}
+#rcError:not(:empty), #rcStatus:not(:empty){margin-top:10px;color:#0c6044;}
+#rcError:not(:empty){color:#ae3a31;}
+@container reconcile (max-width:740px) {
+  #cabBank .rcFigures {grid-template-columns:repeat(2,minmax(0,1fr));}
+  #rcList .rcEntry {grid-template-columns:minmax(0,1fr) minmax(84px,.5fr);gap:10px;}
+  #rcList .rcEntry > strong {text-align:right;}
+  #rcList .rcEntry div:nth-child(3){grid-column:1 / -1;}
+  #rcList .rcEntry div:last-child {grid-column:2;}
+  #rcList .rcEntry div:last-child:empty {display:none;}
+}
+@container reconcile (max-width:420px) {
+  #cabBank .rcBody, #cabBank .rcRules, #cabBank .hubCardHead {padding-inline:12px;}
+  #cabBank .hubTools .btn {padding:8px 10px;min-height:36px;}
+  #rcStats dd {font-size:15px;}
+}
