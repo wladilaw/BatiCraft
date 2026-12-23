@@ -25,6 +25,8 @@ Utiliser **Acomptes** depuis le devis, y compris si son chiffrage est en cours, 
 
 Cette note de travail ne crée ni facture ni règlement. Son annulation conserve une trace et ne génère aucun avoir. Un versement effectivement reçu doit être traité comme tel et documenté. Après contrôle des coordonnées, des dates et du contrat, sélectionner la préparation et confirmer le versement dans le transfert simulé. Le logiciel ne permet qu’une conversion par préparation. Pour l’exemple précédent, après un acompte confirmé de 300 €, le solde de la facture est de 2 340 € TTC. Si la préparation reste en attente, le solde reste de 2 640 € TTC. Vérifier les préparations avant de solder le devis.
 
+En cas de situations successives, **Au prorata** calcule la déduction sur le TTC cumulé facturé. Le logiciel répartit ensuite le montant entre les acomptes. Par exemple, pour deux acomptes de 399,99 € et 800,01 € sur un chantier de 1 200 € TTC, la première moitié du chantier déduit exactement 600 €. La dernière situation déduit les 600 € restants. Les chaînes de situations déjà ouvertes dans les anciennes versions conservent leur mode de calcul.
+
 ## Soigner la présentation et conserver les saisies
 
 - Dans **Mise en page**, sélectionner la couleur et, si souhaité, un logo PNG ou JPEG de 2 Mo maximum. Compléter l’activité, l’adresse, le téléphone, l’e-mail et le chargé d’affaires. Le titre au-dessus des lignes et le saut de page permettent de séparer les lots.

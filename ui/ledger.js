@@ -231,6 +231,26 @@ const SalesBook = (() => {
       });
     return { rows: lines, taxes };
   }
+  // FAC-005. Arrondir une seule fois les acomptes sur le TTC cumulé
+  // réellement facturé. Répartir les deux bornes dans le même ordre
+  // pour solder chaque versement, sans aucune ligne négative.
+  function stageDeposits(w, active, deposits, before, after, gross) {
+    let low = w.prorata(deposits, 0n, before, gross);
+    let high = w.prorata(deposits, 0n, after, gross);
+    let left = deposits;
+    const result = [];
+    for (const a of active) {
+      const first = w.prorata(low, 0n, a.gross, left);
+      const last = w.prorata(high, 0n, a.gross, left);
+      check(first >= 0n && last >= first && last <= a.gross, 'Ventilation des acomptes impossible.');
+      if (last > first) result.push({ ref: a.ref, amount: last - first });
+      low -= first;
+      high -= last;
+      left -= a.gross;
+    }
+    check(!low && !high && !left, 'Ventilation des acomptes incomplète.');
+    return result;
+  }
   // Les bons sont dans un journal distinct. Rejouer uniquement les livraisons
   // des devis concernés, une seule fois, sans accepter de HT fourni par l’avoir.
   function returnSlips(purchases, quotes, ledger, linked) {
@@ -292,6 +312,9 @@ const SalesBook = (() => {
       check(typeof e.op === 'string', 'Le type d’opération doit être une chaîne de caractères.');
       check(isDate(e.date), 'Date de pièce incorrecte.');
       const billable = e.op === 'invoice' || e.op === 'progress';
+      if (Object.hasOwn(e, 'depositBasis'))
+        check(e.op === 'progress' && e.policy === 'proportional' && e.depositBasis === 'gross' &&
+          !chains.get(e.quote)?.progress, 'Base de répartition des acomptes incorrecte.');
       check(billable || !Object.hasOwn(e, 'france'), 'Mentions de paiement inattendues.');
       if (Object.hasOwn(e, 'deduction'))
         check(
@@ -609,6 +632,7 @@ const SalesBook = (() => {
         } else {
           let to = 10000;
           if (e.op === 'progress') {
+            if (e.depositBasis) check(deposits, 'Aucun acompte à répartir.');
             if (deposits) {
               check(
                 ['first', 'proportional'].includes(e.policy) &&
@@ -634,17 +658,31 @@ const SalesBook = (() => {
             inv.taxes.every((t) => t.ht >= 0n && t.vat >= 0n) && sum(inv.taxes, (t) => t.ht) > 0n,
             'Le montant HT facturé doit rester positif après déduction.',
           );
-          const forStage = (n, p) =>
-            chain.policy === 'proportional' ? (n * BigInt(p) + 5000n) / 10000n : p ? n : 0n;
-          inv.advances = active
-            .map((a) => ({
-              ref: a.ref,
-              amount: forStage(a.gross, to) - forStage(a.gross, chain.progress),
-            }))
-            .filter((a) => a.amount > 0n);
+          const gross = sum(inv.taxes, (t) => t.ttc);
+          // Les anciennes chaînes gardent leurs arrondis par versement.
+          // Une première situation historiquement impossible peut être
+          // corrigée sans réécrire de pièce antérieure.
+          if (!chain.progress && chain.policy === 'proportional' &&
+            (e.depositBasis === 'gross' ||
+             sum(active, (a) => (a.gross * BigInt(to) + 5000n) / 10000n) > gross))
+            chain.billedGross = 0n;
+          if (chain.billedGross !== undefined) {
+            const end = to === 10000 ? base.gross : chain.billedGross + gross;
+            inv.advances = stageDeposits(w, active, deposits, chain.billedGross, end, base.gross);
+            chain.billedGross = end;
+          } else {
+            const forStage = (n, p) =>
+              chain.policy === 'proportional' ? (n * BigInt(p) + 5000n) / 10000n : p ? n : 0n;
+            inv.advances = active
+              .map((a) => ({
+                ref: a.ref,
+                amount: forStage(a.gross, to) - forStage(a.gross, chain.progress),
+              }))
+              .filter((a) => a.amount > 0n);
+          }
           inv.deposit = sum(inv.advances, (a) => a.amount);
           check(
-            inv.deposit <= sum(inv.taxes, (t) => t.ttc),
+            inv.deposit <= gross,
             e.op === 'invoice'
               ? 'Les acomptes dépassent le total TTC de cette facture. Vérifiez les déductions.'
               : 'Les acomptes dépassent cette situation. Vérifiez le cumul ou le mode de déduction.',

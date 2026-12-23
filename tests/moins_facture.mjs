@@ -194,3 +194,45 @@ test('MV-002 · commande, livraisons partielles et retour évalué au prix net f
   const altered = { ...q, deductions: [off('9000')] };
   assert.throws(() => Supply.replay(log, [], [altered], undefined, b), /diffèrent/);
 });
+
+test('FAC-005 · deux demi-centimes d’acompte ne dépassent jamais la situation', () => {
+  const q = { ...quote([row('Mur', '1100', '20'), { ...optional, price: '500' }]),
+    deductions: [off('10000', '20')] };
+  const advances = [{ ...deposit, amount: '39999' }, { ...deposit, ref: 'AC2', amount: '80001' }];
+  const first = { ...stage(5000), policy: 'proportional', depositBasis: 'gross' };
+  const last = { ...stage(10000), policy: 'proportional' };
+  for (const start of [first, { ...stage(5000), policy: 'proportional' }]) {
+    const { papers } = replay(q, [...advances, start, last]);
+    const stages = [papers.get(start.ref), papers.get(last.ref)];
+    for (const s of stages) {
+      assert.equal(s.gross, 60000n);
+      assert.equal(s.deposit, 60000n);
+      assert.equal(s.due, 0n);
+    }
+    for (const a of advances)
+      assert.equal(total(stages.flatMap(s=>s.advances).filter(x=>x.ref===a.ref),'amount'),BigInt(a.amount));
+  }
+  assert.throws(() => replay(q, [...advances, first, { ...last, deduction: off('1', '20') }]), /acomptes/);
+  assert.throws(() => replay(q, [...advances, first, { ...last, depositBasis: 'gross' }]), /répartition/);
+  assert.throws(() => replay(q, [...advances, { ...first, depositBasis: 'autre' }]), /répartition/);
+  assert.throws(() => replay(q, [first]), /Aucun acompte/);
+});
+
+test('FAC-005 · préserver les anciens arrondis et répartir le cumul sur les nouvelles pièces', () => {
+  const q = quote([row('Mur', '1000', '20')]);
+  const advances = [{ ...deposit, amount: '39999' }, { ...deposit, ref: 'AC2', amount: '60001' }];
+  const start = { ...stage(5000), policy: 'proportional' };
+  const end = { ...stage(10000), policy: 'proportional' };
+  const old = replay(q, [...advances, start, end]);
+  assert.equal(old.papers.get(start.ref).deposit, 50001n);
+  assert.equal(old.papers.get(end.ref).deposit, 49999n);
+  const events = [...advances, { ...start, depositBasis: 'gross' }, end];
+  const next = replay(q, events);
+  assert.equal(next.papers.get(start.ref).deposit, 50000n);
+  assert.equal(next.papers.get(end.ref).deposit, 50000n);
+  const saved = {format:'BatiCraft/Dossier-9',docs:[q],events,sites:[],slots:[],purchases:[]};
+  const copy = restore(saved);
+  assert.equal(copy.events[2].depositBasis, 'gross');
+  assert.equal(copy.format, saved.format);
+  assert.throws(() => restore({...saved,format:'BatiCraft/Dossier-2'}));
+});

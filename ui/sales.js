@@ -22,7 +22,7 @@ const Sales = (() => {
     !!(q.letterhead || q.deductions?.length || q.groups?.some((g) => g.rows.some((r) => r.variants?.length)));
   const needsExtended = (rows, log, purchases) =>
     rows.some(extended) ||
-    log.some((e) => Object.hasOwn(e, 'deduction') || Object.hasOwn(e, 'preDeposit')) ||
+    log.some((e) => Object.hasOwn(e, 'deduction') || Object.hasOwn(e, 'preDeposit') || Object.hasOwn(e, 'depositBasis')) ||
     purchases.some((e) => ['preDeposit', 'dropDeposit'].includes(e?.op));
   const formats = [
     standardFormat,
@@ -294,7 +294,7 @@ const Sales = (() => {
     if (typeof Advances !== 'undefined') Advances.verify(log, purchases);
     check(
       v9 || Array.isArray(data) || !needsExtended(rows, log, purchases),
-      'Ces options, en-têtes, moins-values ou préparations d’acompte nécessitent le format Dossier-9.',
+      'Ces options, en-têtes, moins-values ou opérations sur acomptes nécessitent le format Dossier-9.',
     );
     check(
       data.format !== standardFormat || !includesRetention(log),
@@ -932,6 +932,8 @@ const Sales = (() => {
     if (op === 'progress') {
       e.bps = Number(scaled($('progress').value, 2));
       if ($('policy')) e.policy = $('policy').value;
+      if (e.policy === 'proportional' && !book.chains.get(e.quote)?.progress)
+        e.depositBasis = 'gross';
     }
     const rate = scaled($('retentionRate').value.trim() || '0', 2);
     check(

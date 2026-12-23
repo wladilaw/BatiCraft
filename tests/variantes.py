@@ -101,3 +101,27 @@ def check_variants(browser, url, errors, requests):
         assert 'Couvertines en tuiles' in content
         assert 'Couvertines en béton' not in content and 'hydrofuge' not in content
         assert 'Évacuation assurée' in content and 'Nettoyage pris en charge' in content
+
+        # Les acomptes couvrent exactement le prix du devis. Les deux
+        # demi-centimes à 50 % ne doivent pas empêcher sa facturation.
+        loc('#modal [data-act=close]').first.click()
+        run('sourceQuote', '#sales')
+        run('copyQuote', '#side')
+        total('2664,00')
+        loc('#transferButton').click()
+        for amount in ('399,99', '2264,01'):
+            loc('#saleKind').select_option(value='deposit')
+            loc('#depositAmount').fill(amount)
+            run('confirmSale', '#modal')
+            run('continueSale', '#sales')
+        loc('#saleKind').select_option(value='progress')
+        loc('#policy').select_option(value='proportional')
+        loc('#progress').fill('50')
+        assert '1332,00€' in compact('#saleReview')
+        assert compact('#saleReview .grand').endswith('0,00€')
+        run('confirmSale', '#modal')
+        assert compact('#invoiceBalance') == '0,00€'
+        run('continueSale', '#sales')
+        assert loc('#progress').input_value() == '100'
+        run('confirmSale', '#modal')
+        assert compact('#invoiceBalance') == '0,00€'
