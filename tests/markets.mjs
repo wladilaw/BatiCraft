@@ -8,8 +8,8 @@ const { instance } = await WebAssembly.instantiate(await load('target/bridge.was
 const files = ['acceptance', 'consumer', 'france', 'ledger', 'invoice-batch', 'invoice-print',
   'statement-market', 'markets', 'app'];
 const scripts = await Promise.all(files.map(file => load('ui/' + file + '.js', 'utf8')));
-const { M, B } = runInNewContext(scripts.join('\n').replace(/\nstart\(\);\s*$/, '') +
-  '\nwasm=bridge; ({M:Markets,B:SalesBook})', {
+const { M, B, F } = runInNewContext(scripts.join('\n').replace(/\nstart\(\);\s*$/, '') +
+  '\nwasm=bridge; ({M:Markets,B:SalesBook,F:France})', {
   bridge:instance.exports,
   document: {querySelectorAll: () => [], getElementById: () => ({}), addEventListener() {}},
   window: {location:{hash:''}, addEventListener() {}},
@@ -112,6 +112,10 @@ test('FAC-020 · distinguer un avenant négatif, un complément et une remise au
   assert.deepEqual([...s.deduction],[-5000n,-500n,-5500n]);
   assert.deepEqual([...s.billed],[175000n,23500n,198500n]);
   assert.deepEqual([...s.remaining],[30000n,6000n,36000n]);
+  assert.deepEqual(Array.from(s.taxes,t => [t.label,t.ht,t.vat,t.ttc,t.remaining]), [
+    ['10 %',115000n,11500n,126500n,0n],['20 %',60000n,12000n,72000n,30000n],
+  ]);
+  assert.match(M.sheet(s),/Ventilation de TVA des travaux/);
   assert.match(M.csv(s),/;-100,00;-20,00;-120,00;/);
   assert.match(M.sheet(s),/Travaux &lt;test&gt;/);
   assert.doesNotMatch(M.sheet(s) + M.csv(s),/Accord privé/);
@@ -120,4 +124,27 @@ test('FAC-020 · distinguer un avenant négatif, un complément et une remise au
   assert.equal(final.final,true);
   assert.equal(final.outstanding,234500n);
   assert.equal(final.remaining[0],0n);
+});
+
+test('FAC-020 · conserver les centimes de TVA arrondis sur deux devis au même taux', () => {
+  const rows = [quote('D1'),quote('D2')];
+  for (const q of rows) Object.assign(q.groups[0].rows[0],{q:'1',price:'0,03'});
+  const book = replay(rows,[stage('S1','D1',10000),stage('S2','D2',10000)]);
+  const s = M.report(market,rows,book,today);
+  // 0,01 € par devis, alors qu'un seul arrondi sur 0,06 € ne donnerait que 0,01 €.
+  assert.deepEqual(Array.from(s.taxes,t => [t.label,t.ht,t.vat,t.ttc,t.remaining]),
+    [['20 %',6n,2n,8n,0n]]);
+  book.papers.get('S2').taxes[0].vat = 0n;
+  assert.throws(() => M.report(market,rows,book,today),/ventilation de TVA/);
+});
+
+test('FAC-020 · conserver les bases à réaliser distinctes à 0 %, en franchise et en autoliquidation', () => {
+  const rows = ['normal','franchise','reverse'].map((vat,i) => ({
+    ...quote('D' + (i+1),'0'),
+    france:{...F.base,vat,kind:'pro',buyerId:'123456789',subcontract:vat === 'reverse',nature:'services'},
+  }));
+  const s = M.report({...market,quotes:rows.map(q => q.ref)},rows,replay(rows),today);
+  assert.deepEqual(Array.from(s.taxes,t => [t.label,t.remaining]),
+    [['0 %',100000n],['Autoliquidation',100000n],['Franchise',100000n]]);
+  assert.equal(M.csv(s).trim().split('\r\n').length,4);
 });

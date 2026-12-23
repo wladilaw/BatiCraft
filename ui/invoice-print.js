@@ -27,7 +27,7 @@ function addressLines(s) {
   return m&&m[1]?[m[1],m[2]]:[s].filter(Boolean);
 }
 const documentNames={invoice:'Facture',progress:'Facture de situation',credit:'Avoir'};
-function documentHeading(q, inv, agreed=false, name='') {
+function documentHeading(q, inv, agreed=false, name='', market=null) {
   const p=q.letterhead || {},f=q.france || {},c=f.contract || {};
   const firm=q.business.trim() || 'Entreprise à renseigner';
   const initials=firm.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toLocaleUpperCase('fr');
@@ -36,7 +36,7 @@ function documentHeading(q, inv, agreed=false, name='') {
   const label=name?name:inv?documentNames[inv.kind]||inv.label:q.direct?'Projet de facture':'Devis';
   const ref=inv?inv.ref:q.ref;
   const date=dateText(inv?inv.date:q.date);
-  const status=inv?'Simulation · Ne pas émettre':agreed?'Accord consigné':documentOwned(q)?'Brouillon':'Brouillon · Simulation';
+  const status=inv||market?'Simulation · Ne pas émettre':agreed?'Accord consigné':documentOwned(q)?'Brouillon':'Brouillon · Simulation';
   const showLogo=p.logo&&p.show!=='name',showName=!showLogo||p.show!=='logo';
   const logo=showLogo?'<img class="lh-logo" alt="'+esc(firm)+'" src="'+esc(p.logo)+'">':
     p.logo?'':'<span class="lh-mark" aria-hidden="true">'+esc(q.business.trim()?initials:'—')+'</span>';
@@ -48,17 +48,17 @@ function documentHeading(q, inv, agreed=false, name='') {
      '<div class="lh-contact">'+line(p.phone||c.phone,'lh-phone')+line(p.email||c.email)+
      lines(p.address||f.sellerAddress)+line(p.contact&&'Suivi par '+p.contact)+'</div></div>'+
      '<div class="lh-meta"><div class="lh-identity"><h2>'+esc(label)+(name?'':' <span>'+esc(ref)+'</span>')+'</h2>'+
-     line(q.title,'lh-title')+
-     '<div class="lh-dates">'+(name?line('Établie le '+dateText(day()))+line('Devis '+q.ref+' du '+date):line((inv?'Émise le ':'Établi le ')+date))+
+     line(market ? market.name : q.title,'lh-title')+
+     '<div class="lh-dates">'+(market?line('Établi le '+dateText(market.date)):name?line('Établie le '+dateText(day()))+line('Devis '+q.ref+' du '+date):line((inv?'Émise le ':'Établi le ')+date))+
      (inv||q.direct||name?'':line(q.validity&&'Validité : '+q.validity+documentExpiry(q)))+
-     line(q.site&&q.site!==buyer&&'Lieu des travaux : '+q.site)+
+     line(!market&&q.site&&q.site!==buyer&&'Lieu des travaux : '+q.site)+
      line(inv&&!q.direct&&'Selon devis '+q.ref)+line(inv?.source&&'Pièce liée : '+inv.source)+
-     line(f.order&&'Commande : '+f.order)+'</div>'+
+     line(!market&&f.order&&'Commande : '+f.order)+'</div>'+
      (replaced?'<div class="lh-replaces">'+esc('Remplace la facture '+replaced.ref+' du '+dateText(replaced.date)+
        ', annulée par l’avoir '+replaced.credit)+'</div>':'')+
      '<span class="lh-state">'+esc(status)+'</span></div>'+
      '<div class="lh-client"><b>'+esc(q.client||'Client à renseigner')+'</b>'+lines(buyer)+
-     line(inv?.party&&'Code client '+inv.party,'lh-subref')+'</div></div></div>';
+     line((market||inv)?.party&&'Code client '+(market||inv).party,'lh-subref')+'</div></div></div>';
 }
 function documentRunningHead(q,inv,cols) {
   const custom=q.printHeading?'<tr class="quotePrintHeader"><th colspan="'+cols+'">'+esc(q.printHeading)+'</th></tr>':'';

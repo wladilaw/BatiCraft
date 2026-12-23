@@ -28,9 +28,6 @@ dialog.mkDialog { width:min(820px,96vw); overflow-wrap:anywhere; overscroll-beha
 #mkError:empty { display:none }
 #mkSummary,.mkEmpty,#mkEmpty { padding:12px; background:var(--wash); color:var(--nav) }
 #mkSummary { margin-top:10px; text-align:right; font-weight:650; color:#15563e; background:#edf8f3; border-radius:6px }
-.mkMast { display:flex; justify-content:space-between; gap:10px; border-bottom:2px solid var(--lh-tone); padding-bottom:.8em }
-.mkMast b,.mkPaper h2 { color:var(--lh-tone) }
-.mkPaper h2 { margin:14px 0 6px; font-size:1.55em }
 .mkPaper .mkLink { display:block; margin-top:.4em; font-size:12px }
 .mkPaper .msTable td { overflow-wrap:anywhere }
 @media screen and (max-width:660px) {
@@ -40,7 +37,6 @@ dialog.mkDialog { width:min(820px,96vw); overflow-wrap:anywhere; overscroll-beha
   .mkDialog .actions .btn,.mkDialog .mkBar .btn { padding:7px; height:auto; white-space:normal }
   .mkChoices label:not([hidden]),.mkOpen { flex-wrap:wrap; gap:8px }
   .mkChoices span { min-width:60% }
-  .mkMast { flex-wrap:wrap }
 }
 @media print {
   .mkPaper .mkLink { display:none !important }

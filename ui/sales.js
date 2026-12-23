@@ -259,6 +259,8 @@ const Sales = (() => {
     for (const e of changes) if (e.op === 'approval') Paperwork.verify(e);
     if (candidate.approvals.size) Paperwork.dates(candidate, book);
     checkClosed(candidate);
+    if (markets.length && changes.some(e => e.op === 'clientTouch'))
+      Markets.validate(markets, docs, book, candidate);
     supply = candidate;
     if (changes.some((e) => e.op === 'cabReview' && e.file?.data) &&
         new Blob([serialize()]).size > 30000000) {
@@ -277,7 +279,7 @@ const Sales = (() => {
     return supply;
   }
   function saveMarkets(next) {
-    Markets.validate(next, docs, book);
+    Markets.validate(next, docs, book, supply);
     const previous = markets;
     markets = clone(next);
     try {
@@ -404,7 +406,7 @@ const Sales = (() => {
     for (const e of inventory.approvals.values()) Paperwork.verify(e);
     if (inventory.approvals.size) Paperwork.dates(inventory, parsed);
     const groups = data.markets || [];
-    if (groups.length) Markets.validate(groups, rows, parsed);
+    if (groups.length) Markets.validate(groups, rows, parsed, inventory);
     return { rows, log, parsed, ops, inventory, groups };
   }
   function load(data) {
@@ -569,7 +571,7 @@ const Sales = (() => {
         'Le marché ' + incoming.ref + ' diffère du dossier local. Ouvrez la sauvegarde dans un dossier vide.');
       if (!current) allMarkets.push(incoming);
     }
-    if (allMarkets.length) Markets.validate(allMarkets, merged, mergedBook);
+    if (allMarkets.length) Markets.validate(allMarkets, merged, mergedBook, inventory);
     const combined = mergeOps(ops, merged, mergedBook, inventory.fieldNotes);
     // Les sites inconnus de ce dossier peuvent avoir été clôturés dans la sauvegarde.
     const knownClosed = new Set(
@@ -798,7 +800,7 @@ const Sales = (() => {
       'Le marché est atteint au centime. Saisissez un cumul de 100 % pour solder la situation.');
     }
     if (typeof Advances !== 'undefined') Advances.verify(log, supply?.log || []);
-    if (markets.length) Markets.validate(markets, docs, candidate);
+    if (markets.length) Markets.validate(markets, docs, candidate, supply);
     validateIssuer(operations.sites, docs, candidate);
     if (supply?.deliveries) Fulfilment.validate(supply.deliveries, candidate);
     if (supply?.approvals.size) Paperwork.dates(supply, candidate);
@@ -1022,7 +1024,7 @@ const Sales = (() => {
         '</div>' +
         '<div id="saleFields" class="saleFields"></div><div id="slEditor" hidden></div><div id="saleDeduction" hidden>' +
         invoiceDeduction(q) + '</div><div id="saleReview"></div>' +
-        (!locked(q) && !q.direct && !correction ? action('agreement', 'Consigner un accord avant le transfert', q.ref) : '') +
+        (!locked(q, false) && !q.direct && !correction ? action('agreement', 'Consigner un accord avant le transfert', q.ref) : '') +
         '<p class="notice">Simulation locale. La validation fige cette pièce et verrouille son devis. Une erreur se corrige ensuite avec le bouton « Corriger » de la facture.</p>',
       'confirmSale',
       correction ? 'Remplacer la facture' : q.direct ? 'Valider la facture' : 'Valider le transfert',

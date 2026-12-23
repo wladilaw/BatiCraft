@@ -341,6 +341,7 @@ import "./addenda.mjs";
 import "./statement-market.mjs";
 import "./reductions.mjs";
 import "./markets.mjs";
+import "./market-storage.mjs";
 import "./quote-pricing.mjs";
 
 test("CHA-002 · coût du pointage arrondi par intervention sans heures décimales", () => {

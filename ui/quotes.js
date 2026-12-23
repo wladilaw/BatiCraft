@@ -309,9 +309,11 @@ const Quotes = (() => {
         (['sent', 'remind', 'accepted'].includes(key) && !b.chains.get(ref)?.final && Texts.nextDeposit(q)
           ? action('depositMail', 'Demander l’acompte', ref, 'btn', 'wallet') : '') +
         (open && !state.sent ? action('quoteSent', 'Déjà remis au client', ref) : '') +
-        (open ? action('agreement', 'Accepté par le client', ref, 'btn', 'ok') : '') +
+        (open || (!Sales.locked(q, false) && Sales.marketOf?.(ref)) ?
+          action('agreement', 'Accepté par le client', ref, 'btn', 'ok') : '') +
         (open && !t.refused ? action('quoteRefuse', 'Refusé', ref) : '') +
         (open && t.refused ? action('quoteReopen', 'Rouvrir', ref) : '') +
+        (Sales.marketOf?.(ref) ? action('markets', 'Ouvrir le marché', ref) : '') +
         action('followQuote', 'Échanges', ref) +
         action('quoteCopy', 'Dupliquer', ref, 'btn', 'file') +
         (open && !b.versions.has(ref) && !q.corrects && !Sales.supply().touches?.has('quote:' + ref) ? action('quoteDelete', 'Supprimer', ref, 'btn danger') : '') +

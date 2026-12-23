@@ -9,7 +9,7 @@ const Markets = (() => {
     q.client.trim(), France.contactKey(q)]);
   const account = (book, ref) => book.chains.get(ref)?.party || book.carried.get(ref)?.party || '';
 
-  function context(rows, book) {
+  function context(rows, book, inventory) {
     const ordinary = new Set(), parties = new Map(), latest = new Map();
     for (const inv of book.papers.values()) {
       if (inv.kind === 'invoice') ordinary.add(inv.quote.ref);
@@ -20,7 +20,7 @@ const Markets = (() => {
       if (!parties.has(key)) parties.set(key, new Set());
       parties.get(key).add(party);
     }
-    return {book, ordinary, parties, latest, byRef: new Map(rows.map(q => [q.ref,q]))};
+    return {book, ordinary, parties, latest, inventory, byRef: new Map(rows.map(q => [q.ref,q]))};
   }
   function candidate(ctx, ref) {
     const q = ctx.byRef.get(ref), {book} = ctx;
@@ -28,6 +28,9 @@ const Markets = (() => {
     check(!q.direct && !q.corrects && !ctx.ordinary.has(ref),
       'Seuls les devis sans facture ordinaire ni remplacement peuvent entrer dans ce marché.');
     check(!book.successors.has(ref) && !q.tracking?.refused, 'Devis remplacé ou refusé.');
+    const history = ctx.inventory?.touches?.get('quote:' + ref);
+    check(!history || !FollowUp.declined(history),
+      'Ce devis a été refusé. Rouvrez d’abord son suivi dans Échanges ou retirez-le du marché.');
     const key = customer(q), party = account(book, ref);
     check(party || !(ctx.parties.get(key)?.size > 1),
       'Plusieurs comptes pour ce client. Précisez le code tiers sur une situation ou un acompte.');
@@ -64,10 +67,10 @@ const Markets = (() => {
     });
     return {items, party:group(items)};
   }
-  function validate(markets, rows, book) {
+  function validate(markets, rows, book, inventory) {
     check(Array.isArray(markets), 'Liste des marchés invalide.');
     if (!markets.length) return;
-    const ctx = context(rows, book), used = new Set(), refs = new Set();
+    const ctx = context(rows, book, inventory), used = new Set(), refs = new Set();
     for (const m of markets) {
       resolve(m,ctx,used);
       check(!refs.has(m.ref), 'Cette référence de marché existe déjà.');
@@ -88,6 +91,40 @@ const Markets = (() => {
       deposit:0n, paid:0n, applied:0n, outstanding:0n, held:0n, pending:0n, overdue:0n, available:0n,
     };
   }
+  // Les arrondis appartiennent à chaque chaîne. Additionner les taxes
+  // des situations sans recalculer la TVA sur une assiette consolidée.
+  function breakdown(s, items) {
+    const groups = new Map(), issue = 'La ventilation de TVA du marché ne concorde pas.';
+    for (const [i,line] of s.lines.entries()) {
+      const byRate = new Map(items[i].base.taxes.map(t => [t.rate,
+        {ht:0n,vat:0n,ttc:0n,remaining:t.ht}]));
+      for (const {inv} of line.stages) {
+        check(total(inv.taxes,'ht') === inv.ht && total(inv.taxes,'vat') === inv.vat &&
+          total(inv.taxes,'ttc') === inv.gross,issue);
+        for (const t of inv.taxes) {
+          const bucket = byRate.get(t.rate);
+          check(bucket && t.ht + t.vat === t.ttc,issue);
+          bucket.ht += t.ht;
+          bucket.vat += t.vat;
+          bucket.ttc += t.ttc;
+          bucket.remaining -= t.ht;
+        }
+        if (inv.deduction) byRate.get(inv.deduction.rate).remaining -= inv.deduction.amount;
+      }
+      for (const [rate,bucket] of byRate) {
+        check(bucket.remaining >= 0n && (!line.final || !bucket.remaining),issue);
+        const label = France.vatLabel(line.q,rate);
+        const group = groups.get(label) || {label,rate,ht:0n,vat:0n,ttc:0n,remaining:0n};
+        for (const k of ['ht','vat','ttc','remaining']) group[k] += bucket[k];
+        groups.set(label,group);
+      }
+    }
+    const taxes = [...groups.values()].sort((a,b) => vat.indexOf(a.rate) - vat.indexOf(b.rate) ||
+      a.label.localeCompare(b.label,'fr'));
+    check(['ht','vat','ttc'].every((k,i) => total(taxes,k) === s.billed[i]) &&
+      total(taxes,'remaining') === s.remaining[0],issue);
+    return taxes;
+  }
   function report(market, rows, book, today) {
     const {items,party} = resolve(market,context(rows,book),new Set());
     const lines = items.map(x => ({...position(x,book,today), party:x.party}));
@@ -99,6 +136,7 @@ const Markets = (() => {
     check(s.billed.every((v,i) => v + s.remaining[i] === s.revised[i] + s.deduction[i]) &&
       s.billed[2] === s.deposit + s.paid + s.applied + s.outstanding && s.received >= s.deposit,
       'Les travaux ou les imputations du marché ne concordent pas.');
+    s.taxes = breakdown(s,items);
     return s;
   }
 
@@ -147,10 +185,8 @@ const Markets = (() => {
     const state = s.final ? 'Facturation terminée' : 'Décompte provisoire';
     return '<article class="page lh-page msPaper mkPaper ' + documentAccent(q) + '" data-file="' +
       esc('Marché ' + m.ref + ' ' + s.today) + '"' + documentTone(q) + '>' +
-      '<div class="mkMast"><b>' + esc(q.business) + '</b><span>Simulation · ' + dateText(s.today) + '</span></div>' +
-      '<h2>Marché ' + esc(m.ref) + ' · ' + esc(m.name) + '</h2><p><strong>' +
-      esc(q.client) + '</strong>' + (s.party ? ' · ' + esc(s.party) : '') +
-      ' · ' + lines.length + ' devis · ' + state + '</p>' +
+      documentHeading(q,null,false,'Marché ' + m.ref,{name:m.name,date:s.today,party:s.party}) +
+      '<p>' + lines.length + ' devis · ' + state + '</p>' +
       '<div class="msCards">' + card('Travaux facturés TTC',s.billed[2]) +
       card('Reste à réaliser HT',s.remaining[0]) + card('Reste à encaisser TTC',s.outstanding) + '</div>' +
       table('Travaux par devis', ['Devis','Travaux','État','Facturé HT','À réaliser HT','Facturé TTC'],
@@ -168,6 +204,8 @@ const Markets = (() => {
       table('Synthèse du marché', ['Périmètre','HT','TVA','TTC'],
         [['Devis initiaux nets',...s.start],['Avenants',...s.amendments],['Marché révisé',...s.revised],
           ['Déductions au solde',...s.deduction],['Travaux facturés',...s.billed],['Reste à réaliser',...s.remaining]]) +
+      table('Ventilation de TVA des travaux', ['Taux ou régime','HT facturé','TVA facturée','TTC facturé','HT à réaliser'],
+        [...s.taxes.map(t => [t.label,t.ht,t.vat,t.ttc,t.remaining]),['Total',...s.billed,s.remaining[0]]]) +
       table('Situations de travaux', ['Situation','Devis','Date','Cumul du devis','TTC de la période','Solde TTC'],
         stages.map(i => [i.ref,i.quote.ref,dateText(i.date),i.percent + ' %',i.gross,i.balance]),
         interactive ? i => link(stages[i].ref,'invoiceRow','Ouvrir') : null) +
@@ -200,7 +238,7 @@ const Markets = (() => {
     }
   }
   function list(source) {
-    const markets = Sales.markets(), ctx = context(docs,Sales.snapshot());
+    const markets = Sales.markets(), ctx = context(docs,Sales.snapshot(),Sales.supply());
     dialog('Marchés multi-devis',
       '<p>Suivez les travaux et les paiements d’un même chantier. Chaque devis conserve ses propres situations.</p>' +
       (markets.length ? '<div class="mkList">' + markets.map(m => {
@@ -254,7 +292,7 @@ const Markets = (() => {
     }
   }
   function edit(m, source) {
-    const markets = Sales.markets(), ctx = context(docs,Sales.snapshot());
+    const markets = Sales.markets(), ctx = context(docs,Sales.snapshot(),Sales.supply());
     const occupied = new Set(markets.filter(x => x.ref !== m?.ref).flatMap(x => x.quotes));
     // L'ordre de lecture des devis change dès qu'on en ouvre un. Un simple
     // renommage doit conserver l'ordre du décompte et son premier en-tête.
@@ -344,7 +382,6 @@ const Markets = (() => {
       const updated = {ref:$('mkRef').value.trim().toUpperCase(),name:$('mkName').value.trim(),
         quotes:selected().map(x => x.q.ref)};
       const next = m ? markets.map(x => x.ref === m.ref ? updated : x) : [...markets,updated];
-      validate(next,docs,Sales.snapshot());
       Sales.saveMarkets(next);
       detail(updated);
     });

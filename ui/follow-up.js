@@ -293,7 +293,7 @@ const FollowUp = (() => {
       if (k === 'note') return true;
       if (!available) return false;
       if (!inv && q.tracking?.refused) return false;
-      if (!inv && k === 'decline' && q.tracking?.sent) return false;
+      if (!inv && k === 'decline' && (q.tracking?.sent || Sales.marketOf?.(ref))) return false;
       if (held) return k === 'reopen' || k === 'resume';
       if (['reopen', 'resume'].includes(k)) return false;
       return k !== 'remind' || canRemind;
@@ -643,5 +643,5 @@ const FollowUp = (() => {
     }
     return true;
   }
-  return { handle, apply, hint, quoteState, invoiceState, draft, schedule, reminders, normalize };
+  return { handle, apply, hint, declined, quoteState, invoiceState, draft, schedule, reminders, normalize };
 })();

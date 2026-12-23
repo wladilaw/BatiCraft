@@ -72,6 +72,14 @@ def check_markets(browser, url, errors, requests):
         assert loc('#partyCode').is_editable() is False
         assert loc('#saleKind').input_value() == 'progress'
         assert loc('#saleKind option[value=invoice]').count() == 0
+        click('agreement')
+        loc('#agreeMethod').select_option('email')
+        loc('#f-signedProof').fill('COURRIEL-DALLAGE')
+        click('agreeSave')
+        loc('#quoteWarning').wait_for()
+        assert 'état 4' in loc('#quoteWarning').inner_text()
+        click('transferQuote', '#quoteCommands')
+        assert loc('#saleKind').input_value() == 'progress'
         loc('#progress').fill('100')
         click('confirmSale')
         click('markets', '#sales')
@@ -95,7 +103,9 @@ def check_markets(browser, url, errors, requests):
         loc('#mkPrint').click()
         paper = loc('#paper .mkPaper').text_content()
         assert 'Cour <Nord>' in paper and 'AVT-01' in paper
-        assert 'ACCORD-PRIVE' not in paper and 'Autre client' not in paper
+        assert 'ACCORD-PRIVE' not in paper and 'Autre client' not in paper and 'COURRIEL-DALLAGE' not in paper
+        assert 'Ventilation de TVA des travaux' in paper
+        assert 'Entreprise fictive' in loc('#paper .mkPaper .lh-head').text_content()
         page.evaluate("window.dispatchEvent(new Event('afterprint'))")
         loc('#mkUnlink').click()
         loc('#mkConfirm').click()

@@ -67,7 +67,7 @@ const Paperwork = (() => {
       );
       return;
     }
-    check(!Sales.locked(q), 'Le devis est déjà verrouillé.');
+    check(!Sales.locked(q, false), 'Le devis est déjà verrouillé.');
     check(
       q.client.trim() && q.business.trim() && q.ref && Hub.quote(q)?.ht > 0n,
       'Complétez le devis avant de consigner un accord.',
@@ -99,7 +99,7 @@ const Paperwork = (() => {
   }
   function agree() {
     const q = pending;
-    check(q && docs.includes(q) && !Sales.locked(q), 'Ce devis a changé.');
+    check(q && docs.includes(q) && !Sales.locked(q, false), 'Ce devis a changé.');
     const date = $('f-signedDay').value;
     check(date >= q.date && date <= day(), 'La date doit se situer entre le devis et aujourd’hui.');
     check(

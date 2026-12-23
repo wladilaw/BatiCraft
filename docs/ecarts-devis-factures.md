@@ -59,7 +59,41 @@ Cet exercice fictif utilise deux taux de TVA pour tester les calculs. Leur choix
 
 **Factures clients → ouvrir une situation → Décompte du marché** reprend toutes les situations du devis, même depuis la première pièce. Le décompte distingue le travail restant du solde à encaisser. Les retenues ouvertes font partie du solde. Les acomptes reçus et déduits, les règlements, les avoirs imputés et les avoirs encore disponibles sont présentés séparément. Le CSV comporte une ligne par situation, sans total supplémentaire à additionner. Sur Mac, ⌘P imprime le décompte lorsqu’il est affiché.
 
-Le marché accepte 50 postes complémentaires positifs, chacun avec une référence distincte. Un avenant n’est enregistré qu’à la validation d’une situation avec un montant de période positif. Le projet imprimé ne consigne aucun accord. Conserver la preuve séparément. Les données de l’accord sont en clair dans la sauvegarde complète **Dossier-11**. Le décompte est une simulation à l’échelle du devis, sans procédure d’approbation externe.
+Le devis accepte 50 postes d’avenant, compléments et réductions confondus, chacun avec une référence distincte. Un avenant n’est enregistré qu’à la validation d’une situation avec un montant de période positif. Le projet imprimé ne consigne aucun accord. Conserver la preuve séparément. Les données de l’accord sont en clair dans la sauvegarde complète. Un complément seul utilise **Dossier-11**. Une réduction ou un marché multi-devis nécessite **Dossier-12**.
+
+### Déduire une moins-value pendant les travaux
+
+Sur un autre devis, le mur vaut 1 000 € HT au taux fictif de 20 %. Une première situation à 40 % vaut 480 € TTC. Le client renonce au dernier rang de parpaings.
+
+1. Ouvrir **Situation suivante** et porter le mur à 70 %. Cliquer sur **Ajouter un avenant** puis choisir **Moins-value**. Saisir une unité à 100 € HT, en valeur positive. Le plafond affiché avant déduction est de 600 € HT.
+2. Imprimer le projet si nécessaire. Après accord, renseigner la date et la référence interne du justificatif. Laisser **Cumul déduit** à 100 % pour imputer les 100 € immédiatement. À 50 %, la déduction serait de 50 € sur cette période, les autres 50 € restant à imputer.
+3. Vérifier la période avant de valider. Les travaux supplémentaires réalisés depuis la dernière situation valent 300 € HT. La déduction ramène le montant à 200 € HT, soit 240 € TTC. Les 600 € HT cumulés représentent désormais 66,67 % du marché révisé de 900 € HT.
+4. Mettre les postes à 100 % pour le solde. Les trois montants TTC de 480 €, 240 € et 360 € totalisent 1 080 €. La référence interne de l’accord reste absente de l’impression client.
+
+La réduction est un poste distinct dont le cumul augmente. Son plafond correspond au HT encore facturable au même taux avant les nouveaux compléments. Les réductions déjà engagées, même partiellement imputées, consomment ce plafond. Chaque situation doit rester positive et chaque taux doit garder une base de période et un reste non négatifs. Pour une simple déduction sur la facture finale, utiliser **Déduire une moins-value sur cette facture**. Éviter de saisir la même réduction aux deux endroits.
+
+Les acomptes déjà déduits restent sur les pièces précédentes. Si le reliquat des acomptes dépasse le TTC restant, le transfert est bloqué. Par exemple, sur 1 200 € TTC avec un acompte de 1 080 € au prorata, la première situation à 40 % en déduit 432 €. Après une réduction de 120 € TTC, il reste 648 € d’acompte pour 600 € de travaux. Le prototype ne réaffecte pas les 48 € à la première situation et ne crée aucun avoir automatique.
+
+### Regrouper les devis du mur et du dallage
+
+Depuis **Devis clients** ou **Factures clients**, ouvrir **Marchés multi-devis → Nouveau marché**. Choisir au moins deux devis du même client et de la même entreprise. Depuis la fiche chantier, **Ajouter les devis du chantier** propose les devis compatibles déjà rattachés. Contrôler la sélection avant d’enregistrer.
+
+- Le rattachement bloque les modifications de contenu. Il ne vaut pas accord client. Un devis sans pièce peut encore recevoir une référence de courriel ou de signature. Un devis refusé doit d’abord être rouvert.
+- Ouvrir une situation depuis le décompte commun pour facturer le devis choisi. Chaque devis garde ses taux, son avancement, ses acomptes et ses retenues. Une situation à 100 % solde les travaux du devis concerné. Les factures ordinaires, reprises de correction et devis remplacés sont exclus de ce regroupement.
+- **Modifier** permet de changer le nom ou la liste des devis. **Dissocier** retire le regroupement et laisse les pièces et règlements intacts. Pour modifier un devis sans autre verrou, le retirer du marché. Un devis ne peut appartenir qu’à un marché.
+- Le décompte reprend l’en-tête du premier devis. La ventilation additionne les montants de TVA de chaque situation, arrondis par pièce. L’export CSV donne une ligne par devis sans total redondant.
+
+Exemple fictif avec un acompte de 120 € entièrement déduit de la première situation du mur et un règlement de 500 € réparti sur les deux devis.
+
+| Devis | Marché révisé HT | Facturé TTC | Acompte déduit | Réglé hors acompte | À encaisser TTC | À réaliser HT |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mur à 20 %, après la réduction de 100 € HT | 900 € | 720 € | 120 € | 360 € | 240 € | 300 € |
+| Dallage à 10 %, réalisé à 50 % | 500 € | 275 € | 0 € | 140 € | 135 € | 250 € |
+| **Total** | **1 400 €** | **995 €** | **120 €** | **500 €** | **375 €** | **550 €** |
+
+La retenue de garantie de 13,75 € du dallage est comprise dans le solde. La dissociation, l’impression et l’export ne créent aucune facture supplémentaire.
+
+L’aide de [Sage][decompte] distingue les états par chantier et par devis. [Kalitics][kal] décrit les cumuls par poste et la prise en compte des situations antérieures. Le plafond de réduction par taux, son cumul indépendant et le rattachement explicite sont des choix de conception de BatiCraft. Aucune procédure externe d’approbation de décompte définitif n’est incluse.
 
 ### Préparer une seule relance pour plusieurs factures
 
@@ -73,7 +107,7 @@ Les futures échéances, les retenues en attente de confirmation et les comptes 
 
 | Priorité | Parcours | Disponible dans le prototype | Ce qui reste à faire ou à vérifier | Référence |
 | --- | --- | --- | --- | --- |
-| 1 | Marché et avenants | Projet imprimable, postes complémentaires après accord, avancement distinct, reprise et décompte par devis | Regrouper plusieurs devis sur un chantier. Importer un avenant multi-postes depuis une commande ou un devis complémentaire, gérer une diminution en cours de chaîne et suivre le circuit d’approbation. | [Sage, marché][marche] · [Sage, décompte][decompte] · [Kalitics, décompte][dgd] |
+| 1 | Marché et avenants | Compléments et réductions avec accord, cumuls distincts, décomptes par devis et multi-devis, ventilation de TVA | Importer un avenant multi-postes depuis une commande ou un devis complémentaire, gérer le cas d’un excédent d’acompte et suivre le circuit d’approbation externe. | [Sage, marché][marche] · [Sage, décompte][decompte] · [Kalitics, décompte][dgd] |
 | 1 | Quantités et tranches | Cumul global, par lot ou poste, déduction des avances, retenue, impression et XML de simulation | Conserver la quantité exacte en plus du taux arrondi. Vérifier les unités avec décimales imposées, les très petits montants et les changements de marché après une situation. | [Sage, avancement][progress] · [Kalitics, situations][kal] |
 | 1 | Paiements directs et prorata | Étude HT et rapprochements locaux | Ventiler une part payée directement au sous-traitant et un compte prorata sur plusieurs pièces avec ajustement final, sans double déduction. | [Kalitics, marchés][erp] |
 | 1 | Accords et versions | Suivi d’envoi, choix combinés, fiche imprimable, nouvel indice et saisie d’une preuve | Relier la signature à la version exacte du document, conserver la preuve externe, traiter l’expiration et le refus. | [Kalitics, signature][kal] |
@@ -88,6 +122,8 @@ Les futures échéances, les retenues en attente de confirmation et les comptes 
 | 3 | Travail partagé | Un profil de navigateur, exports et reprise contrôlée du journal | Tester deux opérateurs modifiant le même devis, une validation concurrente et la restauration après perte d’un appareil. | [Limites locales](../README.md) |
 
 ## Reproduire les contrôles
+
+Les [réductions](../tests/reductions.mjs), [marchés](../tests/markets.mjs) et [sauvegardes](../tests/market-storage.mjs) se complètent par les parcours [avenant négatif](../tests/reductions.py) et [marché multi-devis](../tests/markets.py).
 
 Les contrôles de [marge](../tests/quote-pricing.mjs), [révision du marché](../tests/addenda.mjs) et [décompte](../tests/statement-market.mjs) utilisent le moteur WebAssembly. Les parcours Chrome correspondants sont [quote_pricing.py](../tests/quote_pricing.py), [addenda.py](../tests/addenda.py) et [statement_market.py](../tests/statement_market.py).
 
