@@ -79,3 +79,9 @@ test('FAC-004 · avoir sur acompte sans effet sur les ventes ni le solde de la f
   assert.equal(B.totals([voided[1]],today).deposits,-2000n);
   assert.ok(B.csv(voided,today).includes(';-20,00;0,00;'));
 });
+
+test('REG-001 · bloquer un règlement groupé de deux homonymes aux adresses différentes',()=>{
+  const i=list[1];
+  assert.equal(B.canPay([{...i,quote:{...q,clientAddress:'1 rue du Test'}},
+    {...i,ref:'FA2',quote:{...q,ref:'DV2',clientAddress:'2 rue du Test'}}],today),false);
+});

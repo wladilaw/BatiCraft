@@ -304,7 +304,8 @@ function remember(recheck = true) {
 function linkedChange(patch) {
   if (patch.ref !== doc.ref && Sales.supply().advanceRefs?.has(doc.ref)) return true;
   if (Sales.supply().touches?.has('quote:' + doc.ref) &&
-      ['date', 'ref', 'client', 'business'].some(k => patch[k] !== doc[k])) return true;
+      ['date', 'ref', 'client', 'business', 'clientAddress'].some(k => (patch[k] || '') !== (doc[k] || '')))
+    return true;
   return (
     Sales.supply().sources.has(doc.ref) &&
     ['ref', 'client', 'business'].some((k) => patch[k] !== doc[k])

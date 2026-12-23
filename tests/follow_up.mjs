@@ -171,7 +171,7 @@ test('REG-004 · rejeter source absente, historique incohérent, données suppl�
   );
 });
 test('DEV-011 · recherche sans accents et CSV des seuls prix publics, sans formule ni note', () => {
-  const filtered = W.filter([q], { sort: 'recent' }, 'cloture frederic'.split(' ')[0], () => 'Brouillon');
+  const filtered = W.filter([q], { sort: 'recent' }, 'cloture', () => 'Brouillon');
   assert.equal(filtered.length, 1);
   const csv = W.quotesCSV([
     {
@@ -183,4 +183,28 @@ test('DEV-011 · recherche sans accents et CSV des seuls prix publics, sans form
   assert.ok(csv.includes("' =CMD;test"));
   assert.ok(csv.includes('1000,00;1200,00'));
   assert.doesNotMatch(csv, /secret/);
+});
+
+test('REG-004 · protéger le rattachement des notes pendant une restauration', () => {
+  const x = data([contact()]);
+  open(x);
+  for(const change of [{client:'Autre client'},{business:'Autre société'},{date:'2026-03-10'},{clientAddress:'1 rue du Test'}]) {
+    assert.throws(()=>S.inspectArchive({...x,docs:[{...q,...change}]}),/Le suivi du devis/);
+  }
+  assert.equal(save().docs[0].client,q.client);
+});
+test('REG-004 · désactiver la relance de toutes les échéances en cas de promesse ou suspension', () => {
+  for(const action of ['promise','pause']){
+    const [s]=pending([contact(action,action==='promise'?'2026-11-06':'','En attente','invoice')],[inv]);
+    assert.equal(F.reminders(S.snapshot(),S.supply(),today).size,0);
+    assert.throws(()=>F.draft(q,S.snapshot().papers.get('FA1'),s,'remind'));
+    assert.equal(F.reminders(S.snapshot(),S.supply(),'2026-11-07').size,action==='promise'?1:0);
+  }
+});
+test('FAC-001 · deux clients homonymes avec des adresses distinctes gardent des codes séparés', () => {
+  const first={...q,clientAddress:'12 rue du Test'};
+  open({...data([],[inv]),docs:[first]});
+  assert.equal(S.partyOf({...q,ref:'DV2',clientAddress:' 12 Rue  du test '}),inv.party);
+  assert.notEqual(S.partyOf({...q,ref:'DV2',clientAddress:'1 rue du Test'}),inv.party);
+  assert.notEqual(S.partyOf({...q,ref:'DV2'}),inv.party);
 });

@@ -155,7 +155,7 @@ const FollowUp = (() => {
       signature = '\n\nCordialement,\n' + q.business;
     const job = q.title + ' · ' + (q.site || q.client);
     if (mode === 'remind' && inv) {
-      check(s.active && s.amount > 0n, 'Aucun retard à relancer.');
+      check(s.ready && s.amount > 0n, 'Aucun retard à relancer.');
       const dues = s.overdue
         .map((d) => '• Échéance du ' + dateText(d.date) + ' — ' + monetary(d.balance))
         .join('\n');
@@ -249,7 +249,7 @@ const FollowUp = (() => {
     const s = inv ? invoiceState(inv) : quoteState(q);
     const held = inv ? s.hold : s.group === 'declined';
     const available = inv ? s.open : s.active || held;
-    const canRemind = s.active && (!inv || s.amount > 0n);
+    const canRemind = s.active && (inv ? s.ready && s.amount > 0n : !s.next || s.ready);
     const list = choices[kind].filter((k) => {
       if (k === 'note') return true;
       if (!available) return false;
@@ -278,7 +278,8 @@ const FollowUp = (() => {
         facts('État', s.state) +
         facts('Montant TTC', monetary(amount)) +
         (inv
-          ? facts('Reste dû', monetary(inv.balance)) + facts('Échu', monetary(s.amount))
+          ? inv.kind === 'credit' ? facts('Avoir disponible', monetary(inv.balance)) :
+            ['invoice','progress'].includes(inv.kind) ? facts('Reste dû', monetary(inv.balance)) + facts('Échu', monetary(s.amount)) : ''
           : facts('Prochain rappel', s.next ? dateText(s.next) : '—')) +
         '</div>' +
         (links ? '<div class="fuLinks"><small>Pièces liées</small>' + links + '</div>' : '') +
@@ -384,6 +385,9 @@ const FollowUp = (() => {
     adapt();
   }
 
+  function reminders(book, supply, today) {
+    return new Set(schedule([], book, supply, today).filter(s=>s.ready&&s.amount>0n).map(s=>s.ref));
+  }
   function schedule(docs, book, supply, today) {
     const lines = [];
     const credits = new Set();
@@ -525,7 +529,7 @@ const FollowUp = (() => {
     if (kind === 'invoice' && data.action === 'remind') {
       const s = invoiceState(current.inv);
       check(
-        s.active && s.overdue.some((d) => d.date < date),
+        s.ready && s.overdue.some((d) => d.date < date),
         'Vérifiez les échéances et la date de relance.',
       );
     }
@@ -547,7 +551,7 @@ const FollowUp = (() => {
     }
   }
   function handle(k, el) {
-    const ref = el?.dataset.key;
+    const ref = el?.dataset?.key;
     try {
       switch (k) {
         case 'followLedger':
@@ -586,5 +590,5 @@ const FollowUp = (() => {
     }
     return true;
   }
-  return { handle, apply, hint, quoteState, invoiceState, draft, schedule, normalize };
+  return { handle, apply, hint, quoteState, invoiceState, draft, schedule, reminders, normalize };
 })();

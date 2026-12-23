@@ -341,6 +341,13 @@ const France = (() => {
     const id = f.kind === 'pro' ? f.buyerId : f.buyerAddress;
     return JSON.stringify([f.kind, id || null, id ? null : q.ref]);
   }
+  // Pour une nouvelle opération sans profil fiscal, distinguer les homonymes
+  // par l’adresse saisie. Préserver la lecture des anciens journaux sans adresse.
+  function contactKey(q) {
+    if (q.france) return identity(q);
+    const address = (q.clientAddress || '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('fr');
+    return JSON.stringify(['demo', address]);
+  }
   const exempt = (q) => !!q.france && q.france.vat !== 'normal';
   const tax = (q, r) => (exempt(q) ? '0' : r.tax);
   const vatLabel = (q, t) =>
@@ -902,6 +909,7 @@ const France = (() => {
     cashIssue,
     valid,
     identity,
+    contactKey,
     exempt,
     tax,
     vatLabel,

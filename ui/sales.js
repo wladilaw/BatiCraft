@@ -118,11 +118,15 @@ const Sales = (() => {
     } while (book.refs.has(ref));
     return ref;
   }
+  function sameContact(q, party) {
+    const key = France.contactKey(q);
+    return [...book.chains.values()].every(c => c.party !== party || France.contactKey(c.quote) === key);
+  }
   function partyOf(q) {
     const chain = book.chains.get(q.ref);
     if (chain) return chain.party;
     const same = [...book.accounts].filter(
-      ([key, name]) => name === q.client.trim() && book.identities.get(key) === France.identity(q),
+      ([key, name]) => name === q.client.trim() && book.identities.get(key) === France.identity(q) && sameContact(q,key),
     );
     if (same.length === 1) return same[0][0];
     let n = 1;
@@ -471,6 +475,10 @@ const Sales = (() => {
         continue;
       }
       if (JSON.stringify(conflict) === JSON.stringify(old)) continue;
+      if (supply.touches.has('quote:' + old.ref))
+        check(['client', 'business', 'date'].every(k => old[k] === conflict[k]) &&
+          France.contactKey(old) === France.contactKey(conflict),
+          'Le suivi du devis ' + old.ref + ' ne peut pas être transféré à un autre client, une autre date ou une autre entreprise.');
       check(
         !supply.sources.has(old.ref) ||
           (old.client === conflict.client && old.business === conflict.business),
@@ -933,6 +941,8 @@ const Sales = (() => {
       party: code('partyCode'),
       date: $('saleDate').value,
     };
+    if (!book.chains.has(e.quote))
+      check(sameContact(activeQuote, e.party), 'Adresse client différente pour ce code tiers. Vérifiez le client et le code.');
     if (typeof Advances !== 'undefined') Advances.attach(activeQuote, e);
     if (op === 'deposit') {
       const problem = Consumer.payment(wasm, activeQuote, e.date, true);
@@ -1208,6 +1218,7 @@ const Sales = (() => {
             ['all', 'Toutes'],
             ['unpaid', 'Non soldées'],
             ['late', 'En retard'],
+            ['notify', 'À relancer'],
             ['retained', 'Retenues de garantie ouvertes'],
             ['paid', 'Soldées'],
           ];
@@ -1358,8 +1369,10 @@ const Sales = (() => {
           ) + total('Règlements hors avoirs', sum(cash, scoped));
         n = list.length;
       } else {
+        const reminders = state === 'notify' ? FollowUp.reminders(book, supply, day()) : null;
         const list = orderedDues().filter(
           (d) =>
+            (!reminders || (late(d) && reminders.has(d.invoice))) &&
             matches(book.papers.get(d.invoice)) &&
             (state === 'all' ||
               (state === 'paid'
@@ -1399,13 +1412,14 @@ const Sales = (() => {
                   : late(d)
                     ? tag('En retard', 'late')
                     : tag('Ouverte'),
-              d.balance ? link(d.id, 'payDue', 'Régler') : '',
+              (d.balance ? link(d.id, 'payDue', 'Régler') : '') + (reminders ? ' · ' + InvoiceBatch.follow(i.ref) : ''),
             ];
           }),
-          state === 'late' ? 'Aucune échéance en retard.' : 'Aucune échéance pour cette sélection.',
+          state === 'notify' ? 'Aucune échéance à relancer.' :
+            state === 'late' ? 'Aucune échéance en retard.' : 'Aucune échéance pour cette sélection.',
         );
         foot =
-          (state === 'late' ? '<small>Sélection pour relance · aucun message envoyé</small>' : '') +
+          (state === 'notify' ? '<small>Sélection pour relance · aucun message envoyé</small>' : '') +
           total(
             'En retard',
             sum(list.filter(late), (d) => d.balance),
@@ -1979,7 +1993,7 @@ const Sales = (() => {
           directory(k, 'unpaid');
           break;
         case 'late':
-          directory('deadlines', 'late');
+          directory('deadlines', 'notify');
           break;
         case 'invoiceRow':
           detail(key);
@@ -2121,6 +2135,7 @@ const Sales = (() => {
   return {
     handle,
     stageEntries,
+    partyOf,
     commitStage,
     extended,
     transfer,

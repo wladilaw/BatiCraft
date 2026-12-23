@@ -8,7 +8,7 @@ const InvoiceBatch = (() => {
     d.balance > 0n && !d.pending && (!date || d.date < date) ? d.date : date, '');
   const overdue = (i, today) => i.dues.reduce((n, d) => n + (late(d, today) ? d.balance : 0n), 0n);
   const canPay = (list, today) => list.length > 0 && list.every((i) =>
-    i.party === list[0].party && debt(i) &&
+    i.party === list[0].party && debt(i) && France.contactKey(i.quote) === France.contactKey(list[0].quote) &&
     i.dues.some((d) => d.balance > 0n && !d.pending && (!d.retained || d.date <= today)));
   const compare = (a, b) => a === b ? 0 : a < b ? -1 : 1;
   function select(rows, {state, from, until, sort}, today) {

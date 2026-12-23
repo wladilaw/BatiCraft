@@ -8,7 +8,7 @@ const Revision = (() => {
   const same = (a,b) => a.trim() && a.trim() === b.trim();
   function compatible(a,b) {
     return !!(a.ref !== b.ref && same(a.client,b.client) && same(a.business,b.business) &&
-      a.france?.sellerId === b.france?.sellerId && France.identity(a) === France.identity(b));
+      a.france?.sellerId === b.france?.sellerId && France.contactKey(a) === France.contactKey(b));
   }
   function nextReference(source, list) {
     const root = family(source.ref.trim());
@@ -190,7 +190,7 @@ const Revision = (() => {
     }
     const root = family(source.ref.trim());
     const series = [...candidates,source].filter(q=>family(q.ref.trim())===root)
-      .sort((a,b)=>Number(index(a)-index(b)));
+      .sort((a,b)=>Number(index(a.ref.trim())-index(b.ref.trim())));
     const pos = series.indexOf(source);
     const initial = pos>0 ? series[pos-1] : source;
     const target = pos>0 ? source : series.at(-1)!==source ? series.at(-1) : candidates[0];
