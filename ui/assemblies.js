@@ -689,5 +689,17 @@ const Assemblies = (() => {
     walk(works.get(code));
     return rows;
   }
-  return { handle, reset, evaluate, quote, importText, exportText, fresh, component, measure };
+  const hasCode = (code) => library.has(code);
+  return {
+    handle,
+    reset,
+    evaluate,
+    quote,
+    importText,
+    exportText,
+    fresh,
+    component,
+    measure,
+    hasCode,
+  };
 })();

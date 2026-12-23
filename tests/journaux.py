@@ -44,7 +44,7 @@ def check_journals(browser, url, errors, requests):
             page.set_viewport_size({'width': width, 'height': 1024})
             assert loc('#sales').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), width
         downloads = []
-        page.on('download', downloads.append)
+        page.on('download', lambda download: downloads.append(download))
         click('jrExport')
         click('close', '#modal .actions')
         assert not downloads

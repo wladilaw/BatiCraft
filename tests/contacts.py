@@ -77,4 +77,3 @@ def check_contacts(browser, url, errors, requests):
         assert 'Siège EX-D101' in letters and 'Livraison EX-D103' in letters
         assert '&lt;avoine&gt;' in letters and '<avoine>' not in letters
         assert not page.evaluate('localStorage.length')
-

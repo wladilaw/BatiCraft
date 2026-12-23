@@ -16,6 +16,11 @@ from consultation import check_tender
 from ouvrages import check_assemblies
 from contacts import check_contacts
 from journaux import check_journals
+from dematerialisation import check_einvoice
+from metres import check_measures
+from dossiers import check_folders
+from maintenance import check_service
+from tranches import check_sections
 
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
@@ -92,6 +97,12 @@ def check(browser):
     context = browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024})
     errors = []
     requests = []
+    check_journals(browser, URL, errors, requests)
+    check_measures(browser, URL, errors, requests)
+    check_einvoice(browser, URL, errors, requests)
+    check_folders(browser, URL, errors, requests)
+    check_service(browser, URL, errors, requests)
+    check_sections(browser, URL, errors, requests)
     context.on("request", lambda r: requests.append(r.url) if r.url.startswith("http") else None)
 
     def start(width=1440):
@@ -468,7 +479,6 @@ def check(browser):
     check_tender(browser, URL, errors, requests)
     check_assemblies(browser, URL, errors, requests)
     check_contacts(browser, URL, errors, requests)
-    check_journals(browser, URL, errors, requests)
     check_france(browser, errors, requests)
     check_consumer(browser, errors, requests)
     check_work_process(browser, errors, requests)

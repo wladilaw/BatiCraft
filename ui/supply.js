@@ -64,6 +64,10 @@ const Supply = (() => {
     );
   };
   const types = {
+    filing: 'invoice state reason commitment billing delivery',
+    service: 'data',
+    delivery: 'data',
+    progressStudy: 'data',
     contact: 'source billing delivery rep custom',
     vendor: 'code name email kind discount channel',
     item: 'code name unit pack packName price vendor target family tax kind',
@@ -84,7 +88,7 @@ const Supply = (() => {
   };
   const reversible = ['in', 'out', 'count', 'transfer', 'consume', 'freight'];
   const key = (...p) => JSON.stringify(p);
-  function replay(log, sites, rows, existing = log.length) {
+  function replay(log, sites, rows, existing = log.length, ledger) {
     check(
       Array.isArray(log) && log.length <= 50000,
       'Journal des achats incorrect ou trop volumineux.',
@@ -101,6 +105,11 @@ const Supply = (() => {
       levels = new Map(),
       costs = new Map(),
       documents = new Set(),
+      filings = [],
+      filingState = new Map(),
+      deliveries = typeof Fulfilment === 'undefined' ? null : Fulfilment.create(),
+      progress = typeof Progress === 'undefined' ? null : Progress.create(),
+      maintenance = typeof Service === 'undefined' ? null : Service.create(),
       contacts = new Map(),
       sources = new Set();
     function location(site, idx, required = false) {
@@ -229,9 +238,57 @@ const Supply = (() => {
       check(!documents.has(id), 'Cette référence de document existe déjà chez ce fournisseur.');
       documents.add(id);
     }
-    const deliveries = new Map();
+    const supplierDeliveries = new Map();
     for (const [i, e] of log.entries()) {
       if (e.op === 'void') continue;
+      if (e.op === 'delivery') {
+        check(deliveries, 'Module de livraison indisponible.');
+        Fulfilment.apply(deliveries, e, rows, ledger, i >= existing);
+        continue;
+      }
+      if (e.op === 'progressStudy') {
+        check(progress, 'Module de situations indisponible.');
+        Progress.apply(progress, e, rows, ledger);
+        continue;
+      }
+      if (e.op === 'service') {
+        check(maintenance, 'Module de maintenance indisponible.');
+        Service.apply(maintenance, e, rows);
+        continue;
+      }
+      if (e.op === 'filing') {
+        const inv = ledger?.papers.get(e.invoice);
+        const first = filingState.get(e.invoice);
+        check(
+          inv &&
+            ['invoice', 'progress'].includes(inv.kind) &&
+            inv.date <= e.date &&
+            [e.reason, e.commitment, e.billing, e.delivery].every((x) => label(x)) &&
+            e.billing,
+          'Vérifiez la pièce de vente, sa date et les coordonnées de facturation.',
+        );
+        if (e.state === 'filed') {
+          const c = contacts.get(inv.quote.ref);
+          check(
+            !first && !e.reason && c && c.billing === e.billing && c.delivery === e.delivery,
+            'Dépôt déjà simulé ou adresses différentes de la fiche du devis.',
+          );
+        } else {
+          check(
+            e.state === 'rejected' &&
+              first?.state === 'filed' &&
+              first.date <= e.date &&
+              e.reason &&
+              first.billing === e.billing &&
+              first.delivery === e.delivery &&
+              first.commitment === e.commitment,
+            'Le rejet nécessite un dépôt simulé, ses adresses et un motif.',
+          );
+        }
+        filingState.set(e.invoice, e);
+        filings.push(e);
+        continue;
+      }
       if (e.op === 'contact') {
         check(
           quotes.has(e.source) && [e.billing, e.delivery, e.rep, e.custom].every((x) => label(x)),
@@ -350,7 +407,7 @@ const Supply = (() => {
           location(row.site, i);
           const n = textNum(row.qty),
             id = key(order.ref, row.index, row.site),
-            available = deliveries.get(id) || 0n;
+            available = supplierDeliveries.get(id) || 0n;
           if (e.op === 'receive') {
             check(n <= r.open, 'La quantité dépasse le reliquat de la commande.');
             const amount =
@@ -358,7 +415,7 @@ const Supply = (() => {
               line(r.received - r.returned, BigInt(r.price));
             r.received += n;
             r.open -= n;
-            deliveries.set(id, available + n);
+            supplierDeliveries.set(id, available + n);
             post(e, row.site, r.code, n, amount);
           } else {
             check(n <= available, 'Le retour dépasse la quantité conservée sur cette destination.');
@@ -366,7 +423,7 @@ const Supply = (() => {
               line(r.received - r.returned, BigInt(r.price)) -
               line(r.received - r.returned - n, BigInt(r.price));
             r.returned += n;
-            deliveries.set(id, available - n);
+            supplierDeliveries.set(id, available - n);
             post(e, row.site, r.code, -n, amount);
           }
         }
@@ -450,6 +507,9 @@ const Supply = (() => {
           check(b.onOrder <= max, 'Quantité commandée hors limites.');
           levels.set(key(r.code, r.site), b);
         }
+    if (deliveries && ledger) Fulfilment.validate(deliveries, ledger);
+    for (const state of [maintenance, deliveries, progress])
+      if (state) for (const ref of state.sources) sources.add(ref);
     return {
       log,
       vendors,
@@ -461,6 +521,10 @@ const Supply = (() => {
       voided,
       sources,
       contacts,
+      filings,
+      maintenance,
+      deliveries,
+      progress,
       balance,
       cost,
       recommend,

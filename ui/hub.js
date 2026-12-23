@@ -253,6 +253,10 @@ const Hub = (() => {
     $('hubCompanyName').textContent = business;
     $('hubInitials').textContent = initials(business);
     $('hubCompany').title = business + ' · Gérer le dossier';
+    if (typeof Workspaces !== 'undefined' && Workspaces.current !== Workspaces.main) {
+      $('hubCompanyName').textContent = Workspaces.current + ' · ' + business;
+      $('hubCompany').title = Workspaces.current + ' · ' + business + ' · Gérer le dossier';
+    }
   }
   const keyAttr = (key) => 'data-key="' + esc(key) + '"';
   const link = (act, key, label, cls = 'hubLink') => btn(act, label, '', cls, keyAttr(key));
@@ -780,6 +784,7 @@ const Hub = (() => {
         btn('hubBlank', 'Créer mon premier devis', 'plus', 'btn primary') +
         btn('open', 'Importer un dossier ou un devis JSON', 'upload', 'btn') +
         btn('hubExample', 'Partir du seul devis exemple', 'file', 'btn') +
+        btn('folders', 'Changer de dossier', 'folder', 'btn') +
         btn('backup', 'Exporter la démo', 'download', 'btn') +
         '</div><p>Le navigateur conserve les données en clair sur cet appareil. Utilisez des données fictives et sauvegardez le dossier avant de changer de fichier ou de navigateur.</p>',
     );
@@ -795,7 +800,7 @@ const Hub = (() => {
       Sales.init(first);
       if (
         localStorage.getItem(storageKey) !== null ||
-        localStorage.getItem('baticraft.devis.1') !== null
+        (storageKey === 'baticraft.dossier.2' && localStorage.getItem('baticraft.devis.1') !== null)
       ) {
         throw Error('Un dossier existe déjà. Rechargez la page pour le retrouver.');
       }
@@ -807,6 +812,7 @@ const Hub = (() => {
       $('tourNotice').hidden = true;
       $('openTrial').hidden = false;
       docs = Sales.load(first);
+      if (typeof Workspaces !== 'undefined') Workspaces.refresh();
       useDoc(docs[0]);
       if (first.events.length || first.sites?.length || first.purchases?.length) dashboard();
     } catch (error) {
@@ -901,6 +907,7 @@ const Hub = (() => {
                   : 'Les données sont conservées en clair dans ce navigateur. Exportez votre dossier avant toute mise à jour.',
               ) +
               '</p><div class="hubSetup">' +
+              (!privateTrial ? btn('folders', 'Changer de dossier', 'folder', 'btn') : '') +
               btn('backup', 'Exporter le dossier', 'download', 'btn') +
               btn('open', 'Importer un fichier JSON', 'upload', 'btn') +
               '</div>',

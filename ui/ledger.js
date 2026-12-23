@@ -425,6 +425,13 @@ const SalesBook = (() => {
         );
         inv.source = src.ref;
         inv.reason = e.reason;
+        if (Object.hasOwn(e, 'returnRef')) {
+          check(
+            typeof e.returnRef === 'string' && /^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(e.returnRef),
+            'Référence du bon de retour incorrecte.',
+          );
+          inv.returnRef = e.returnRef;
+        }
         inv.taxes = splitTaxes(
           w,
           src.taxes,

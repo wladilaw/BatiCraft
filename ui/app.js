@@ -93,7 +93,7 @@ const items = [
   ['ELE-01', 'Remplacement de prise murale', 'u', '62'],
   ['MO-01', 'Main-d’œuvre qualifiée', 'h', '52'],
 ];
-const storageKey = 'baticraft.dossier.2';
+const storageKey = typeof Workspaces === 'undefined' ? 'baticraft.dossier.2' : Workspaces.localKey;
 // Le mode reste fixe pendant toute la vie du document, même si le fragment change.
 const trialHash = '#essai-prive';
 let privateTrial = window.location.hash === trialHash;
@@ -213,6 +213,10 @@ function valid(d) {
       (g) =>
         g &&
         text(g.name) &&
+        (!Object.hasOwn(g, 'path') ||
+          (Array.isArray(g.path) &&
+            g.path.length <= 5 &&
+            g.path.every((t) => text(t) && t.trim() === t && t && !/[\x00-\x1f\x7f]/.test(t)))) &&
         typeof g.option === 'boolean' &&
         Array.isArray(g.rows) &&
         g.rows.length <= 500 &&
@@ -229,7 +233,8 @@ function valid(d) {
             ['q', 'price', 'disc'].every((k) => text(r[k], 17)),
         ),
     ) &&
-    d.groups.reduce((n, g) => n + g.rows.length, 0) <= 1500
+    d.groups.reduce((n, g) => n + g.rows.length, 0) <= 1500 &&
+    (typeof Metre === 'undefined' || Metre.valid(d))
   );
 }
 let docs = [demo()],
@@ -432,7 +437,8 @@ function rowBlock(r, a, b, g) {
       ? 'placeholder="Désignation" title="' + esc(r.name) + '"'
       : k === 'ref'
         ? 'placeholder="Code" title="Saisir une référence puis Entrée, ou F4"'
-        : 'inputmode="decimal"') +
+        : 'inputmode="decimal"' +
+          (k === 'q' && r.metre ? ' title="Quantité calculée par métré · F8"' : '')) +
     '>';
   const opt = r.option || g.option;
   const attrsForPrice = 'aria-label="Prix ' + number + '" title="Modifier le déboursé et le prix"';
@@ -558,7 +564,9 @@ function render() {
       '</div>' +
       btn(
         root ? 'info' : 'rename',
-        root ? doc.title.toUpperCase() : g.name + (g.option ? ' · Variante' : ''),
+        root
+          ? doc.title.toUpperCase()
+          : [...(g.path || []), g.name].join(' › ') + (g.option ? ' · Variante' : ''),
         '',
         'label',
       ) +
@@ -1239,7 +1247,12 @@ function sheet() {
               '</td></tr>',
       )
       .join('');
-    if (fields) body += '<tr class="sub"><td colspan="7">' + esc(g.name) + '</td></tr>' + fields;
+    if (fields)
+      body +=
+        '<tr class="sub"><td colspan="7">' +
+        esc([...(g.path || []), g.name].join(' › ')) +
+        '</td></tr>' +
+        fields;
   });
   return (
     '<article class="page"><div class="pair"><b>' +
@@ -1295,43 +1308,7 @@ function save() {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 function list() {
-  show(
-    'Devis clients',
-    '<input type="search" id="filterDoc" placeholder="Numéro, chantier ou client" aria-label="Filtrer les devis"><div id="results"></div>',
-    'new',
-    'Nouveau devis',
-    true,
-  );
-  const filter = () => {
-    const q = $('filterDoc').value.trim().toLowerCase();
-    $('results').innerHTML = grid(
-      ['N° de devis', 'Date', 'Client', 'Chantier', 'Lieu', 'État', ''],
-      docs.flatMap((d, i) =>
-        [d.ref, d.title, d.client, d.site].join(' ').toLowerCase().includes(q)
-          ? [
-              [
-                btn('switch', d.ref, '', '', 'data-idx="' + i + '"'),
-                dateText(d.date),
-                esc(d.client),
-                esc(d.title),
-                esc(d.site),
-                Sales.locked(d) ? 'Verrouillé' : 'Brouillon',
-                btn(
-                  'transferIndex',
-                  Sales.snapshot().chains.has(d.ref) ? 'Pièces' : 'Transférer',
-                  '',
-                  '',
-                  'data-key="' + i + '"',
-                ),
-              ],
-            ]
-          : [],
-      ),
-    );
-  };
-  $('filterDoc').oninput = filter;
-  filter();
-  $('filterDoc').focus();
+  Workspaces.quotes();
 }
 // Modifier en place pour conserver le focus et ne pas perdre le prochain clic.
 function refreshLine(a, b) {
@@ -1406,6 +1383,11 @@ function act(k, el) {
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
+    Service.handle(k, el) ||
+    Einvoice.handle(k, el) ||
+    Workspaces.handle(k, el) ||
+    Sections.handle(k, el) ||
+    Metre.handle(k, el) ||
     Contacts.handle(k, el) ||
     Journals.handle(k, el) ||
     Assemblies.handle(k, el) ||
@@ -1701,12 +1683,14 @@ function act(k, el) {
       const dest = +$('dest').value;
       if (dest === a) return closePanel();
       if (doc.groups[dest].rows.length >= 500) return tell('Le lot de destination est plein.');
+      const moved = Metre.relocate(doc, r, dest);
+      if (!moved) return;
       remember();
       g.rows.splice(b, 1);
-      if (g.option && !doc.groups[dest].option) r.option = true;
-      if (!r.option && !g.option && doc.groups[dest].option)
+      if (g.option && !doc.groups[dest].option) moved.option = true;
+      if (!moved.option && !g.option && doc.groups[dest].option)
         tell('Ligne transférée dans un lot en option, hors total.');
-      doc.groups[dest].rows.push(r);
+      doc.groups[dest].rows.push(moved);
       active = [dest, doc.groups[dest].rows.length - 1];
       collapsed.delete(dest);
       closePanel();
@@ -1715,7 +1699,7 @@ function act(k, el) {
     case 'help':
       show(
         'Travailler avec BatiCraft',
-        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque et Maj + F4 les articles du dossier. Ctrl + F2 télécharge le devis et Ctrl + F5 affiche son aperçu. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Exporter le dossier sauvegarde aussi les chantiers, les heures et le journal. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p>' +
+        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque et Maj + F4 les articles du dossier. F8 ouvre la feuille de métré et Ctrl + F8 les variables générales. Ctrl + F2 télécharge le devis et Ctrl + F5 affiche son aperçu. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Exporter le dossier sauvegarde aussi les chantiers, les heures et le journal. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p>' +
           (privateTrial
             ? '<p><b>Essai privé.</b> BatiCraft travaille en mémoire dans cet onglet. Un rechargement ou une fermeture efface les modifications.</p>'
             : '<p>Le navigateur tente une sauvegarde locale en clair. Pour tester une autre opération sans toucher à ce dossier, cliquez sur <b>Essai privé</b>. Un nouvel onglet démarre sur le devis de démonstration sans lire ni écrire le stockage local.</p>') +
@@ -1773,6 +1757,7 @@ document.addEventListener('input', (e) => {
   else {
     const area = el.closest('.line'),
       r = doc.groups[+area.dataset.a].rows[+area.dataset.b];
+    if (el.dataset.field === 'q') delete r.metre;
     r[el.dataset.field] = el.value;
     if (el.dataset.field === 'unit') {
       refreshLine(+area.dataset.a, +area.dataset.b);
@@ -1859,6 +1844,10 @@ document.addEventListener('keydown', (e) => {
   if (e.altKey && e.code === 'KeyP') {
     e.preventDefault();
     return pricing(a, b);
+  }
+  if (e.key === 'F8') {
+    e.preventDefault();
+    return act(e.ctrlKey ? 'metreGeneral' : 'metre');
   }
   if (e.key === 'F4') {
     e.preventDefault();
@@ -1985,7 +1974,9 @@ async function start() {
   let raw;
   try {
     previousSave = localStorage.getItem(storageKey);
-    raw = previousSave ?? localStorage.getItem('baticraft.devis.1');
+    raw =
+      previousSave ??
+      (Workspaces.current === Workspaces.main ? localStorage.getItem('baticraft.devis.1') : null);
     if (raw === null) {
       portfolio = true;
       privateTrial = true;
@@ -2028,6 +2019,7 @@ async function start() {
     $('trialNotice').hidden = false;
     privateTrial = portfolio = false;
   }
+  Workspaces.refresh();
   render();
   Hub.dashboard();
   if (!storageOK) tell('Stockage local indisponible. Exportez votre devis en JSON.');

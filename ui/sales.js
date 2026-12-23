@@ -201,6 +201,7 @@ const Sales = (() => {
       operations.sites,
       docs,
       previous.log.length,
+      book,
     );
     checkClosed(candidate);
     supply = candidate;
@@ -265,7 +266,13 @@ const Sales = (() => {
       withSites && !(hasSupply && !data.sites.length && !data.slots.length)
         ? validateOps(data, rows, parsed)
         : { sites: [], slots: [] };
-    const inventory = Supply.replay(hasSupply ? data.purchases : [], ops.sites, rows);
+    const inventory = Supply.replay(
+      hasSupply ? data.purchases : [],
+      ops.sites,
+      rows,
+      undefined,
+      parsed,
+    );
     return { rows, log, parsed, ops, inventory };
   }
   function load(data) {
@@ -409,7 +416,13 @@ const Sales = (() => {
     const places = combined.sites.map((s) =>
       knownClosed.has(s.ref) ? s : { ...s, status: 'active' },
     );
-    const mergedInventory = Supply.replay(inventory.log, places, merged, supply.log.length);
+    const mergedInventory = Supply.replay(
+      inventory.log,
+      places,
+      merged,
+      supply.log.length,
+      mergedBook,
+    );
     checkClosed(mergedInventory);
     restore = { rows: merged, log, parsed: mergedBook, ops: combined, inventory: mergedInventory };
     show(
@@ -479,7 +492,11 @@ const Sales = (() => {
     directory('invoices');
   }
   function locked(q = doc) {
-    return book?.chains.has(q.ref) || operations.sites.some((site) => site.ref === q.ref);
+    return (
+      supply?.deliveries?.sources.has(q.ref) ||
+      book?.chains.has(q.ref) ||
+      operations.sites.some((site) => site.ref === q.ref)
+    );
   }
   function refreshLock() {
     const frozen = locked();
@@ -576,6 +593,7 @@ const Sales = (() => {
   function previewEvents(log) {
     const candidate = replay(wasm, docs, log);
     validateIssuer(operations.sites, docs, candidate);
+    if (supply?.deliveries) Fulfilment.validate(supply.deliveries, candidate);
     return candidate;
   }
   function commit(e) {
@@ -608,6 +626,7 @@ const Sales = (() => {
         'dashboard',
         'sites',
         'planning',
+        'service',
         'customers',
         'analysis',
         'purchases',
@@ -1199,6 +1218,9 @@ const Sales = (() => {
       action('invoices', 'Liste des factures', '', 'btn', 'folder') +
       action('sourceQuote', 'Devis ' + q.ref, ref) +
       action('frCheck', 'Contrôle France', ref) +
+      (['invoice', 'progress'].includes(inv.kind)
+        ? action('einvoice', 'Dépôt simulé', ref, 'btn', 'upload')
+        : '') +
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
       (retentionDue && retentionDue.balance === inv.balance
         ? action('payDue', 'Régler la retenue', retentionDue.id, 'btn primary')
@@ -1577,9 +1599,9 @@ const Sales = (() => {
               : action('cancelPayment', 'Annuler le règlement', ref, 'btn danger')),
     );
   }
-  function adjustment(op, ref) {
+  function adjustment(op, ref, returnRef = '') {
     const r = op === 'void' ? book.receipts.get(ref) : book.papers.get(ref);
-    draft = { op, ref };
+    draft = { op, ref, returnRef };
     const label =
       op === 'void'
         ? 'Annuler le règlement'
@@ -1621,6 +1643,7 @@ const Sales = (() => {
       e.quote = i.quote.ref;
     }
     if (op === 'credit') e.amount = minor('adjAmount');
+    if (draft.returnRef) e.returnRef = draft.returnRef;
     commit(e);
     if (op === 'void') directory('payments');
     else detail(e.ref);
@@ -1809,7 +1832,7 @@ const Sales = (() => {
           adjustment('reversal', key);
           break;
         case 'newCredit':
-          adjustment('credit', key);
+          adjustment('credit', key, el?.dataset?.returnRef);
           break;
         case 'applyCredit':
           payment('', key);

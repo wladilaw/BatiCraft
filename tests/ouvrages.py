@@ -89,4 +89,11 @@ def check_assemblies(browser, url, errors, requests):
         assert loc('.asmEntry').count() == 2
         click('asmEdit', key='MUR')
         assert '280,00€' in compact('#asmSummary')
-
+        click('close', '#modal')
+        click('supplies', '#side')
+        click('itemNew')
+        loc('#catCode').fill('mur')
+        loc('#catName').fill('Autre référence')
+        loc('#catPrice').fill('5')
+        click('catSave', '#modal')
+        assert 'ouvrage' in loc('#catError').inner_text()

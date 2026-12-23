@@ -107,6 +107,10 @@ const CatalogUI = (() => {
         channel,
       };
     }
+    validate(
+      typeof Assemblies === 'undefined' || !Assemblies.hasCode(code),
+      'Le code ' + code + ' est déjà attribué à un ouvrage de la bibliothèque temporaire.',
+    );
     const unit = v.unit,
       family = v.family.trim(),
       packName = v.packName.trim(),

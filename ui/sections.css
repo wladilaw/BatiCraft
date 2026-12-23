@@ -1,0 +1,181 @@
+.sectionDialog {
+  width: min(940px, 96vw);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.sectionDialog .dialogbar h2 {
+  font-size: 18px;
+}
+.sectionOverview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#sectionTotal {
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 18px;
+}
+.sectionBoard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+#sectionNodes {
+  border-radius: 10px;
+  border: 1px solid var(--hub-stroke);
+  overflow: auto;
+  max-height: 57vh;
+}
+.sectionNode {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) minmax(90px, 31%);
+  padding: 12px 12px 12px calc(11px + var(--level) * 15px);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  width: 100%;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 620;
+  min-height: 46px;
+}
+.sectionNode + .sectionNode {
+  border-top: 1px solid var(--hub-stroke);
+}
+.sectionNode i {
+  color: var(--accent);
+}
+.sectionNode[data-kind='lot'] i {
+  color: var(--muted);
+}
+.sectionNode[data-kind='root'],
+.sectionNode[data-kind='branch'] {
+  background: #f5f8fa;
+}
+.sectionNode b {
+  font-weight: 620;
+}
+.sectionNode[data-kind='lot'] b {
+  font-weight: 510;
+}
+.sectionNode:hover,
+.sectionNode[aria-pressed='true'] {
+  background: #e9f6ef;
+  color: #0a573e;
+  filter: none;
+}
+.sectionNode[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.sectionNode:focus-visible {
+  outline-offset: -3px;
+}
+.sectionNode small {
+  display: block;
+  font-size: 12px;
+  font-weight: 440;
+  margin-top: 3px;
+  color: var(--muted);
+}
+.sectionPrice {
+  text-align: right;
+}
+#sectionEditor h3 {
+  font-size: 15px;
+  font-weight: 640;
+  margin: 0;
+}
+#sectionEditor label {
+  display: block;
+  font-size: 13px;
+  margin-top: 11px;
+  font-weight: 560;
+}
+#sectionEditor select,
+#sectionEditor input:not([type='checkbox']) {
+  display: block;
+  margin-top: 4px;
+  border-color: #819396;
+  font-size: 14px;
+  font-weight: 440;
+  text-overflow: ellipsis;
+}
+#sectionEditor p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#sectionEditor .sectionWarning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff1ec;
+  color: #853227;
+  padding: 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#sectionConfirm {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  accent-color: #a1312b;
+}
+#sectionPreview {
+  display: grid;
+  gap: 6px;
+  border-radius: 9px;
+  margin-top: 16px;
+  background: #ebf6f1;
+  color: #164e3a;
+  padding: 12px;
+  font-size: 13px;
+}
+#sectionPreview.pending {
+  background: #f4f7f8;
+  color: var(--muted);
+}
+#sectionPreview span {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+#sectionError {
+  margin: 14px 0 0;
+}
+#sectionError:empty {
+  display: none;
+}
+.sectionDialog .btn.sectionDanger {
+  background: #a1312b;
+  border-color: #a1312b;
+}
+@media (max-width: 740px) {
+  .sectionDialog .content,
+  .sectionDialog .actions {
+    padding: 12px;
+  }
+  .sectionBoard {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  #sectionNodes {
+    max-height: 34vh;
+  }
+  .sectionNode {
+    grid-template-columns: minmax(0, 1fr) minmax(85px, 34%);
+    padding: 10px 9px 10px calc(9px + var(--level) * 9px);
+  }
+  .sectionNode i {
+    display: none;
+  }
+}
