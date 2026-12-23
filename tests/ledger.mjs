@@ -8,7 +8,11 @@ import { runInNewContext } from 'node:vm';
 const load = (path, encoding) => readFile(new URL(path, import.meta.url), encoding);
 const app = await load('../ui/app.js', 'utf8');
 const ledger =
-  (await load('../ui/france.js', 'utf8')) + '\n' + (await load('../ui/ledger.js', 'utf8'));
+  (await load('../ui/consumer.js', 'utf8')) +
+  '\n' +
+  (await load('../ui/france.js', 'utf8')) +
+  '\n' +
+  (await load('../ui/ledger.js', 'utf8'));
 const { instance } = await WebAssembly.instantiate(await load('../target/bridge.wasm'), {});
 const vat = app.match(/^const vat\s*=\s*\[[^\]]+\];/m)?.[0];
 const scaled = app.match(/^function scaled\([^)]*\)\s*\{[\s\S]*?^\}/m)?.[0];

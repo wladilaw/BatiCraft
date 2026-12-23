@@ -198,3 +198,14 @@ pub extern "C" fn retention_release(reception: i32) -> i32 {
 pub extern "C" fn retention_limit(ttc: i64) -> i64 {
     france::retention_limit(ttc).unwrap_or(ERROR)
 }
+
+/// Calendrier consommateur. Une date absente, invalide ou hors limites donne 0.
+#[no_mangle]
+pub extern "C" fn consumer_deadline(conclusion: i32) -> i32 {
+    france::consumer_deadline(conclusion).unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn consumer_payment(conclusion: i32) -> i32 {
+    france::consumer_payment(conclusion).unwrap_or(0)
+}

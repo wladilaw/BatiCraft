@@ -180,3 +180,112 @@
     font-size: 9pt;
   }
 }
+
+.fr-tools {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: #edf5f2;
+  border: 1px solid #d5e5de;
+  border-radius: 5px;
+}
+.fr-tools > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fr-tools button {
+  min-height: 31px;
+  padding: 6px 10px;
+  color: #155347;
+  background: white;
+  border: 1px solid #bbd2ca;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.fr-tools button:enabled:hover {
+  background: #e2f2eb;
+  border-color: #579880;
+}
+.fr-tools button:disabled {
+  opacity: 0.58;
+}
+.fr-tools [data-macro='undo'] {
+  background: transparent;
+  border-color: transparent;
+}
+.fr-tools small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #3e645d;
+}
+.fr-tools small:not(:empty) {
+  margin-top: 9px;
+}
+.fr-fields [data-label='notice'],
+.fr-fields [data-label='early'],
+.fr-fields [data-label='claims'],
+.fr-fields [data-label='pricing'] {
+  grid-column: 1/-1;
+}
+.fr-fields label {
+  min-width: 0;
+  align-self: end;
+}
+#frForm #frDates p,
+#frForm #frConsumer p {
+  line-height: 1.45;
+  font-size: 12px;
+}
+#frForm #frDates p {
+  margin: 8px 0 0;
+}
+.fr-timeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.fr-timeline div {
+  padding: 10px 12px;
+  background: #edf5f2;
+  border-left: 3px solid #257359;
+}
+.fr-timeline span {
+  display: block;
+  color: #445f5c;
+  font-size: 12px;
+}
+.fr-timeline strong {
+  display: block;
+  font-size: 16px;
+  color: #124f40;
+  margin-top: 5px;
+}
+.fr-work aside .fr-go {
+  margin: 0;
+  color: #165c55;
+  text-align: left;
+  white-space: normal;
+  text-decoration: underline;
+  text-decoration-color: #9bbfba;
+  text-underline-offset: 2px;
+  font-weight: 500;
+}
+.fr-work aside .fr-go:hover {
+  text-decoration-color: currentColor;
+}
+.fr-work aside .primary {
+  white-space: normal;
+}
+.fr-work aside li::marker {
+  color: #b16521;
+}
+@media (min-width: 901px) {
+  #frLive {
+    max-height: max(215px, calc(100dvh - 337px));
+    overflow: auto;
+    padding-right: 8px;
+    scrollbar-gutter: stable;
+  }
+}

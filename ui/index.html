@@ -24,8 +24,10 @@
 <button data-act="deadlines"><i data-icon="calendar"></i>Échéances</button>
 <button data-act="payments"><i data-icon="book"></i>Règlements</button>
 <button data-act="backup" title="Sauvegarder devis, factures et règlements en JSON"><i data-icon="download"></i>Dossier</button>
+<button id="openTrial" type="button" title="Ouvrir une démonstration temporaire dans un nouvel onglet" aria-label="Essai privé dans un nouvel onglet"><i data-icon="layers"></i>Essai privé</button>
 <div class="spacer"></div><span id="meta"></span>
 </nav>
+<div id="trialNotice" role="status" hidden><strong>Essai privé</strong> · Aucune sauvegarde locale. Vos modifications seront perdues au rechargement ou à la fermeture de cet onglet. Les exports restent en clair.</div>
 <main id="workspace">
 <div id="quoteWarning" hidden>Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.</div>
 <div id="tabs" aria-label="Parties du devis">

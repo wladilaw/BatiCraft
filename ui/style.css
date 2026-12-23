@@ -953,3 +953,16 @@ small {
     break-inside: auto;
   }
 }
+#openTrial {
+  color: #075b3c;
+  border: 1px solid #b9d4c8;
+}
+#trialNotice {
+  flex: none;
+  padding: 7px 12px;
+  background: #fff7e6;
+  border-bottom: 1px solid #ebd5ac;
+  color: #624710;
+  font-size: 12px;
+  line-height: 1.45;
+}
