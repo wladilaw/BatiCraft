@@ -586,5 +586,5 @@ const SalesBook = (() => {
       }
     return { papers, receipts, dues, accounts, identities, chains, refs, remittances, company };
   }
-  return { replay, labels, modes, check, sum, isDate, month };
+  return { replay, labels, modes, check, sum, isDate, month, splitTaxes };
 })();

@@ -157,6 +157,17 @@ const Sales = (() => {
   function saveOps(next) {
     const candidate = validateOps(next, docs, book);
     const byRef = new Map(candidate.sites.map((s) => [s.ref, s]));
+    for (const ref of supply.parties.keys())
+      check(
+        !byRef.has(ref),
+        'Détachez le devis de son chantier principal avant de créer un chantier.',
+      );
+    const jobs = new Map(candidate.slots.map((s) => [s.id, s.ref]));
+    for (const note of supply.fieldNotes)
+      check(
+        jobs.get(note.task) === note.source,
+        'Ce créneau possède une note terrain. Conservez-le sur son chantier.',
+      );
     for (const old of operations.sites) {
       const current = byRef.get(old.ref);
       check(
@@ -202,6 +213,7 @@ const Sales = (() => {
       docs,
       previous.log.length,
       book,
+      operations.slots,
     );
     checkClosed(candidate);
     supply = candidate;
@@ -209,7 +221,10 @@ const Sales = (() => {
       supply = previous;
       throw Error('Aucun achat enregistré. Vérifiez le stockage disponible et les autres onglets.');
     }
-    if(locked()){past=[];future=[];}
+    if (locked()) {
+      past = [];
+      future = [];
+    }
     refreshLock();
     return supply;
   }
@@ -273,6 +288,7 @@ const Sales = (() => {
       rows,
       undefined,
       parsed,
+      ops.slots,
     );
     return { rows, log, parsed, ops, inventory };
   }
@@ -423,6 +439,8 @@ const Sales = (() => {
       merged,
       supply.log.length,
       mergedBook,
+      combined.slots,
+      true,
     );
     checkClosed(mergedInventory);
     restore = { rows: merged, log, parsed: mergedBook, ops: combined, inventory: mergedInventory };
@@ -494,6 +512,7 @@ const Sales = (() => {
   }
   function locked(q = doc) {
     return (
+      supply?.approvals.has(q.ref) ||
       supply?.deliveries?.sources.has(q.ref) ||
       book?.chains.has(q.ref) ||
       operations.sites.some((site) => site.ref === q.ref)
@@ -544,9 +563,16 @@ const Sales = (() => {
           )
         : '') + (!chain?.progress ? action('deposit', 'Saisir un acompte versé') : '');
     $('quoteWarning').hidden = !frozen;
-    $('quoteWarning').textContent = hasSite
-      ? 'Ce devis et ses mentions sont verrouillés par le chantier. Dupliquez le devis pour le modifier.'
-      : 'Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.';
+    const approved = supply.approvals.get(doc.ref);
+    $('quoteWarning').textContent = approved
+      ? 'Accord consigné · état ' +
+        approved.code +
+        ' · ' +
+        dateText(approved.date) +
+        ' · Devis verrouillé.'
+      : hasSite
+        ? 'Ce devis et ses mentions sont verrouillés par le chantier. Dupliquez le devis pour le modifier.'
+        : 'Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.';
     $('invoiceCount').textContent = book?.papers.size || 0;
   }
   const allowed = new Set([
@@ -721,6 +747,7 @@ const Sales = (() => {
         inp('partyCode', 'Code tiers', partyOf(q), 'text', chain ? 'readonly' : '') +
         '</div>' +
         '<div id="saleFields" class="saleFields"></div><div id="saleReview"></div>' +
+        (!locked(q) ? action('agreement', 'Consigner un accord avant le transfert', q.ref) : '') +
         '<p class="notice">Simulation locale. La validation fige cette pièce et verrouille son devis. Vous pourrez dupliquer le devis pour le modifier.</p>',
       'confirmSale',
       'Valider le transfert',
@@ -893,6 +920,131 @@ const Sales = (() => {
       msg('salesError', err);
     }
   }
+  // FAC-017. Les situations sans profil fiscal ni retenue peuvent être
+  // poursuivies en une fois. Le rejeu et l'enregistrement portent sur tout le lot.
+  function batchable() {
+    const retained = new Set(
+      [...book.papers.values()].filter((p) => p.retained).map((p) => p.quote.ref),
+    );
+    return [...book.chains.values()].filter(
+      (c) => c.progress && !c.final && !c.quote.france && !retained.has(c.quote.ref),
+    );
+  }
+  function stageEntries(lines, date, due) {
+    check(
+      isDate(date) && isDate(due) && due >= date,
+      'Vérifiez la date de pièce et l’échéance commune.',
+    );
+    const eligible = new Map(batchable().map((c) => [c.quote.ref, c]));
+    const used = new Set(book.refs),
+      picked = new Set();
+    let n = 1;
+    check(lines.length, 'Sélectionnez des situations à poursuivre.');
+    return lines.map(({ source, bps }) => {
+      const c = eligible.get(source);
+      check(
+        c && !picked.has(source),
+        'Ce devis a déjà été sélectionné ou nécessite un transfert individuel.',
+      );
+      picked.add(source);
+      let ref;
+      do {
+        ref = 'ST-' + date.slice(0, 4) + '-' + String(n++).padStart(4, '0');
+      } while (used.has(ref));
+      used.add(ref);
+      return {
+        op: 'progress',
+        quote: source,
+        ref,
+        date,
+        first: due,
+        count: 1,
+        party: c.party,
+        bps,
+        ...(c.policy ? { policy: c.policy } : {}),
+      };
+    });
+  }
+  function batchForm() {
+    const rows = batchable();
+    if (!rows.length) {
+      show(
+        'Poursuivre les situations',
+        '<p>Aucune situation simple en cours. Commencez par transférer un devis en situation intermédiaire. Les pièces avec mentions France ou retenue se poursuivent individuellement.</p>',
+      );
+      return;
+    }
+    const date = rows.reduce((d, c) => maxDate(c.last, d), day());
+    dialog(
+      'Poursuivre les situations',
+      '<p>Seules les simulations sans profil France ni retenue sont proposées. Chaque ligne sélectionnée créera une pièce indépendante, avec une seule échéance.</p>' +
+        '<div class="saleFields">' +
+        inp('batchDate', 'Date de pièce', date, 'date') +
+        inp('batchDue', 'Échéance', date, 'date') +
+        '</div>' +
+        data(
+          ['Devis', 'Client', 'Précédent', 'Nouveau cumul (%)'],
+          rows.map((c) => [
+            '<label><input type="checkbox" class="batchCheck" value="' +
+              esc(c.quote.ref) +
+              '">' +
+              esc(c.quote.ref) +
+              '</label>',
+            esc(c.quote.client),
+            decimal(BigInt(c.progress)) + ' %',
+            '<input class="batchRate" aria-label="Cumul ' +
+              esc(c.quote.ref) +
+              '" inputmode="decimal" value="100" maxlength="6">',
+          ]),
+        ) +
+        '<div id="batchPreview" aria-live="polite"></div>',
+      'batchSave',
+      'Créer les situations',
+    );
+    const refresh = () => {
+      $('batchPreview').innerHTML = '';
+      $('salesError').textContent = '';
+      try {
+        const items = readStage(),
+          candidate = previewEvents([...events, ...items]);
+        $('batchPreview').innerHTML = data(
+          ['Référence', 'Devis', 'Période HT', 'Acompte déduit', 'Net TTC'],
+          items.map((e) => {
+            const p = candidate.papers.get(e.ref);
+            return [esc(p.ref), esc(e.quote), monetary(p.ht), monetary(p.deposit), monetary(p.due)];
+          }),
+        );
+      } catch (error) {
+        msg('salesError', error);
+      }
+    };
+    modal.querySelector('.content').oninput = refresh;
+  }
+  function readStage() {
+    return stageEntries(
+      [...modal.querySelectorAll('.batchCheck:checked')].map((el) => ({
+        source: el.value,
+        bps: Number(scaled(el.closest('tr').querySelector('.batchRate').value, 2)),
+      })),
+      $('batchDate').value,
+      $('batchDue').value,
+    );
+  }
+  function commitStage(items) {
+    const was = events;
+    const all = [...events, ...items];
+    const candidate = previewEvents(all);
+    events = all;
+    if (!storeDoc()) {
+      events = was;
+      throw Error('Aucune situation enregistrée. Vérifiez le stockage local.');
+    }
+    book = candidate;
+    past = [];
+    future = [];
+    refreshLock();
+    closePanel();
+  }
   function orderedDues() {
     return [...book.dues.values()].sort(
       (a, b) =>
@@ -960,6 +1112,7 @@ const Sales = (() => {
             : key === 'deadlines'
               ? action('late', 'Relances')
               : '') +
+          (invoices ? action('batchForm', 'Situations groupées', '', 'btn', 'layers') : '') +
           action('returnQuote', 'Retour au devis'),
       ) +
       (bank
@@ -1222,7 +1375,7 @@ const Sales = (() => {
       (['invoice', 'progress'].includes(inv.kind)
         ? action('einvoice', 'Dépôt simulé', ref, 'btn', 'upload')
         : '') +
-      action('delivery','Livraisons client',ref,'btn','truck')+
+      action('delivery', 'Livraisons client', ref, 'btn', 'truck') +
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
       (retentionDue && retentionDue.balance === inv.balance
         ? action('payDue', 'Régler la retenue', retentionDue.id, 'btn primary')
@@ -1708,6 +1861,13 @@ const Sales = (() => {
           useDoc(q);
           break;
         }
+        case 'batchForm':
+          batchForm();
+          break;
+        case 'batchSave':
+          commitStage(readStage());
+          directory('invoices');
+          break;
         case 'transferQuote':
           transfer();
           break;
@@ -1871,6 +2031,8 @@ const Sales = (() => {
   }
   return {
     handle,
+    stageEntries,
+    commitStage,
     leave,
     serialize,
     load,

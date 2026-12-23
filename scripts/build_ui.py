@@ -58,7 +58,7 @@ def assemble():
                          "supply-ui.css", "purchases.css", "stock.css", "catalog-ui.css",
                          "assemblies.css", "tender.css", "contacts.css", "journals.css",
                          "metre.css", "einvoice.css", "service.css", "workspaces.css", "sections.css",
-                         "fulfilment.css")
+                         "fulfilment.css", "progress.css", "adjust.css", "reports.css", "field.css")
         ),
         "{{SCRIPT}}": "\n".join(
             (UI / name).read_text(encoding="utf-8")
@@ -67,7 +67,7 @@ def assemble():
                          "purchases.js", "stock.js", "catalog-ui.js",
                          "assemblies.js", "tender.js", "contacts.js", "journals.js",
                          "metre.js", "einvoice.js", "service.js", "workspaces.js", "sections.js",
-                         "fulfilment.js", "app.js")
+                         "fulfilment.js", "progress.js", "adjust.js", "paperwork.js", "reports.js", "field.js", "app.js")
         ),
         "{{WASM}}": base64.b64encode(WASM.read_bytes()).decode("ascii"),
     }

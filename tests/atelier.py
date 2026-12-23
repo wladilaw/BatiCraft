@@ -21,6 +21,12 @@ from metres import check_measures
 from dossiers import check_folders
 from maintenance import check_service
 from tranches import check_sections
+from situations import check_progress
+from livraisons import check_delivery
+from presentation import check_paperwork
+from ajustement import check_adjust
+from etats import check_reports
+from terrain import check_field
 
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
@@ -100,7 +106,8 @@ def check(browser):
     # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
     failures = []
     for scenario in (check_journals, check_measures, check_einvoice, check_folders,
-                     check_service, check_sections):
+                     check_service, check_sections, check_progress, check_delivery,
+                     check_paperwork, check_adjust, check_reports, check_field):
         try:
             scenario(browser, URL, errors, requests)
         except Exception as error:

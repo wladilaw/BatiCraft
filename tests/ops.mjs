@@ -380,3 +380,43 @@ test('Dossier-7 · renuméroter uniquement les collisions entre chantiers, puis 
   }
   assert.deepEqual(ids(), ['PL-1', 'PL-3', 'PL-2']);
 });
+
+test('FAC-017 · deux chaînes ont des avancements distincts, sans fusion ni écriture partielle', () => {
+  const t = atelier(),
+    docs = [t.quote('D1'), { ...t.quote('D2'), client: 'Autre client' }];
+  const events = docs.map((q, i) => ({
+    ...invoice,
+    op: 'progress',
+    quote: q.ref,
+    ref: 'S' + i,
+    party: 'T' + i,
+    bps: i === 0 ? 2500 : 5000,
+  }));
+  t.load({ format: 'BatiCraft/Dossier-2', docs, events });
+  const inputs = [
+    { source: 'D1', bps: 7500 },
+    { source: 'D2', bps: 6000 },
+  ];
+  const target = (rows) => t.sales.stageEntries(rows, '2026-02-01', '2026-03-01');
+  const entries = target(inputs);
+  assert.notEqual(entries[0].ref, entries[1].ref);
+  assert.throws(() => target([inputs[0], inputs[0]]), /sélectionné/);
+  assert.throws(
+    () => t.sales.commitStage(target([inputs[0], { source: 'D2', bps: 3500 }])),
+    /augmenter/,
+  );
+  assert.equal(t.data().events.length, 2);
+  t.localStorage.full = true;
+  assert.throws(() => t.sales.commitStage(entries), /Aucune/);
+  assert.equal(t.data().events.length, 2);
+  t.localStorage.full = false;
+  t.sales.commitStage(entries);
+  const ledger = t.sales.snapshot();
+  assert.equal(ledger.papers.size, 4);
+  assert.equal(ledger.chains.get('D1').progress, 7500);
+  assert.equal(ledger.chains.get('D2').progress, 6000);
+  assert.equal(ledger.papers.get(entries[0].ref).previous, '25');
+  assert.equal(ledger.papers.get(entries[1].ref).previous, '50');
+  assert.equal(ledger.papers.get(entries[0].ref).party, 'T0');
+  assert.equal(ledger.papers.get(entries[1].ref).party, 'T1');
+});

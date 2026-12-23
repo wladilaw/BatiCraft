@@ -1,3 +1,22 @@
+.page .quotePrintHeader th:first-child {
+  text-align: left;
+  color: #134e41;
+  border-bottom: 2px solid #134e41;
+  font-size: 14px;
+  padding-block: 9px;
+}
+@media print {
+  .page tr.newQuotePage {
+    break-before: page;
+    page-break-before: always;
+  }
+}
+@media screen {
+  .page .newQuotePage td {
+    border-top: 3px dashed #7ba89a;
+    padding-top: 16px;
+  }
+}
 .workCode,
 .viewChoices,
 .viewStar,

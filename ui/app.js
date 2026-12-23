@@ -203,6 +203,7 @@ function valid(d) {
     new Date(d.date).toISOString().slice(0, 10) === d.date &&
     ['terms', 'validity'].every((k) => d[k] === undefined || text(d[k])) &&
     France.valid(d.france) &&
+    (!Object.hasOwn(d, 'printHeading') || text(d.printHeading)) &&
     text(d.notes, 1600) &&
     text(d.image, 900000) &&
     (!d.image || /^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(d.image)) &&
@@ -212,6 +213,7 @@ function valid(d) {
     d.groups.every(
       (g) =>
         g &&
+        (!Object.hasOwn(g, 'pageBreak') || typeof g.pageBreak === 'boolean') &&
         text(g.name) &&
         (!Object.hasOwn(g, 'path') ||
           (Array.isArray(g.path) &&
@@ -1249,7 +1251,9 @@ function sheet() {
       .join('');
     if (fields)
       body +=
-        '<tr class="sub"><td colspan="7">' +
+        '<tr class="sub' +
+        (g.pageBreak && body ? ' newQuotePage' : '') +
+        '"><td colspan="7">' +
         esc([...(g.path || []), g.name].join(' › ')) +
         '</td></tr>' +
         fields;
@@ -1263,10 +1267,15 @@ function sheet() {
     esc(doc.title) +
     '</h2><p>Devis ' +
     esc(doc.ref) +
-    ' · Brouillon</p><p>' +
+    (Sales.supply().approvals.has(doc.ref) ? ' · Accord consigné' : ' · Brouillon') +
+    '</p><p>' +
     esc([doc.client, doc.site].filter(Boolean).join(' · ')) +
     '</p>' +
-    '<table><thead><tr><th>Désignation</th><th>Qté</th><th>Unité</th><th>PU HT</th><th>Rem.</th><th>TVA</th><th>Total HT</th></tr></thead><tbody>' +
+    '<table><thead>' +
+    (doc.printHeading
+      ? '<tr class="quotePrintHeader"><th colspan="7">' + esc(doc.printHeading) + '</th></tr>'
+      : '') +
+    '<tr><th>Désignation</th><th>Qté</th><th>Unité</th><th>PU HT</th><th>Rem.</th><th>TVA</th><th>Total HT</th></tr></thead><tbody>' +
     body +
     '</tbody></table>' +
     (doc.groups.some((g) => g.rows.some((r) => r.hidden))
@@ -1383,8 +1392,14 @@ function act(k, el) {
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
+    Field.handle(k, el) ||
+    Reporting.handle(k, el) ||
+    Paperwork.handle(k, el) ||
+    Adjust.handle(k, el) ||
+    Progress.handle(k, el) ||
     Service.handle(k, el) ||
-    Fulfilment.handle(k,el)||Einvoice.handle(k, el) ||
+    Fulfilment.handle(k, el) ||
+    Einvoice.handle(k, el) ||
     Workspaces.handle(k, el) ||
     Sections.handle(k, el) ||
     Metre.handle(k, el) ||

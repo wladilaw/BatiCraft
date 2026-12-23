@@ -64,6 +64,9 @@ const Supply = (() => {
     );
   };
   const types = {
+    siteLink: 'source site',
+    approval: 'source code method proof snapshot',
+    field: 'source task content photo audience',
     filing: 'invoice state reason commitment billing delivery',
     service: 'data',
     delivery: 'data',
@@ -88,7 +91,7 @@ const Supply = (() => {
   };
   const reversible = ['in', 'out', 'count', 'transfer', 'consume', 'freight'];
   const key = (...p) => JSON.stringify(p);
-  function replay(log, sites, rows, existing = log.length, ledger) {
+  function replay(log, sites, rows, existing = log.length, ledger, slots = [], restoring = false) {
     check(
       Array.isArray(log) && log.length <= 50000,
       'Journal des achats incorrect ou trop volumineux.',
@@ -105,6 +108,10 @@ const Supply = (() => {
       levels = new Map(),
       costs = new Map(),
       documents = new Set(),
+      parties = new Map(),
+      fieldNotes = [],
+      appointments = new Map(slots.map((s) => [s.id, s.ref])),
+      approvals = new Map(),
       filings = [],
       filingState = new Map(),
       deliveries = typeof Fulfilment === 'undefined' ? null : Fulfilment.create(),
@@ -243,7 +250,7 @@ const Supply = (() => {
       if (e.op === 'void') continue;
       if (e.op === 'delivery') {
         check(deliveries, 'Module de livraison indisponible.');
-        Fulfilment.apply(deliveries, e, rows, ledger, i >= existing);
+        Fulfilment.apply(deliveries, e, rows, ledger, i >= existing && !restoring);
         continue;
       }
       if (e.op === 'progressStudy') {
@@ -254,6 +261,62 @@ const Supply = (() => {
       if (e.op === 'service') {
         check(maintenance, 'Module de maintenance indisponible.');
         Service.apply(maintenance, e, rows);
+        continue;
+      }
+      if (e.op === 'field') {
+        location(e.source, i, true);
+        check(
+          appointments.get(e.task) === e.source &&
+            label(e.content, 140, 1) &&
+            ['team', 'office'].includes(e.audience) &&
+            (e.photo === '' ||
+              (typeof e.photo === 'string' &&
+                e.photo.length <= 165000 &&
+                /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(e.photo))),
+          'Vérifiez la tâche, la note et le fichier PNG.',
+        );
+        fieldNotes.push(e);
+        continue;
+      }
+      if (e.op === 'siteLink') {
+        check(
+          quotes.has(e.source) && e.source !== e.site,
+          'Vérifiez le devis à rattacher au chantier.',
+        );
+        if (e.site) {
+          check(
+            places.has(e.site) && !parties.has(e.source),
+            'Chantier absent ou devis déjà rattaché.',
+          );
+          const q = rows.find((q) => q.ref === e.source),
+            target = rows.find((q) => q.ref === e.site);
+          check(
+            target && q.business.trim() === target.business.trim() && q.client.trim(),
+            'Le devis et le chantier doivent avoir le même émetteur et un client renseigné.',
+          );
+          parties.set(e.source, e.site);
+          sources.add(e.source);
+        } else check(parties.delete(e.source), 'Ce devis est déjà indépendant.');
+        continue;
+      }
+      if (e.op === 'approval') {
+        const q = rows.find((q) => q.ref === e.source);
+        check(
+          q &&
+            q.client.trim() &&
+            q.business.trim() &&
+            !approvals.has(e.source) &&
+            typeof e.code === 'string' &&
+            /^[1-9][0-9]?$/.test(e.code) &&
+            ['email', 'online'].includes(e.method) &&
+            label(e.proof, 140, 1) &&
+            e.date >= q.date &&
+            (!q.france?.contract?.signed || e.date === q.france.contract.signed) &&
+            JSON.stringify(e.snapshot) === JSON.stringify(q),
+          'Accord invalide. Vérifiez le code, la date, la référence de preuve et la version du devis.',
+        );
+        approvals.set(e.source, e);
+        sources.add(e.source);
         continue;
       }
       if (e.op === 'filing') {
@@ -507,6 +570,8 @@ const Supply = (() => {
           check(b.onOrder <= max, 'Quantité commandée hors limites.');
           levels.set(key(r.code, r.site), b);
         }
+    for (const ref of parties.keys())
+      check(!places.has(ref), 'Détachez ce devis avant de créer son chantier.');
     if (deliveries && ledger) Fulfilment.validate(deliveries, ledger);
     for (const state of [maintenance, deliveries, progress])
       if (state) for (const ref of state.sources) sources.add(ref);
@@ -521,6 +586,9 @@ const Supply = (() => {
       voided,
       sources,
       contacts,
+      approvals,
+      fieldNotes,
+      parties,
       filings,
       maintenance,
       deliveries,

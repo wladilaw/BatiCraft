@@ -1,0 +1,140 @@
+'use strict';
+// Modèle de devis et déclaration manuelle d'un accord déjà reçu.
+const Paperwork = (() => {
+  const { check } = SalesBook;
+  let pending = null;
+  function openAgreement(q) {
+    const signed = Sales.supply().approvals.get(q.ref);
+    if (signed) {
+      show(
+        'Accord consigné · ' + q.ref,
+        '<p>' +
+          esc(q.client) +
+          ' · État ' +
+          signed.code +
+          ' · ' +
+          dateText(signed.date) +
+          '</p><p>' +
+          esc(
+            (signed.method === 'email' ? 'Courriel' : 'Signature en ligne') + ' · ' + signed.proof,
+          ) +
+          '</p>',
+      );
+      return;
+    }
+    check(!Sales.locked(q), 'Le devis est déjà verrouillé.');
+    check(
+      q.client.trim() && q.business.trim() && q.ref && Hub.quote(q)?.ht > 0n,
+      'Complétez le devis avant de consigner un accord.',
+    );
+    pending = q;
+    const c = q.france?.contract;
+    show(
+      'Consigner un accord · ' + q.ref,
+      '<p><strong>' +
+        esc(q.client) +
+        '</strong> · ' +
+        esc(q.title) +
+        ' · ' +
+        monetary(Hub.quote(q).ht) +
+        ' HT</p>' +
+        '<div class="fields">' +
+        field('signedCode', 'Code de l’état signé', '4', 'number', false, 'min="1" max="99"') +
+        field('signedDay', 'Date de l’accord', c?.signed || day(), 'date') +
+        '<label>Mode de réception<select id="agreeMethod"><option value="email">Courriel</option><option value="online" ' +
+        (c?.process?.method === 'portal' ? 'selected' : '') +
+        '>Signature en ligne</option></select></label>' +
+        field('signedProof', 'Référence du justificatif', c?.process?.acceptRef || '') +
+        '</div><p>Cette déclaration verrouille le devis. Conservez le justificatif original séparément. BatiCraft ne vérifie aucune signature et ne remplit pas les mentions du contrat à votre place.</p><p id="agreeError" class="error" role="alert"></p>',
+      'agreeSave',
+      'Marquer signé et verrouiller',
+    );
+  }
+  function agree() {
+    const q = pending;
+    check(q && docs.includes(q) && !Sales.locked(q), 'Ce devis a changé.');
+    const date = $('f-signedDay').value;
+    check(date >= q.date && date <= day(), 'La date doit se situer entre le devis et aujourd’hui.');
+    check(
+      !q.france?.contract?.signed || date === q.france.contract.signed,
+      'Vérifiez la date de signature dans Mentions France.',
+    );
+    check(!$('f-signedProof').value.includes('\n'), 'Référence incorrecte.');
+    Sales.postSupply({
+      op: 'approval',
+      date,
+      source: q.ref,
+      ref: Supply.next('ACCORD'),
+      code: $('f-signedCode').value,
+      method: $('agreeMethod').value,
+      proof: $('f-signedProof').value.trim(),
+      snapshot: clone(q),
+    });
+    pending = null;
+    closePanel();
+    useDoc(q);
+    tell('Accord consigné. Dupliquez le devis pour préparer une variante.');
+  }
+  function template() {
+    check(!Sales.locked(), 'Dupliquez le devis pour modifier sa présentation.');
+    show(
+      'Présentation du devis',
+      '<div class="fields">' +
+        field('paperHeading', 'En-tête imprimé', doc.printHeading || '', 'text', true) +
+        '<label class="full">Commencer une nouvelle page avant<select id="pageStart"><option value="">Laisser le navigateur paginer</option>' +
+        doc.groups
+          .map((g, i) =>
+            i
+              ? '<option value="' +
+                i +
+                '" ' +
+                (g.pageBreak ? 'selected' : '') +
+                '>' +
+                esc(g.name) +
+                '</option>'
+              : '',
+          )
+          .join('') +
+        '</select></label></div><p>Les totaux apparaissent une seule fois après le dernier lot. La pagination finale dépend du papier et des marges.</p>',
+      'templateSave',
+      'Appliquer et prévisualiser',
+    );
+  }
+  function handle(k, el) {
+    try {
+      switch (k) {
+        case 'agreement':
+          openAgreement(el.dataset.key ? docs.find((q) => q.ref === el.dataset.key) : doc);
+          break;
+        case 'agreeSave':
+          agree();
+          break;
+        case 'template':
+          template();
+          break;
+        case 'templateSave': {
+          check(!Sales.locked(), 'Ce devis est verrouillé.');
+          const heading = $('f-paperHeading').value.trim(),
+            start = Number($('pageStart').value);
+          remember();
+          if (heading) doc.printHeading = heading;
+          else delete doc.printHeading;
+          for (const [i, g] of doc.groups.entries())
+            if (i && i === start) g.pageBreak = true;
+            else delete g.pageBreak;
+          closePanel();
+          render();
+          preview();
+          break;
+        }
+        default:
+          return false;
+      }
+    } catch (error) {
+      if (modal.open && $('agreeError')) $('agreeError').textContent = error.message;
+      else tell(error.message);
+    }
+    return true;
+  }
+  return { handle };
+})();

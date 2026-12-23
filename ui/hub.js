@@ -627,7 +627,8 @@ const Hub = (() => {
       heading(
         'Ventes par mois',
         'Ouvrez un mois pour retrouver les pièces et les encaissements associés.',
-        btn('journals', 'Journaux d’essai', 'book', 'btn') +
+        btn('reports', 'TVA et chantiers', 'chart', 'btn') +
+          btn('journals', 'Journaux d’essai', 'book', 'btn') +
           btn('dashboard', 'Tableau de bord', 'dashboard', 'btn'),
       ) +
         card(

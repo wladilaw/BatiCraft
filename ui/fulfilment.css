@@ -1,27 +1,100 @@
-
-.dlDialog {width:min(920px,96vw)}
-.dlPanel {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow-wrap:anywhere}
-.dlHead,.dlLine {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.dlPanel .hubTable :is(th,td) {min-width:84px;padding:8px 10px;text-align:right}
-.dlPanel .hubTable tr>*:first-child {min-width:160px;text-align:left}
-.dlPanel .hubScroll {max-height:300px}
-.dlNote {font-size:13px;color:var(--muted)}
-.dlBlock {padding:12px 14px;background:#f5f8f7;border:1px solid #dfe9e5;border-radius:8px}
-.dlBlock :is(h3,ul) {margin:0}
-.dlBlock ul {padding:8px 0 0 16px}
-.dlBlock li {font-size:13px}
-.dlPanel .hubLink {justify-self:start}
-.dlHead label {font-size:12px;font-weight:600}
-.dlPanel input {font-size:14px;border-color:#819396;font-weight:430}
-.dlLine {padding:10px 0;border-top:1px solid var(--hub-stroke)}
-.dlLine span {min-width:100px;flex:1}
-.dlLine small {display:block;color:var(--muted)}
-.dlLine input {max-width:132px;text-align:right}
-#dlTotal {padding:12px;background:#eef8f3;color:#114e3d;font-weight:630;border-radius:6px}
-#dlError:empty {display:none}
-#dlError {scroll-margin-block:96px}
-@media (max-width:560px){
-  .dlDialog .content{padding:12px}
-  .dlDialog .btn {white-space:normal}
-  .dlPanel input {font-size:16px}
+.dlDialog {
+  width: min(920px, 96vw);
+}
+.dlPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.dlHead,
+.dlLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dlPanel .hubTable :is(th, td) {
+  min-width: 84px;
+  padding: 8px 10px;
+  text-align: right;
+}
+.dlPanel .hubTable tr > *:first-child {
+  min-width: 160px;
+  text-align: left;
+}
+.dlPanel .hubScroll {
+  max-height: 300px;
+}
+.dlNote {
+  font-size: 13px;
+  color: var(--muted);
+}
+.dlBlock {
+  padding: 12px 14px;
+  background: #f5f8f7;
+  border: 1px solid #dfe9e5;
+  border-radius: 8px;
+}
+.dlBlock :is(h3, ul) {
+  margin: 0;
+}
+.dlBlock ul {
+  padding: 8px 0 0 16px;
+}
+.dlBlock li {
+  font-size: 13px;
+}
+.dlPanel .hubLink {
+  justify-self: start;
+}
+.dlHead label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.dlPanel input {
+  font-size: 14px;
+  border-color: #819396;
+  font-weight: 430;
+}
+.dlLine {
+  padding: 10px 0;
+  border-top: 1px solid var(--hub-stroke);
+}
+.dlLine span {
+  min-width: 100px;
+  flex: 1;
+}
+.dlLine small {
+  display: block;
+  color: var(--muted);
+}
+.dlLine input {
+  max-width: 132px;
+  text-align: right;
+}
+#dlTotal {
+  padding: 12px;
+  background: #eef8f3;
+  color: #114e3d;
+  font-weight: 630;
+  border-radius: 6px;
+}
+#dlError:empty {
+  display: none;
+}
+#dlError {
+  scroll-margin-block: 96px;
+}
+@media (max-width: 560px) {
+  .dlDialog .content {
+    padding: 12px;
+  }
+  .dlDialog .btn {
+    white-space: normal;
+  }
+  .dlPanel input {
+    font-size: 16px;
+  }
 }

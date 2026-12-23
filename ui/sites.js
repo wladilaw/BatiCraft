@@ -374,6 +374,9 @@ const Sites = (() => {
       '<div class="spacer"></div>' +
       quoteLink(q) +
       action('planning', 'Planning', site.ref, 'calendar') +
+      action('fieldView', 'Journal terrain', site.ref, 'note') +
+      action('reports', 'Clients du chantier', site.ref, 'users') +
+      action('progressStudy', 'Situations', site.ref, 'chart') +
       (running ? action('siteAdd', 'Saisir une dépense', site.ref, 'plus', 'btn primary') : '') +
       '</div>' +
       '<div class="siteStats">' +

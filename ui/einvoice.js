@@ -98,9 +98,17 @@ const Einvoice = (() => {
         element('RemisePourcent', percent(r.disc)) +
         element('TauxTVA', percent(r.tax)) +
         element('HT', amount(r.net)) +
-        (deliveries && typeof Fulfilment !== 'undefined' ?
-          Fulfilment.origins(deliveries,inv,index).map(origin=>
-            '<Livraison>'+element('Bon',origin.ref)+element('Quantite',Supply.qty(origin.qty).replace(',','.'))+'</Livraison>').join(''):'')+
+        (deliveries && typeof Fulfilment !== 'undefined'
+          ? Fulfilment.origins(deliveries, inv, index)
+              .map(
+                (origin) =>
+                  '<Livraison>' +
+                  element('Bon', origin.ref) +
+                  element('Quantite', Supply.qty(origin.qty).replace(',', '.')) +
+                  '</Livraison>',
+              )
+              .join('')
+          : '') +
         '</Ligne>',
     );
     const taxes = inv.taxes.map(
