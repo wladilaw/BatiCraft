@@ -97,12 +97,17 @@ def check(browser):
     context = browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024})
     errors = []
     requests = []
-    check_journals(browser, URL, errors, requests)
-    check_measures(browser, URL, errors, requests)
-    check_einvoice(browser, URL, errors, requests)
-    check_folders(browser, URL, errors, requests)
-    check_service(browser, URL, errors, requests)
-    check_sections(browser, URL, errors, requests)
+    # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
+    failures = []
+    for scenario in (check_journals, check_measures, check_einvoice, check_folders,
+                     check_service, check_sections):
+        try:
+            scenario(browser, URL, errors, requests)
+        except Exception as error:
+            error.add_note(scenario.__name__)
+            failures.append(error)
+    if failures:
+        raise ExceptionGroup('Parcours de gestion', failures)
     context.on("request", lambda r: requests.append(r.url) if r.url.startswith("http") else None)
 
     def start(width=1440):

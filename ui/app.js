@@ -1384,7 +1384,7 @@ function act(k, el) {
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
     Service.handle(k, el) ||
-    Einvoice.handle(k, el) ||
+    Fulfilment.handle(k,el)||Einvoice.handle(k, el) ||
     Workspaces.handle(k, el) ||
     Sections.handle(k, el) ||
     Metre.handle(k, el) ||

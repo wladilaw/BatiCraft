@@ -77,7 +77,7 @@ const Einvoice = (() => {
     }
     check(!bases.size, 'Il manque un taux dans la ventilation de TVA.');
   }
-  function xml(inv, target) {
+  function xml(inv, target, deliveries) {
     validate(inv);
     check(
       target.billing,
@@ -98,6 +98,9 @@ const Einvoice = (() => {
         element('RemisePourcent', percent(r.disc)) +
         element('TauxTVA', percent(r.tax)) +
         element('HT', amount(r.net)) +
+        (deliveries && typeof Fulfilment !== 'undefined' ?
+          Fulfilment.origins(deliveries,inv,index).map(origin=>
+            '<Livraison>'+element('Bon',origin.ref)+element('Quantite',Supply.qty(origin.qty).replace(',','.'))+'</Livraison>').join(''):'')+
         '</Ligne>',
     );
     const taxes = inv.taxes.map(
@@ -360,7 +363,7 @@ const Einvoice = (() => {
   }
   function preview() {
     try {
-      $('eiXml').textContent = xml(pending.inv, target());
+      $('eiXml').textContent = xml(pending.inv, target(), Sales.supply().deliveries);
       $('eiError').textContent = '';
     } catch (error) {
       $('eiXml').textContent = '';
@@ -368,7 +371,7 @@ const Einvoice = (() => {
     }
   }
   function download() {
-    const body = xml(pending.inv, target());
+    const body = xml(pending.inv, target(), Sales.supply().deliveries);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([body], { type: 'application/xml;charset=utf-8' }));
     a.download = 'Simulation-BatiCraft-' + pending.inv.ref + '.xml';

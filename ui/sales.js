@@ -209,6 +209,7 @@ const Sales = (() => {
       supply = previous;
       throw Error('Aucun achat enregistré. Vérifiez le stockage disponible et les autres onglets.');
     }
+    if(locked()){past=[];future=[];}
     refreshLock();
     return supply;
   }
@@ -1221,6 +1222,7 @@ const Sales = (() => {
       (['invoice', 'progress'].includes(inv.kind)
         ? action('einvoice', 'Dépôt simulé', ref, 'btn', 'upload')
         : '') +
+      action('delivery','Livraisons client',ref,'btn','truck')+
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
       (retentionDue && retentionDue.balance === inv.balance
         ? action('payDue', 'Régler la retenue', retentionDue.id, 'btn primary')

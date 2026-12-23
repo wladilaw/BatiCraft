@@ -36,7 +36,7 @@ def check_einvoice(browser, url, errors, requests):
         paper = loc('#modal .billpaper')
         totals = paper.locator('.bp-amounts').last.locator('dd').all_text_contents()
         line = paper.locator('.bp-lines tbody tr:not(.sub)').first.locator('td').all_text_contents()
-        click('close')
+        loc('#modal .dialogbar [data-act=close]').click()
 
         click('einvoice', '#sales')
         original = loc('#eiBilling').inner_text()
@@ -70,7 +70,7 @@ def check_einvoice(browser, url, errors, requests):
         assert loc('#eiHistory li').count() == 2
         assert 'Référence de service' in loc('#eiHistory li').last.inner_text()
         assert not loc('#modal [data-act=eiReject], #modal [data-act=eiFile]').count()
-        click('close')
+        loc('#modal .dialogbar [data-act=close]').click()
 
         click('customers', '#side')
         click('contacts', '#sales')
@@ -81,7 +81,7 @@ def check_einvoice(browser, url, errors, requests):
         click('einvoice', '#sales')
         assert loc('#eiBilling').inner_text() == original
         assert xml() == payload
-        click('close')
+        loc('#modal .dialogbar [data-act=close]').click()
         with page.expect_download() as downloaded:
             click('backup', '#side')
         data = json.loads(downloaded.value.path().read_bytes())
