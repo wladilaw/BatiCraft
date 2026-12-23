@@ -281,7 +281,7 @@ const Cabinet = (() => {
    '<h3>'+esc(c.company)+'</h3><p>'+esc([c.profile.name||'Cabinet à renseigner',c.profile.folder,c.profile.email].filter(Boolean).join(' · '))+'</p>'+
    '<div class="cabAmounts"><div><span>Pièces préparées</span><strong>'+c.ready+' / '+c.items.length+'</strong></div><div><span>Écritures proposées</span><strong>'+c.lines.rows.length+' lignes</strong></div><div><span>Échéances et avoirs</span><strong>'+c.aged.rows.length+'</strong></div></div>'+
    issues([...c.items.filter(x=>x.state!=='ready').map(x=>({ref:x.ref,reason:Practice.states[x.state]+(x.memo?' · '+x.memo:'')})),...c.lines.issues,...c.aged.issues])+
-   '<p>Le ZIP contient le registre des pièces, les commentaires, les propositions, les comptes, les points à vérifier et la balance âgée. Toutes les pièces du mois sont incluses, même celles encore à vérifier. Les filtres de la liste et les relevés bancaires sont exclus.</p>'+
+   '<p>Le ZIP contient le registre des pièces, les commentaires, les propositions, les comptes, les points à vérifier et la balance âgée. Toutes les pièces du mois sont incluses, même celles encore à vérifier. Les références et dates bancaires saisies figurent dans les propositions. Les filtres de la liste et les fichiers de relevés bancaires sont exclus.</p>'+
    (count?'<label class="cabCheck"><input type="checkbox" id="cabInclude">Inclure les justificatifs joints ('+count+')</label>':'<p>Aucun fichier justificatif joint pour ce mois.</p>')+
    '<p class="cabNotice">Archive en clair, à télécharger localement. Vérifiez son contenu avant partage. Ce dossier d’essai ne constitue pas un FEC. Aucun envoi automatique.</p>','cabZip','Télécharger le ZIP');
  }

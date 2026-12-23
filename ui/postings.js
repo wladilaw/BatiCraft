@@ -230,7 +230,9 @@ const Postings = (() => {
       const proof = payments?.get(e.ref);
       const issue = reason || (proof && paymentIssue(totals.get(e.bill), b, tax));
       if (issue || (!proof && tax !== 0n)) {
-        omit('BQ', e.ref, issue || 'Règlement HT de ' + b.ref + '. Rapprocher le TTC avec le relevé bancaire.');
+        // Les numéros des paiements clients et fournisseurs peuvent coïncider.
+        issues.push({journal:'BQ', ref:e.ref, bill:b.ref,
+          reason:issue || 'Règlement HT de ' + b.ref + '. Rapprocher le TTC avec le relevé bancaire.'});
         continue;
       }
       const value = BigInt(proof ? proof.gross : e.amount);

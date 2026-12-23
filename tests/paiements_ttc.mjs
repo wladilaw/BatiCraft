@@ -9,11 +9,11 @@ const { instance } = await WebAssembly.instantiate(await load('target/bridge.was
 const modules = ['app', 'acceptance', 'consumer', 'france', 'ledger', 'supply', 'aged', 'postings',
   'practice', 'cab-pack', 'matching', 'general', 'fec'];
 const [app, ...scripts] = await Promise.all(modules.map((m) => load('ui/' + m + '.js')));
-const { SalesBook, Supply, Practice, CabPack, General, Fec } = runInNewContext([
+const { SalesBook, Supply, Practice, CabPack, General, Fec, Matching } = runInNewContext([
   app.match(/^const units = .*$/m)[0],
   app.match(/^const vat = .*$/m)[0],
   app.match(/function scaled\([^]*?\n\}/)[0],
-  ...scripts, '({ SalesBook, Supply, Practice, CabPack, General, Fec })',
+  ...scripts, '({ SalesBook, Supply, Practice, CabPack, General, Fec, Matching })',
 ].join('\n'), { wasm: instance.exports, atob, TextEncoder, Blob });
 
 const from = '2026-12-01', to = '2026-12-31';
@@ -180,4 +180,25 @@ test('Deux paiements soldés peuvent changer de ventilation sans écart transito
   assert.equal(rows.length, 4);
   assert.equal(rows.find((r) => r.ref === proof.source && r.credit).credit, 12001n);
   assert.equal(rows.find((r) => r.ref === balance.source && r.credit).credit, 27311n);
+});
+
+test('GL-006 · lettrage du fournisseur en deux virements et suspension après correction de TVA', () => {
+  const events = [review, second, proof, balance];
+  const build = (...rest) => General.build(book, example(...events, ...rest), { from, to });
+  const initial = build();
+  const supplier = initial.rows.filter(r => r.account === initial.accounts.vendor);
+  assert.equal(supplier.length, 3);
+  const event = { op: 'glMatch', ref: 'LET-001', date: to,
+    data: Matching.draft(supplier, initial.accounts) };
+  const complete = build(event);
+  assert.equal(complete.rows.filter(r => r.letter === 'A').length, 3);
+  assert.equal(complete.totals.find(t => t.account === '401000').balance, 0n);
+  const draft = Fec.prepare(complete);
+  assert.equal(draft.faults, 0);
+  assert.equal(draft.rows.filter(r => r[13] === 'A' && r[14] === '20261231').length, 3);
+  const changed = build(event, { ...review, ref: 'REV-02', date: to, tax: '6551' });
+  assert.equal(changed.rows.some(r => r.letter), false);
+  assert.equal(changed.rows.some(r => r.journal === 'BQ'), false);
+  assert.ok(changed.issues.some(i => i.ref === event.ref && i.reason.includes('suspendu')));
+  assert.equal(changed.totals.find(t => t.account === '401000').balance, -39311n);
 });

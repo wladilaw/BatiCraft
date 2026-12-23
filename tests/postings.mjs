@@ -170,6 +170,20 @@ test('CAB-002 · un identifiant commun aux deux journaux de paiements est explic
   checkEntries(batch);
 });
 
+test('GL-006 · l’alerte sur un chèque client ne renvoie pas à un achat de même numéro', () => {
+  const ledger = book(invoice,{...payment,ref:'PA-001',mode:'Chèque'});
+  const inventory = supply(Supply.example(date).map(e => e.op==='pay'?{...e,date:next}:e));
+  const options = {buyTax:new Map([['FA-001',6552n]])};
+  const first = prepare(ledger,{...options,to:date},inventory).issues;
+  assert.equal(first.length,1);
+  assert.match(first[0].reason,/sans remise/);
+  assert.equal(first[0].bill,undefined);
+  const second = prepare(ledger,{...options,from:next},inventory).issues;
+  assert.equal(second.length,1);
+  assert.equal(second[0].bill,'FA-001');
+  assert.equal(second[0].ref,first[0].ref);
+});
+
 test('CAB-002 · une ventilation spécifique bloque aussi les avoirs et règlements associés', () => {
   for(const france of [{nature:'mixed'},{nature:'goods'},{vat:'reverse'}]) {
     const ledger=book(invoice,credit,payment);

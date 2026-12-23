@@ -58,17 +58,16 @@ const GeneralUI = (() => {
   function pack() {
     const problems=Statements.build(d).issues;
     dialog('Exporter les comptes','<p><b>'+esc(d.company)+'</b> · '+dateText(d.from)+' au '+dateText(d.to)+'</p>'+
-      '<p>Le ZIP contient le grand livre, la balance générale, les états provisoires et les contrôles sur tous les comptes de la période, sans filtre. Les justificatifs restent dans le dossier cabinet.</p>'+
+      '<p>Le ZIP contient le grand livre, la balance générale, les états provisoires et les contrôles sur tous les comptes de la période, sans filtre. Les références et dates bancaires saisies figurent dans les CSV. Les fichiers justificatifs restent dans le dossier cabinet.</p>'+
       '<p>'+d.count+' écritures de travail · '+problems.length+' points à vérifier</p>'+
       '<p class="glWarning">Archive locale en clair, sans validation comptable ni FEC officiel. Vérifiez le contenu avant de le partager.</p>',
       'Télécharger le ZIP',()=>{download('BatiCraft-comptes-'+d.from+'_'+d.to+'.zip',General.archive(d));closePanel();});
   }
   function issues() {
     if(!d.issues.length)return '';
-    const billByPay=new Map(Sales.supply().log.filter(e=>e.op==='pay').map(e=>[e.ref,e.bill]));
     const linked=new Set();
     function review(i) {
-      const bill=i.journal==='AC'?i.ref:i.journal==='BQ'?billByPay.get(i.ref):'';
+      const bill=i.journal==='AC'?i.ref:i.bill;
       if(!bill||linked.has(bill)||!Sales.supply().bills.has(bill))return '';
       linked.add(bill);
       return btn('cabBuy','Vérifier '+bill,'arrowLink','glReview','data-key="'+esc(bill)+'"');

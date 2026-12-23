@@ -195,7 +195,7 @@ const General = (() => {
       'Les soldes du grand livre sont signés, un débit est positif. Montants en euros.',
       'Les opérations diverses et le lettrage sont des travaux préparatoires.',
       'Contrôler les cas écartés. Les états sont partiels, sans validation ni clôture définitive.',
-      'Les pièces justificatives et les relevés bancaires sont exclus du présent lot.'].join('\r\n');
+      'Les références et dates bancaires figurent dans le grand livre. Les fichiers justificatifs et relevés ne sont pas joints.'].join('\r\n');
     return CabPack.zip([['Lire-moi.txt',intro],['Grand-livre.csv',ledgerCsv(d.rows)],
       ['Balance.csv',trialCsv(d)],['Etats.csv',Statements.csv(d)],
       ['Controles.csv',CabPack.csv([['Origine','Référence','Point à examiner'],
