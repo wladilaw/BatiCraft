@@ -152,7 +152,11 @@ mod tests {
         assert!(Goal::Factors([0, 1, 1]).target_cents(costs).is_err());
         assert!(Goal::Markup(0).target_cents([0; 3]).is_err());
         assert!(Goal::Markup(0).target_cents([u64::MAX, 1, 1]).is_err());
-        assert!(Goal::Markup(u64::MAX).target_cents([u64::MAX, 0, 0]).is_err());
+        assert!(
+            Goal::Markup(u64::MAX)
+                .target_cents([u64::MAX, 0, 0])
+                .is_err()
+        );
         assert!(minimum_price_cents(0, 0, 1).is_err());
         assert!(minimum_price_cents(1, 10_000, 1).is_err());
         assert!(minimum_price_cents(1, 0, 0).is_err());
