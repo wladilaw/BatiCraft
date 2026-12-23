@@ -50,6 +50,14 @@ def check_allowance_cap(browser, url, errors, requests):
         assert loc('#salesError').inner_text()
         loc('#modal [data-act=confirmSale]').click()
         assert saved()['events'] == example()['events']
+        loc('#mvMode').select_option('net')
+        loc('#mvAmount').fill('73')
+        assert 'inférieure' in loc('#salesError').inner_text()
+        loc('#modal [data-act=confirmSale]').click()
+        assert saved()['events'] == example()['events']
+        loc('#mvAmount').fill('36')
+        assert '−30,00€' in compact('#mvCompare')
+        assert '36,00€' in compact('#saleReview .grand')
         loc('#mvMode').select_option('percent')
         loc('#mvAmount').fill('5')
         assert '−30,00€' in compact('#mvCompare')
@@ -66,6 +74,10 @@ def check_allowance_cap(browser, url, errors, requests):
         loc('#mvUseMax').click()
         assert loc('#mvAmount').input_value() == '31,56'
         assert '0,02€' in compact('#saleReview .grand')
+        loc('#mvMode').select_option('net')
+        loc('#mvAmount').fill('0,02')
+        assert '−31,56€' in compact('#mvCompare')
+        assert '−34,11€' in compact('#mvCompare')
         loc('#retentionRate').fill('0')
         loc('#mvMode').select_option('ttc')
         loc('#dueCount').select_option('12')
@@ -77,6 +89,16 @@ def check_allowance_cap(browser, url, errors, requests):
         loc('#mvMode').select_option('ttc')
         loc('#mvAmount').fill('72')
         assert '−60,00€' in compact('#mvCompare') and '−72,00€' in compact('#mvCompare')
+        assert compact('#saleReview .grand').endswith('0,00€')
+        loc('#mvMode').select_option('net')
+        loc('#mvAmount').fill('0,03')
+        assert 'centime' in loc('#salesError').inner_text()
+        assert '0,12€' in compact('#mvTargets button:first-child')
+        assert '0,00€' in compact('#mvTargets button:last-child')
+        assert saved()['events'] == example()['events']
+        loc('#mvTargets button:last-child').click()
+        assert loc('#mvAmount').input_value() == '0,00'
+        assert '−60,00€' in compact('#mvCompare')
         assert compact('#saleReview .grand').endswith('0,00€')
         loc('#modal [data-act=confirmSale]').click()
         after = saved()

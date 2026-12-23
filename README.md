@@ -16,7 +16,7 @@ python3 scripts/build_ui.py
 open target/BatiCraft.html
 ```
 
-Sous Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient le moteur Rust compilé en WebAssembly et une interface HTML, CSS et JavaScript. Aucun serveur à lancer. Une version récente du navigateur avec WebAssembly et BigInt est nécessaire.
+Sous macOS, Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient le moteur Rust compilé en WebAssembly et une interface HTML, CSS et JavaScript. Aucun serveur à lancer. Une version récente du navigateur avec WebAssembly et BigInt est nécessaire.
 
 ### Piloter les chantiers
 
@@ -47,6 +47,8 @@ Dans **Comptabilité → Fin d’exercice**, choisir le mois de début, examiner
 Dans **Options et moins-values**, essayer le lot fictif **Exemple mur et couvertines** sur un devis vierge. Comparer les tuiles au béton, choisir la finition et ajouter une déduction. Utiliser **Acomptes** pour conserver un montant en attente, puis **Papier à en-tête** pour préparer l’en-tête du devis et des factures. [Guide du chantier et montants de contrôle](docs/options-acomptes.md).
 
 Pour retirer des travaux, choisir le moment de la déduction. Sur le devis, saisir un montant, une part du reste HT ou une quantité de poste. En cours de chantier, préparer un avenant sur le reste à facturer. Au solde, vérifier le maximum déductible compte tenu des acomptes, de la retenue et des échéances. [Trois exemples de moins-values](docs/ecarts-devis-factures.md#calculer-une-moins-value-sur-le-devis).
+
+Quand le client donne son budget, utiliser **Total TTC souhaité** sur le devis. Si le client change de finition après une première situation, ouvrir **Remplacer un poste**. Sur la facture finale, **Net à payer visé** ajuste la déduction au montant que le client doit encore verser sur les échéances ordinaires de la pièce. [Exemples pour le mur et les couvertines](docs/ecarts-devis-factures.md#remplacer-une-finition-après-une-première-situation).
 
 **Prix et marges** repère les postes sous le prix de revient. Sur un brouillon, simuler un objectif de marge ou des coefficients par coût, puis appliquer les prix choisis. Sur une **Situation de travaux**, **Ajouter un avenant** permet de chiffrer un complément ou de déduire une moins-value sur des travaux restant à facturer. **Décompte du marché** réunit les situations du devis, les avenants, les versements et le solde. [Essayer le cas du portillon](docs/ecarts-devis-factures.md#ajouter-un-portillon-en-cours-de-chantier).
 
@@ -112,6 +114,10 @@ Les JSON de la première version restent lisibles. Un ancien devis sans coûts n
 ## Essayer un devis
 
 Rust stable avec Cargo, édition 2024. Le moteur fonctionne sans dépendance externe.
+
+Le navigateur utilise ce même moteur grâce au [pont WebAssembly](ui/bridge.rs). Rust calcule les prix, les remises et les totaux de TVA par taux. Il répartit aussi les acomptes et les échéances. Le module [allowance](src/allowance.rs) recherche la déduction HT compatible avec un budget ou un net à payer. Il travaille en centimes et tient compte des arrondis déjà facturés. Pour un net visé de 36 € sur 720 € TTC de travaux restants avec 648 € d’acompte encore à imputer et sans retenue, il trouve 30 € HT à déduire à 20 % de TVA.
+
+Le JavaScript gère les formulaires, la sauvegarde et le journal des pièces. Il rejoue la facture avant validation et vérifie que le net calculé correspond au montant choisi. Un écart bloque l’écriture. Le code Rust et le journal se testent séparément avec des montants fictifs.
 
 ```sh
 cargo run --locked -- demo

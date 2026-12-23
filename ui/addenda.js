@@ -116,6 +116,196 @@ const Addenda = (() => {
     };
   }
 
+  // Un remplacement utilise deux postes ordinaires du journal. Leur lien
+  // n'existe que pendant la préparation de la situation. Le cumul soldé
+  // de l'ancien poste l'exclut des remplacements suivants.
+  function replacementSources(q, chain, added) {
+    const base = chain?.base || SalesBook.quotation(wasm, q);
+    const rows = base.rows.filter(r => !r.note && !r.deduction);
+    const origin = q.groups.filter(g => !g.option).flatMap(g => g.rows.filter(r => !r.option));
+    const variants = origin.filter((_, i) => !base.rows[i].note);
+    return sources(base, chain, added).filter(p => !p.held).map(p => {
+      const row = rows[p.id], before = chain?.lineBps?.[p.id] ?? chain?.progress ?? 0;
+      const withdrawals = [...(chain?.extras || []), ...added].filter(x => x.reduction && x.tax === p.tax);
+      return { ...p, before, row, withdrawals, variants: row.q ? variants[p.id]?.variants || [] : [] };
+    });
+  }
+  function fromVariant(q, p, v) {
+    const ordered = scaled(v.q, 3);
+    const left = ordered - (ordered * BigInt(p.before) + 5000n) / 10000n;
+    check(left > 0n, 'Quantité restante trop faible. Renseignez la nouvelle prestation manuellement.');
+    const disc = scaled(v.disc, 2), net = wasm.variant_net(left, scaled(v.price, 2), disc);
+    check(net > 0n, 'Variante sans prix net positif. Renseignez la nouvelle prestation manuellement.');
+    return { name: v.name, tax: France.tax(q, v),
+      ...(disc ? { q: '1', unit: 'forfait', price: Supply.eur(net) }
+        : { q: Supply.qty(left), unit: v.unit, price: v.price }) };
+  }
+  function swapPreview(q, chain, added, p, item) {
+    check(p && !p.held, 'Choisissez un poste avec un reliquat encore disponible.');
+    check(/^[A-Z0-9][A-Z0-9._-]{0,29}$/.test(item.ref), 'Indiquez une référence de 1 à 30 caractères.');
+    check(!item.reduction && item.name && units.includes(item.unit), 'Précisez la nouvelle prestation et son unité.');
+    const ref = item.ref + '-R';
+    check(![...(chain?.extras || []), ...added].some(x => x.ref === item.ref || x.ref === ref),
+      'La référence ou sa déclinaison de retrait est déjà utilisée.');
+    const minus = { ref, name: ('Retrait · ' + p.name).slice(0, 220).trim(), reduction: true,
+      q: '1', unit: 'forfait', tax: p.tax, price: Supply.eur(p.remaining), approved: item.approved, proof: item.proof };
+    const base = chain?.base || SalesBook.quotation(wasm, q);
+    const available = SalesBook.reductionLimit(wasm, q, chain, p.tax) +
+      sum(added.filter(y => y.tax === p.tax && y.reduction), y => estimate(y).ht);
+    check(p.remaining <= available, 'Les autres retraits ne permettent plus de remplacer tout ce poste à ce taux.');
+    const basis = rate => (base.taxes.find(t => t.rate === rate)?.ht || 0n) +
+      sum(added.filter(y => y.tax === rate), y => estimate(y).ht);
+    const removed = estimate(minus, basis(p.tax));
+    const incoming = estimate(item, basis(item.tax) + (item.tax === p.tax ? removed.ht : 0n));
+    const tax = removed.tax + incoming.tax, ht = removed.ht + incoming.ht;
+    return { minus, item, ht, tax, gross: ht + tax, removed: removed.ht, incoming: incoming.ht };
+  }
+  function replacement(q, chain, added, rates, source, item, rate, date, checked) {
+    const p = replacementSources(q, chain, added).find(x => x.id === source);
+    const preview = swapPreview(q, chain, added, p, item);
+    check(!p.withdrawals.length || checked, 'Vérifiez les retraits précédents pour éviter une double déduction.');
+    const bps = scaled(rate, 2);
+    check(bps >= 0n && bps <= 10000n, 'Indiquez un cumul de 0 à 100 % pour le nouveau poste.');
+    const next = [...added, preview.minus, item];
+    const market = SalesBook.amend(wasm, q, chain, next, date);
+    const current = [...rates, 10000, Number(bps)];
+    current[source] = 10000;
+    SalesBook.lineProgress(market.base.rows, current, market.previous);
+    sourceOf.set(preview.minus, source);
+    return { next, market, current, preview };
+  }
+  function swapSheet(q, preview) {
+    const { minus, item, ht, gross, tax, removed, incoming } = preview;
+    const line = (x, amount) => '<tr><td>' + esc(x.ref + ' · ' + x.name) +
+      '</td><td>' + esc(x.q + ' ' + x.unit) + '</td><td>' + monetary(scaled(x.price, 2) * (x.reduction ? -1n : 1n)) +
+      '</td><td>' + esc(France.vatLabel(q, x.tax)) + '</td><td>' + monetary(amount) + '</td></tr>';
+    return '<article class="page lh-page adPaper ' + documentAccent(q) + '" data-file="' +
+      esc('Remplacement ' + item.ref + ' ' + q.ref) + '"' + documentTone(q) + '>' +
+      documentHeading(q, null, false, 'Projet de remplacement ' + item.ref) +
+      '<p class="adLead">Devis ' + esc(q.ref) + ' · Simulation avant accord</p>' +
+      '<table><thead><tr><th>Travaux</th><th>Quantité</th><th>PU HT</th><th>TVA</th><th>Montant HT</th></tr></thead><tbody>' +
+      line(minus, removed) + line(item, incoming) + '</tbody></table><div class="adSum">Variation HT · ' + monetary(ht) +
+      ' · ' + (France.exempt(q) ? esc(France.vatNote(q, day())) : 'TVA · ' + monetary(tax)) +
+      '<strong>Variation du marché ' + (France.exempt(q) ? '' : 'TTC ') + monetary(gross) +
+      '</strong></div><p>Seule la part restant à facturer est remplacée. Les situations déjà établies sont inchangées. ' +
+      'Cette proposition ne vaut ni accord ni facture.</p></article>';
+  }
+  function swap({ q, chain, added, rates, done, cancel }) {
+    const box = $('adEditor'), choices = replacementSources(q, chain, added);
+    box.classList.remove('adMinus');
+    box.hidden = false;
+    box.oninput = null;
+    box.project = () => { throw Error('Aucun poste à remplacer.'); };
+    if (!choices.length) {
+      box.innerHTML = '<p>Aucun poste restant à remplacer. Vérifiez les retraits en cours.</p>' + button('Cancel', 'Retour');
+      $('adCancel').onclick = cancel;
+      return;
+    }
+    const taxes = France.exempt(q) ? ['0'] : vat;
+    const refs = [...(chain?.extras || []), ...added];
+    const ref = nextRef([...refs, ...refs.filter(x => x.ref.endsWith('-R')).map(x => ({ref:x.ref.slice(0,-2)}))]);
+    const numeric = 'inputmode="decimal" autocomplete="off"';
+    box.innerHTML = '<div class="adHead"><h3>Remplacer le reste d’un poste</h3></div>' +
+      '<div class="adSwap"><label>Poste à retirer<select id="adFrom">' +
+      choices.map(p => option(String(p.id), [p.group, p.name, monetary(p.remaining) + ' HT'].filter(Boolean).join(' · '), '')).join('') +
+      '</select></label><label>Nouvelle prestation<select id="adChoice"></select></label></div>' +
+      '<p id="adBasis"></p><p id="adVariant"></p><div id="adPrior" hidden><p></p><label>' +
+      '<input type="checkbox" id="adCheck"> J’ai vérifié que ces travaux n’ont pas déjà été retirés.</label></div>' +
+      '<div class="adGrid">' + input('Ref', 'Référence', ref, 30) +
+      input('Name', 'Désignation de la nouvelle prestation', '', 220) +
+      input('Qty', 'Nouvelle quantité', '1', 17, numeric) +
+      '<label>Unité<select id="adUnit">' + units.map(u => option(u, u, 'forfait')).join('') + '</select></label>' +
+      input('Price', 'Prix unitaire HT (€)', '', 17, numeric) +
+      '<label>TVA<select id="adTax">' + taxes.map(t => option(t, France.vatLabel(q, t), '')).join('') + '</select></label></div>' +
+      '<div id="adSwapPreview" aria-live="polite"></div><div class="adBar">' +
+      button('Print', 'Imprimer le projet') + '</div><div class="adApproval">' +
+      input('Approved', 'Date de l’accord', '', 10, 'type="date" min="' + esc(q.date) +
+        '" max="' + esc($('saleDate').value) + '"') +
+      input('Proof', 'Référence interne de l’accord', '', 240, 'placeholder="E-mail ou référence de signature"') +
+      input('Rate', 'Nouveau cumul réalisé (%)', '0', 6, numeric) +
+      '</div><p>L’ancien poste et son retrait sont portés ensemble à 100 % et se compensent sur la période. ' +
+      'L’accord couvre les deux lignes. Vérifiez l’avancement du nouveau poste avant de valider la situation.</p>' +
+      '<div id="adError" class="error" role="alert"></div><div class="adBar">' +
+      button('Cancel', 'Annuler') + button('Insert', 'Intégrer les deux postes', 'primary') + '</div>';
+    const value = id => $('ad' + id).value.trim();
+    const read = () => ({ ref: value('Ref').toUpperCase(), name: value('Name'), q: value('Qty'), unit: value('Unit'),
+      price: value('Price'), tax: value('Tax'), approved: value('Approved'), proof: value('Proof') });
+    const error = msg => { $('adError').textContent = msg; };
+    const source = () => choices.find(x => x.id === Number(value('From')));
+    const preview = () => swapPreview(q, chain, added, source(), read());
+    function render() {
+      error('');
+      const out = $('adSwapPreview');
+      $('adPrint').disabled = $('adInsert').disabled = true;
+      try {
+        const x = preview();
+        const cell = (label, amount) => '<div><small>' + label + '</small><strong>' + monetary(amount) + '</strong></div>';
+        out.innerHTML = '<div class="adRecap">' + cell('Retrait ' + esc(x.minus.ref) + ' HT', x.removed) +
+          cell('Nouvelle prestation HT', x.incoming) + cell('Écart HT', x.ht) +
+          cell('Écart sur le marché TTC', x.gross) + '</div>';
+        $('adPrint').disabled = false;
+        $('adInsert').disabled = !$('adPrior').hidden && !$('adCheck').checked;
+      } catch (e) { out.textContent = e.message; }
+    }
+    function populate() {
+      const p = source(), v = value('Choice') && p.variants[Number(value('Choice'))];
+      let fields = {name:'', q:'1', unit:'forfait', price:'', tax:p.tax};
+      $('adVariant').textContent = '';
+      if (v) {
+        try {
+          fields = fromVariant(q, p, v);
+          $('adVariant').textContent = 'Proposition au prorata du reste de la variante, au millième d’unité. ' +
+            (scaled(v.disc,2) ? 'Remise incluse dans un forfait net. ' : '') +
+            'Vérifiez la quantité et le tarif convenus.';
+        } catch (e) { $('adVariant').textContent = e.message; }
+      }
+      for (const [id, key] of Object.entries({Name:'name',Qty:'q',Unit:'unit',Price:'price',Tax:'tax'}))
+        $('ad' + id).value = fields[key];
+      $('adApproved').value = $('adProof').value = '';
+      $('adRate').value = '0';
+      render();
+    }
+    function choose() {
+      const p = source();
+      $('adChoice').innerHTML = option('', 'Saisie libre', '') +
+        p.variants.map((v, i) => option(String(i), 'Variante · ' + v.name, '')).join('');
+      $('adChoice').disabled = !p.variants.length;
+      $('adBasis').textContent = 'Déjà facturé · ' + monetary(p.billed) + ' HT sur ' + monetary(p.net) +
+        ' HT. Retrait de ' + monetary(p.remaining) + ' HT · ' + France.vatLabel(q, p.tax) + '.' +
+        (rates[p.id] !== p.before ? ' Le cumul en préparation sur ce poste sera remplacé.' : '');
+      $('adPrior').hidden = !p.withdrawals.length;
+      $('adPrior').querySelector('p').textContent = 'Retraits au même taux à vérifier · ' +
+        p.withdrawals.map(x => x.ref + ' · ' + x.name + ' (' + monetary(estimate(x).ht) + ' HT)').join(', ');
+      $('adCheck').checked = false;
+      populate();
+    }
+    box.oninput = e => {
+      if (e.target.id === 'adFrom') return choose();
+      if (e.target.id === 'adChoice') return populate();
+      if (['adName','adTax','adUnit','adPrice','adQty','adRef'].includes(e.target.id)) {
+        $('adApproved').value = $('adProof').value = '';
+        if (e.target.id !== 'adRef') {
+          $('adChoice').value = '';
+          $('adVariant').textContent = '';
+        }
+      }
+      render();
+    };
+    $('adCancel').onclick = cancel;
+    box.project = () => swapSheet(q, preview());
+    $('adPrint').onclick = () => {
+      try { box.project(); window.print(); } catch (e) { error(e.message); }
+    };
+    $('adInsert').onclick = () => {
+      try {
+        const p = source();
+        done(replacement(q, chain, added, rates, p.id, read(), value('Rate'), $('saleDate').value, $('adCheck').checked), p.id);
+      } catch (e) { error(e.message); }
+    };
+    choose();
+    $('adFrom').focus();
+  }
+
   function edit({ q, chain, added, index, rate, done, cancel }) {
     const box = $('adEditor'), date = $('saleDate').value;
     const existing = chain?.extras || [];
@@ -324,5 +514,5 @@ const Addenda = (() => {
     render();
     $('adName').focus();
   }
-  return { edit, recap, sheet, sources, proposal, remainingMarket };
+  return { edit, recap, sheet, sources, proposal, remainingMarket, swap, replacementSources, fromVariant, swapPreview, replacement };
 })();

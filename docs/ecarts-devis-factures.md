@@ -71,6 +71,19 @@ Pour un mur de 20 m² à 95 € et 10 mètres de couvertines à 48 € HT, la ba
 
 Chaque déduction est enregistrée en montant HT fixe, même après un calcul par quantité ou en pourcentage. Elle ne modifie ni le métré ni le prix initial. Après un changement de quantité, de prix ou d’option, contrôler les montants enregistrés. Pour corriger une déduction, la retirer avant de la recalculer.
 
+Pour partir du budget annoncé, choisir **Total TTC souhaité** sur le devis d’origine de 2 856 € TTC. Saisir 2 496 € et choisir la TVA à 20 %. La réduction de 300 € HT laisse 2 080 € HT et 416 € de TVA. L’objectif porte sur l’ensemble du devis, hors options. La déduction touche uniquement le taux choisi. Quand un arrondi rend le budget exact impossible, contrôler les totaux voisins proposés avant de choisir. Pour respecter un budget maximum, retenir une proposition inférieure ou égale à ce budget.
+
+### Remplacer une finition après une première situation
+
+Le devis porte sur 10 mètres de couvertines en béton à 100 € HT le mètre. Les 4 premiers mètres ont déjà été facturés pour 480 € TTC à 20 %. Le client choisit des tuiles à 80 € HT le mètre pour les 6 mètres restants.
+
+1. Depuis la première situation, ouvrir la situation suivante et **Remplacer un poste**. Choisir les couvertines en béton, puis la variante en tuiles. Une saisie libre permet aussi de définir les nouvelles quantités, le prix et la TVA.
+2. Contrôler le retrait de 600 € HT et les 480 € HT de nouvelle prestation. Le prix du marché baisse de 120 € HT, soit 144 € TTC. Imprimer le projet si nécessaire. Vérifier les autres retraits au même taux avant de continuer.
+3. Renseigner la date et la référence interne de l’accord. Si 3 mètres de tuiles ont été posés, saisir 50 % sur la nouvelle prestation. Les 600 € de solde de l’ancien poste et le retrait de 600 € se compensent. La nouvelle situation vaut 240 € HT, soit 288 € TTC. Les 100 % de l’ancien poste indiquent sa clôture pour la facturation. Seuls 4 mètres de béton ont été posés.
+4. Avant validation, **Annuler le remplacement** enlève les deux lignes et rétablit le cumul initial du brouillon. Après validation, les deux lignes du journal portent des références distinctes et un même justificatif interne. Au prochain solde, les 3 derniers mètres de tuiles donnent 288 € TTC. Le cumul final vaut 1 056 € TTC.
+
+Si la nouvelle prestation n’a pas commencé et qu’aucun autre travail n’est à facturer, conserver le projet imprimé et attendre une situation positive. Le remplacement ne réécrit aucune pièce antérieure. Il ne rembourse aucun acompte et ne crée aucun avoir.
+
 ### Déduire une moins-value pendant les travaux
 
 Sur un autre devis, le mur vaut 1 000 € HT au taux fictif de 20 %. Une première situation à 40 % vaut 480 € TTC. Le client renonce au dernier rang de parpaings.
@@ -96,6 +109,8 @@ Reprendre l’exemple avec acompte ci-dessus **avant** de saisir l’avenant. Da
 - Sans retenue, **Utiliser le maximum** propose 60 € HT, soit 72 € TTC. L’acompte couvre alors les 648 € TTC de la pièce. Une éventuelle créance sur la situation précédente reste indépendante.
 - Avec 5 % de retenue et deux échéances, le maximum passe à 31,56 € HT. La retenue vaut 34,11 € et les deux échéances valent un centime chacune.
 - En mode TTC, si aucun montant HT au centime ne produit le TTC demandé, contrôler la proposition inférieure avant de la choisir. Le logiciel tient compte de l’arrondi de TVA cumulé et du nombre d’échéances. Il ne valide pas la proposition à votre place.
+
+En mode **Net à payer visé**, saisir le total des échéances de la pièce après déduction des acomptes et hors retenue. Sur l’exemple précédent sans retenue, partir de 36 € donne la même réduction de 30 € HT que le calcul en pourcentage. Une cible de zéro est possible si les acomptes couvrent exactement le solde de la facture après déduction. Ni les autres factures ouvertes, ni les éventuels règlements transférés d’une facture corrigée ne réduisent cette cible. Les montants voisins proposés restent à sélectionner explicitement.
 
 Le plafond suppose un solde à 100 %. Il est recalculé par taux et ne vaut pas accord du client. Vérifier le montant et le calendrier avant de valider. Un excédent d’acompte doit être traité séparément. La simulation ne modifie aucune pièce antérieure.
 

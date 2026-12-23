@@ -124,6 +124,10 @@
   padding:10px; border:1px solid #dfeae6; border-radius:6px; color:#233b43; margin-bottom:8px }
 #mvFields .pair { flex-wrap:wrap; gap:4px }
 #mvNear { height:auto; white-space:normal; margin-bottom:8px }
+#mvFields #mvTargetHelp { margin:6px 0 10px; color:#324e51 }
+#mvFields .mvAchieved { grid-column:1/-1; border-top:1px solid #dfeae6; padding-top:7px; color:#095943; font-weight:650 }
+.amountChoices:not([hidden]) { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 12px; min-width:0 }
+.amountChoices .btn { height:auto; white-space:normal; overflow-wrap:anywhere; max-width:100%; text-align:left }
 @media (max-width: 760px) {
   #mvFields .saleFields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
   #mvFields .mvFigures { grid-template-columns: 1fr }

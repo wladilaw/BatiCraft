@@ -5,9 +5,9 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 const load=(path,encoding='utf8')=>readFile(new URL('../'+path,import.meta.url),encoding);
 const {instance}=await WebAssembly.instantiate(await load('target/bridge.wasm',null));
-const files=['acceptance','consumer','france','ledger','supply','variants','app'];
+const files=['acceptance','consumer','france','ledger','balance-allowance','amount-target','supply','variants','app'];
 const scripts=await Promise.all(files.map(name=>load('ui/'+name+'.js')));
-const V=runInNewContext(scripts.join('\n').replace(/\nstart\(\);\s*$/,'')+'\nwasm=bridge; Variants',{
+const {Variants:V,AmountTarget:T}=runInNewContext(scripts.join('\n').replace(/\nstart\(\);\s*$/,'')+'\nwasm=bridge; ({Variants,AmountTarget})',{
   bridge:instance.exports,
   document:{querySelectorAll:()=>[],getElementById:()=>({}),addEventListener(){}},
   window:{location:{hash:''},addEventListener(){}},
@@ -93,4 +93,38 @@ test('MV-001 · rappel des moins-values, sans attribuer un motif libre à un pos
   assert.deepEqual(Array.from(next.posts,p=>p.available),[5000n,5000n]);
   assert.deepEqual(next.previous,q.deductions);
   assert.equal(V.allowanceBasis(q,0).previous.length,0);
+});
+
+test('MV-001 · budget TTC du devis entier, hors options, avec remise et deux taux',()=>{
+  const q=quote(),original=structuredClone(q),base=V.allowanceBasis(q);
+  const target=(value,rate='20')=>V.allowance(base,{mode:'target',target:value,rate});
+  const item=target('1544,56');
+  assert.equal(item.amount,'10000');
+  const next={...q,deductions:[...q.deductions,item]};
+  assert.equal(V.totals(next).gross,154456n);
+  assert.equal(V.allowanceBasis(next).rates.get('10'),50000n);
+  const edit=V.allowanceBasis(next,1);
+  assert.equal(V.allowance(edit,{mode:'target',target:'1544.56',rate:'20'}).amount,'10000');
+  for(const s of ['0','1664,56','1664,57','-1','1,234',''])assert.throws(()=>target(s));
+  assert.throws(()=>target('550','10'));
+  assert.equal(target('550','20').amount,'92880');
+  assert.deepEqual(q,original);
+});
+
+test('MV-002 · le montant HT annoncé reste identique après le choix du total voisin',()=>{
+  const q={groups:[{name:'Mur',rows:[line('Mur','10')]}]};
+  const plan=T.quotation(instance.exports,V.allowanceBasis(q));
+  const result=T.solve(plan,'20',48n,500);
+  assert.equal(result.amount,0n);
+  assert.throws(()=>T.exact(result),/centime/);
+  assert.equal(result.choices[1].value,47n);
+  assert.equal(result.choices[1].ht,959n);
+  for (const bp of [0,500,1250]) for (const count of [1,12]) {
+    for(let n=0n;n<100n;n++) {
+      const proposed=T.solve(plan,'20',n,bp,count);
+      for(const {ht,value} of proposed.choices) {
+        assert.equal(T.exact(T.solve(plan,'20',value,bp,count)),ht);
+      }
+    }
+  }
 });

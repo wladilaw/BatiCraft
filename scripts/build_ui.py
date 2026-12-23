@@ -67,7 +67,7 @@ def assemble():
         ),
         "{{SCRIPT}}": "\n".join(
             (UI / name).read_text(encoding="utf-8")
-            for name in ("acceptance.js", "consumer.js", "france.js", "ledger.js", "balance-allowance.js", "letterhead.js", "invoice-print.js", "invoice-batch.js", "sales.js",
+            for name in ("acceptance.js", "consumer.js", "france.js", "ledger.js", "balance-allowance.js", "amount-target.js", "letterhead.js", "invoice-print.js", "invoice-batch.js", "sales.js",
                          "supply.js", "supply-ui.js", "hub.js", "sites.js", "planning.js",
                          "purchases.js", "stock.js", "catalog-ui.js",
                          "assemblies.js", "tender.js", "contacts.js", "journals.js",

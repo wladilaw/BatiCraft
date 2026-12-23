@@ -86,3 +86,19 @@ def check_quote_allowances(browser, url, errors, requests):
         loc('#varPost').select_option(index=0)
         assert not loc('#varChecked').is_checked()
         assert loc('#varSave').is_disabled()
+        loc('#varMode').select_option('target')
+        loc('#varTarget').fill('2440,77')
+        assert loc('#varSave').is_disabled()
+        assert '2440,78€' in compact('#varSuggestions button:first-child')
+        assert '2440,76€' in compact('#varSuggestions button:last-child')
+        loc('#varSuggestions button:last-child').click()
+        assert loc('#varTarget').input_value() == '2440,76'
+        assert loc('#varSave').is_enabled()
+        assert page.evaluate('doc.deductions.length') == 2
+        loc('#varTarget').fill('2320,80')
+        assert '−100,00€' in compact('#varCalc')
+        loc('#varSave').click()
+        loc('[data-view=lines]').click()
+        assert compact('#summary .grand b') == '2320,80€'
+        loc('#undo').click()
+        assert compact('#summary .grand b') == '2440,80€'

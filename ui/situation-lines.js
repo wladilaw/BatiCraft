@@ -48,7 +48,10 @@ const SituationLines = (() => {
     modal.classList.remove('slDialog');
     if (!q) return;
     const global = $('progress'), fixed = !!chain?.lineBps;
-    let fallback = global.value, added = prior?.extras?.slice() || [], edit;
+    let fallback = global.value, added = prior?.extras?.slice() || [], edit, swap;
+    // Garder les deux lignes solidaires dans le brouillon. Une fois la
+    // situation validée les cumuls de retrait et de source sont définitifs.
+    const pairs = new Map();
     // Un taux saisi est un choix de l’utilisateur. Le taux suggéré au transfert
     // (souvent 100 %) ne doit pas solder d’office les postes du marché.
     let carryRate = prior && !prior.lineBps ? prior.bps : null;
@@ -56,13 +59,14 @@ const SituationLines = (() => {
     const kind = $('saleKind'), kindFixed = kind.disabled;
     host.innerHTML = '<div class="slTop"><label><input id="slMode" type="checkbox" aria-controls="slPanel"' +
       (fixed ? ' checked disabled' : prior?.lineBps ? ' checked' : '') + '> Avancement par poste</label>' +
-      button('slAdd', 'Ajouter un avenant') + '</div><div id="adEditor" hidden></div><div id="slPanel" hidden></div>';
+      button('slSwap', 'Remplacer un poste') + button('slAdd', 'Ajouter un avenant') + '</div><div id="adEditor" hidden></div><div id="slPanel" hidden></div>';
     const mode = $('slMode'), panel = $('slPanel');
     const editor = $('adEditor');
     function lock() {
       mode.disabled = fixed || !!added.length || !editor.hidden;
       kind.disabled = kindFixed || !!added.length || !editor.hidden;
       $('slAdd').disabled = !editor.hidden || (chain?.extras?.length || 0) + added.length >= 50;
+      $('slSwap').disabled = !editor.hidden || (chain?.extras?.length || 0) + added.length > 48;
       panel.inert = !editor.hidden;
     }
     function build(current = prior?.lineBps || [], market) {
@@ -100,10 +104,20 @@ const SituationLines = (() => {
         }
         groups.push(lot);
       }
+      const locked = new Set();
+      for (const [minus, pair] of pairs) {
+        const pos = added.indexOf(minus);
+        if (pos < 0) continue;
+        locked.add(pair.source);
+        locked.add(initialCount + frozen + pos);
+      }
       const rowHTML = i => {
         const p = posts[i];
         const extra = p.amendment;
-        const actions = p.draft != null ? '<div class="adActions">' +
+        const start = pairs.has(added[p.draft]), end = pairs.has(added[p.draft - 1]) && p.draft != null;
+        const actions = start ? '<div class="adActions">' + button('adUndo' + p.draft, 'Annuler le remplacement') + '</div>' :
+          end ? '<small>Nouvelle prestation du remplacement</small>' :
+          p.draft != null ? '<div class="adActions">' +
           button('adEdit' + p.draft, 'Modifier') + button('adRemove' + p.draft, 'Retirer') + '</div>' : '';
         const minus = extra?.reduction;
         return '<tr' + (minus ? ' class="adMinus"' : '') + '><th scope="row">' +
@@ -113,9 +127,9 @@ const SituationLines = (() => {
           '<small>' + esc(fmt(p.qty, 3) + ' ' + p.unit) + ' · ' + monetary(p.net) + ' HT</small>' + actions + '</th>' +
           '<td>' + fmt(p.before) + ' %</td><td>' +
           input('slQty' + i, (minus ? 'Quantité déduite cumulée · ' : 'Quantité cumulée · ') +
-            p.name, fmt(part(p.qty, p.before), 3), !p.qty) +
+            p.name, fmt(part(p.qty, p.before), 3), !p.qty || locked.has(i)) +
           '</td><td>' + input('slRate' + i, (minus ? 'Cumul déduit en % · ' : 'Cumul en % · ') +
-            p.name, fmt(p.before)) +
+            p.name, fmt(p.before), locked.has(i)) +
           '</td><td id="slNet' + i + '"></td></tr>';
       };
       panel.innerHTML = Addenda.recap(q, base, extras, previous, added.length, chain) +
@@ -123,6 +137,7 @@ const SituationLines = (() => {
         '</label>' + button('slAll', 'Appliquer partout') + button('slReset', 'Revenir au précédent') +
         (study.rates ? button('slStudy', 'Reprendre l’étude') : '') + '</div>' +
         '<p>La quantité est convertie en pourcentage au centième près. Le HT du poste tient compte des moins-values du devis. Les options non retenues sont exclues.</p>' +
+        (locked.size ? '<p class="adLock">Les postes remplacés et les retraits associés restent à 100 %. Les commandes groupées conservent ces cumuls.</p>' : '') +
         (extras.some(x => x.reduction) ?
           '<p>Sur les lignes de moins-value, le cumul indique la part déjà déduite, situation en cours comprise. Le bouton « Appliquer partout » ajuste aussi ces lignes.</p>' : '') +
         (study.rates ? '<p>La reprise compare les tranches, les désignations et les montants HT. Vérifiez les quantités, les unités et la TVA sur le devis actuel avant de valider.</p>' : '') +
@@ -158,6 +173,7 @@ const SituationLines = (() => {
       }
       function apply(indices, rates, msg) {
         issue.textContent = '';
+        indices = indices.filter(i => !locked.has(i));
         if (indices.some(i => rates[i] == null || rates[i] < posts[i].before)) {
           issue.textContent = 'Vérifiez le cumul à appliquer. Il doit être compris entre les cumuls précédents et 100 %. Aucun poste modifié.';
           return;
@@ -218,7 +234,46 @@ const SituationLines = (() => {
         lock();
         refresh();
       };
+      swap = () => {
+        const rates = snapshot();
+        if (!rates) return;
+        Addenda.swap({ q, chain, added, rates,
+          done({ next, market, current, preview }, source) {
+            pairs.set(preview.minus, { source, previous: rates[source] });
+            replace(next, market, current);
+            $('slRate' + (current.length - 1)).focus();
+          },
+          cancel() {
+            editor.hidden = true;
+            editor.replaceChildren();
+            lock();
+            refresh();
+            $('slSwap').focus();
+          },
+        });
+        lock();
+        refresh();
+      };
       added.forEach((item, i) => {
+        if (pairs.has(added[i - 1])) return;
+        if (pairs.has(item)) {
+          $('adUndo' + i).onclick = () => {
+            const rates = snapshot();
+            if (!rates) return;
+            const pair = pairs.get(item);
+            rates[pair.source] = pair.previous;
+            rates.splice(initialCount + frozen + i, 2);
+            const next = added.slice();
+            next.splice(i, 2);
+            try {
+              const market = SalesBook.amend(wasm, q, chain, next, $('saleDate').value);
+              pairs.delete(item);
+              replace(next, market, rates);
+              $('slRate' + pair.source).focus();
+            } catch (e) { issue.textContent = e.message; }
+          };
+          return;
+        }
         $('adEdit' + i).onclick = () => edit(i);
         $('adRemove' + i).onclick = () => {
           const rates = snapshot();
@@ -236,6 +291,8 @@ const SituationLines = (() => {
         const bad = posts.find(p => p.rate == null);
         if (bad) throw Error('Vérifiez le cumul de « ' + bad.name + ' ». Il doit respecter la situation précédente et le marché.');
         const lineBps = posts.map(p => p.rate);
+        if ([...locked].some(i => lineBps[i] !== 10000))
+          throw Error('Vérifiez les deux cumuls de compensation du remplacement.');
         const bps = SalesBook.lineProgress(base.rows, lineBps, previous);
         global.value = fmt(bps);
         if (!posts.some(p => p.rate > p.before && p.net > 0n)) throw Error('Augmentez le cumul d’au moins un poste facturable.');
@@ -260,12 +317,16 @@ const SituationLines = (() => {
             carryRate = null;
           }
         } catch (e) {
-          read = edit = null;
+          read = edit = swap = null;
           global.value = '';
           panel.textContent = e.message;
         }
       }
     }
+    $('slSwap').onclick = () => {
+      if (!mode.checked) { mode.checked = true; toggle(); }
+      if (swap) swap();
+    };
     $('slAdd').onclick = () => {
       if (!mode.checked) { mode.checked = true; toggle(); }
       if (edit) edit(added.length);

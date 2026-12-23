@@ -50,6 +50,7 @@ from reductions import check_reductions
 from allowance_cap import check_allowance_cap
 from quote_allowances import check_quote_allowances
 from reduction_source import check_reduction_source
+from post_replacement import check_post_replacement
 from markets import check_markets
 from statement_market import check_statement_market
 from quote_pricing import check_quote_pricing
@@ -139,7 +140,7 @@ def check(browser):
     requests = []
     # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
     failures = []
-    for scenario in (check_allowance_cap, check_quote_allowances, check_reduction_source,
+    for scenario in (check_allowance_cap, check_quote_allowances, check_reduction_source, check_post_replacement,
                      check_markets, check_reductions, check_addenda, check_statement_market, check_quote_pricing,
                      check_situation_lines, check_choices, check_collection,
                      check_follow_up, check_invoice_batch, check_revision, check_reuse,

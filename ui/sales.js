@@ -807,10 +807,11 @@ const Sales = (() => {
     return candidate;
   }
   // Toutes les écritures d’une même décision sont enregistrées, ou aucune.
-  function record(list, relink = false) {
+  function record(list, relink = false, verify = null) {
     const was = { events, supply },
       all = [...events, ...list],
       candidate = previewEvents(all);
+    if (verify) verify(candidate);
     for (const e of list) {
       const problem = receiptIssue(candidate, e);
       check(!problem, problem);
@@ -926,6 +927,7 @@ const Sales = (() => {
     if (!rates.length) return '';
     const modes = [['ht','Montant HT'],['percent','% du reste HT']];
     if (!France.exempt(q)) modes.push(['ttc','Montant TTC']);
+    modes.push(['net','Net à payer visé']);
     return (
       '<p id="mvExcess" class="error" role="alert" hidden></p>' +
       '<label class="mvToggle"><input id="mvApply" type="checkbox" aria-controls="mvFields">' +
@@ -938,14 +940,31 @@ const Sales = (() => {
       '<input id="mvAmount" inputmode="decimal" maxlength="17" autocomplete="off"></label>' +
       '</div><div class="mvHelp"><span id="mvCap"></span>' +
       '<button class="btn" type="button" id="mvUseMax">Utiliser le maximum</button></div>' +
+      '<p id="mvTargetHelp" hidden></p>' +
       '<div id="mvCompare" aria-live="polite"></div>' +
+      '<div id="mvTargets" class="amountChoices" hidden></div>' +
       '<button class="btn" type="button" id="mvNear" hidden></button>' +
       '<p>La déduction reste sur cette facture. Pour une situation intermédiaire, choisissez « Ajouter un avenant » puis « Moins-value ».</p></div>'
     );
   }
-  function deductionAmount() {
+  function verifyNet(inv) {
+    // Dernier contrôle sur le journal rejoué, y compris au clic de validation.
+    if (!inv.deduction || $('mvMode')?.value !== 'net') return;
+    check(inv.due - inv.retained === scaled($('mvAmount').value,2),
+      'Le net de la facture diffère de l’objectif. Vérifiez les acomptes et le montant de la retenue.');
+  }
+  function deductionAmount(showChoices = false) {
     const rate = $('mvRate').value, mode = $('mvMode').value;
     const value = scaled($('mvAmount').value,2);
+    if (mode === 'net') {
+      const bp = Number(scaled($('retentionRate').value.trim() || '0',2));
+      const result = AmountTarget.solve(allowance,rate,value,bp,+$('dueCount').value);
+      if (showChoices) AmountTarget.suggestions($('mvTargets'),result,v => {
+        $('mvAmount').value = decimal(v);
+        updateSale();
+      });
+      return AmountTarget.exact(result);
+    }
     check(value > 0n, 'Indiquez une déduction positive avec deux décimales au maximum.');
     const t = allowance.rates.get(rate);
     check(t?.left > 0n, 'Choisissez le taux de TVA de la prestation déduite.');
@@ -981,7 +1000,12 @@ const Sales = (() => {
       $('mvAmount').value = decimal(amount);
       updateSale();
     };
-    $('mvLabel').textContent = mode === 'percent' ? 'Part du reste HT (%)' :
+    const netMode = mode === 'net', help = $('mvTargetHelp');
+    help.hidden = !netMode;
+    help.textContent = '';
+    $('mvTargets').hidden = true;
+    $('mvTargets').replaceChildren();
+    $('mvLabel').textContent = netMode ? 'Net visé hors retenue (€)' : mode === 'percent' ? 'Part du reste HT (%)' :
       mode === 'ttc' ? 'Montant TTC à déduire (€)' : 'Montant HT à déduire (€)';
     box.replaceChildren();
     near.hidden = true;
@@ -995,6 +1019,12 @@ const Sales = (() => {
         (bp ? ' · Retenue prise en compte' : '');
       maxButton.disabled = !max;
       maxButton.onclick = () => use(max);
+      if (netMode) {
+        const before = BalanceAllowance.preview(plan,rate,0n,bp);
+        help.textContent = 'Net avant déduction · ' + monetary(before.regular) +
+          '. Indiquez la somme des échéances de cette pièce, après acomptes et hors retenue. ' +
+          'Les règlements déjà reçus et les autres factures sont exclus.';
+      }
       if (!$('mvAmount').value.trim()) return;
       if (mode === 'ttc' && max) {
         const target = scaled($('mvAmount').value,2);
@@ -1013,13 +1043,15 @@ const Sales = (() => {
           }
         }
       }
-      const d = deductionAmount();
+      const d = deductionAmount(true);
       const p = BalanceAllowance.preview(plan,rate,d,bp);
       box.innerHTML = '<div class="mvFigures">' +
         line('Solde avant déduction TTC',plan.gross) +
         line('Moins-value HT',-d,'mvMinus') +
         line('Réduction TTC',-p.discountTTC,'mvMinus') +
-        line('Solde après déduction TTC',p.gross) + '</div>';
+        line('Solde après déduction TTC',p.gross) +
+        (netMode ? line('Acomptes déduits',-p.deposit) + line('Retenue différée',-p.held) +
+          line('Net des échéances',p.regular,'mvAchieved') : '') + '</div>';
       if (p.deposit > p.gross) {
         const msg = document.createElement('p');
         msg.className = 'error';
@@ -1297,6 +1329,7 @@ const Sales = (() => {
       const e = saleEntry(),
         previewBook = previewEvents([...events, ...Versions.batch(activeQuote, e)]),
         inv = previewBook.papers.get(e.ref);
+      verifyNet(inv);
       const cashIssue = previewBook.receipts.get(e.ref)?.cashIssue;
       check(!cashIssue, cashIssue);
       $('saleReview').innerHTML =
@@ -2358,7 +2391,7 @@ const Sales = (() => {
         case 'confirmSale': {
           const e = saleEntry(),
             list = Versions.batch(activeQuote, e);
-          record(list, list.length > 1);
+          record(list, list.length > 1, candidate => verifyNet(candidate.papers.get(e.ref)));
           render();
           detail(e.ref);
           break;

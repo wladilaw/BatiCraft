@@ -52,3 +52,10 @@
   .adCalcRow label:first-child { grid-column:1/-1 }
 }
 #adCalculator #adSourceInfo.adWarning { color:#7e361c; font-weight:600 }
+.adSwap { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+#adPrior { margin-bottom:12px; padding:8px 12px; background:#fff4e7; border-left:3px solid #ae5831; overflow-wrap:anywhere }
+#adPrior #adCheck { display:inline; width:auto; margin:0 6px 0 0; vertical-align:middle }
+#adSwapPreview { margin-top:12px; color:#405a54; font-size:13px }
+#adSwapPreview .adRecap { background:#e9f4f0 }
+#slPanel p.adLock { color:#0e5844; font-weight:600 }
+@media (max-width:680px) { .adSwap { grid-template-columns:minmax(0,1fr) } }

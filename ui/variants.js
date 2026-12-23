@@ -165,7 +165,9 @@ const Variants=(()=>{
       catch(err){$('varCalc').textContent=err.message;$('varSave').disabled=true;}
     };
     $('varForm').oninput=refresh;
-    $('varForm').onchange=refresh;
+    // Une perte de focus peut émettre change entre mousedown et click.
+    // Ne pas reconstruire les suggestions déjà calculées pendant la saisie.
+    $('varForm').onchange=()=>{if($('varMode')?.value!=='target')refresh();};
     refresh();
   }
   // MV-001. Retirer provisoirement la déduction en cours d’édition.
@@ -202,7 +204,13 @@ const Variants=(()=>{
     const {mode,rate}=input,limit=basis.rates.get(rate);
     check(limit,'Choisissez un taux avec un reste à déduire.');
     let amount,reason='';
-    if(mode==='percent'){
+    if(mode==='target'){
+      const total=scaled(input.target,2);
+      const result=AmountTarget.solve(AmountTarget.quotation(wasm,basis),rate,total);
+      if(input.suggest)input.suggest(result);
+      amount=AmountTarget.exact(result);
+      reason='Ajustement du devis au budget convenu';
+    }else if(mode==='percent'){
       const bp=scaled(input.percent,2);
       check(bp>0n&&bp<=10000n,'Saisissez un pourcentage entre 0,01 et 100 %.');
       amount=(limit*bp+5000n)/10000n;
@@ -243,6 +251,7 @@ const Variants=(()=>{
     const selected=posts.find(p=>p.id===active.join('-'))||posts[0];
     const content=pick('varMode','Calcul de la moins-value',
       option('amount','Montant HT')+option('percent','Pourcentage du reste HT')+
+      option('target',France.exempt(doc)?'Total souhaité':'Total TTC souhaité')+
       (posts.length?option('post','Quantité d’un poste'):''))+
       '<div id="varByPost" hidden>'+pick('varPost','Poste de référence',posts.map(p=>
         option(p.id,p.lot+' · '+p.source.name+' · '+monetary(p.available)+' HT',p===selected)).join(''))+'</div>'+
@@ -250,7 +259,8 @@ const Variants=(()=>{
         [...rates].map(([t,v])=>option(t,rateTitle(t)+' · '+monetary(v)+' HT',old?.rate===t)).join(''))+
       entry('varAmount','Montant HT à déduire (€)',old?Supply.eur(old.amount):'',decimal+' placeholder="0,00"')+
       entry('varPercent','Pourcentage à déduire (%)','',decimal+' placeholder="Ex. 10"')+
-      entry('varPostQty','Quantité à retirer','',decimal)+'</div>'+
+      entry('varPostQty','Quantité à retirer','',decimal)+
+      entry('varTarget',France.exempt(doc)?'Total souhaité (€)':'Budget TTC du client (€)','',decimal)+'</div>'+
       '<p class="varHelp" id="varHelp"></p>'+
       '<div id="varPrior" hidden><strong>Risque de double déduction</strong>'+
       '<p>Les montants ci-dessous sont répartis sur tous les postes au même taux. '+
@@ -258,15 +268,17 @@ const Variants=(()=>{
       '<ul id="varPriorList"></ul><label><input id="varChecked" type="checkbox" required disabled>'+
       'J’ai vérifié que cette quantité n’a pas déjà été déduite.</label></div>'+
       entry('varReason','Motif imprimé sur le devis',old?.reason||'','maxlength="140" placeholder="Ex. Fourniture prise en charge par le client"')+
-      hint('');
+      hint('')+'<div id="varSuggestions" class="amountChoices" hidden></div>';
     dialog(old?'Modifier la moins-value':'Moins-value sur le devis',content,
       old?'Mettre à jour':'Déduire du devis',()=>{
         const q=candidate();
-        totals(q);
+        const result=totals(q);
+        if(mode.value==='target')check(result.gross===scaled(target.value,2),
+          'Le total du devis diffère du budget. Vérifiez le montant avant de confirmer.');
         commit(q,'Moins-value appliquée au devis.');
       });
     const mode=$('varMode'),rate=$('varRate'),post=$('varPost'),qty=$('varPostQty'),reason=$('varReason');
-    const amount=$('varAmount'),percent=$('varPercent');
+    const amount=$('varAmount'),percent=$('varPercent'),target=$('varTarget'),suggestions=$('varSuggestions');
     const prior=$('varPrior'),verified=$('varChecked');
     const ready=()=>prior.hidden||verified.checked;
     let custom=!!old;
@@ -274,7 +286,7 @@ const Variants=(()=>{
     function configure(){
       const fromPost=mode.value==='post';
       $('varByPost').hidden=post.disabled=!fromPost;
-      for(const [key,field] of [['amount',amount],['percent',percent],['post',qty]])
+      for(const [key,field] of [['amount',amount],['percent',percent],['post',qty],['target',target]])
         field.parentElement.hidden=field.disabled=mode.value!==key;
       rate.disabled=fromPost;
       let help='Le calcul exclut les options. Saisissez un montant positif.';
@@ -285,6 +297,9 @@ const Variants=(()=>{
         help=r.q+' '+r.unit+' à '+monetary(scaled(r.price,2))+' HT par '+r.unit+
           (scaled(r.disc,2)?' · Remise de '+r.disc+' %':'')+' · Base nette répartie '+monetary(p.available)+
           ' HT. La quantité du poste reste inchangée.';
+      }else if(mode.value==='target'){
+        help='Total hors options avant cette déduction · '+monetary(basis.free.gross)+
+          '. Saisissez le budget du devis entier. Seuls les postes au taux choisi seront réduits.';
       }else if(mode.value==='percent'){
         help='Le pourcentage s’applique au reste HT au taux choisi, après remises et autres moins-values.';
       }
@@ -299,8 +314,12 @@ const Variants=(()=>{
     }
     function candidate(previewOnly=false){
       check(previewOnly||ready(),'Vérifiez les déductions précédentes avant de valider.');
+      const suggest=previewOnly?result=>AmountTarget.suggestions(suggestions,result,v=>{
+        target.value=Supply.eur(v);
+        target.dispatchEvent(new Event('input',{bubbles:true}));
+      }):null;
       const item=allowance(basis,{mode:mode.value,rate:rate.value,amount:amount.value,
-        percent:percent.value,post:post.value,qty:qty.value});
+        percent:percent.value,post:post.value,qty:qty.value,target:target.value,suggest});
       if(!custom)reason.value=item.reason;
       item.reason=reason.value.trim()||(previewOnly?'Simulation':'');
       SalesBook.checkDeduction(item);
@@ -312,7 +331,11 @@ const Variants=(()=>{
     mode.oninput=post.oninput=configure;
     configure();
     listen(()=>{
-      if((mode.value==='amount'&&!amount.value)||(mode.value==='percent'&&!percent.value)){
+      suggestions.hidden=true;
+      suggestions.replaceChildren();
+      if(mode.value==='target'&&!custom)reason.value='';
+      if((mode.value==='amount'&&!amount.value)||(mode.value==='percent'&&!percent.value)||
+        (mode.value==='target'&&!target.value)){
         if(!custom)reason.value='';
         return 'Indiquez la déduction pour comparer les totaux du devis.';
       }
