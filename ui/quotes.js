@@ -127,7 +127,7 @@ const Quotes = (() => {
     };
     const found = Workspaces.filter(docs, view, search, (q) => states[stateOf(q)][0], value)
       .map((row) => ({ ...row, key: stateOf(row.d), value: value(row.d) }))
-      .filter((r) => !filterClient || r.d.client === filterClient);
+      .filter((r) => !r.d.direct && (!filterClient || r.d.client === filterClient));
     const groups = { waiting: ['sent', 'remind', 'expired'], remind: ['remind', 'expired'] };
     return found.filter((r) => !filterState || (groups[filterState] || [filterState]).includes(r.key));
   }
@@ -136,7 +136,7 @@ const Quotes = (() => {
     const view = Workspaces.view();
     closePanel();
     Sales.openArea('documents', 'Devis clients');
-    const names = [...new Set(docs.map((q) => q.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const names = [...new Set(docs.filter((q) => !q.direct).map((q) => q.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
     if (!names.includes(filterClient)) filterClient = '';
     const select = (id, label, pairs, current) =>
       '<label>' + label + '<select id="' + id + '">' +
@@ -396,6 +396,14 @@ const Quotes = (() => {
           closePanel();
           back();
           break;
+        case 'invoiceCopy': {
+          // Même contenu pour un autre client ou une autre date : une nouvelle facture à valider.
+          const copy = France.copy(Sales.snapshot().papers.get(key).quote, nextRef('BF'), day());
+          delete copy.schedule;
+          useDoc({ ...copy, direct: true });
+          tell('Facture dupliquée. Vérifiez le client et les lignes, puis validez.');
+          break;
+        }
         case 'quoteCopy':
           useDoc(France.copy(quoteOf(key), nextRef(), day()));
           break;

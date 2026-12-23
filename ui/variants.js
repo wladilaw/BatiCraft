@@ -4,10 +4,11 @@
 const Variants=(()=>{
   const {check}=SalesBook;
   const keys=['ref','name','q','unit','price','disc','tax','supplies','labour','fees'];
-  const present=(r)=>Object.fromEntries(keys.map(k=>[k,r[k]??'']));
+  const present=(r)=>({...Object.fromEntries(keys.map(k=>[k,r[k]??''])),...(r.detail?{detail:r.detail}:{})});
   const net=r=>wasm.variant_net(scaled(r.q,3),scaled(r.price,2),scaled(r.disc,2));
   function checkVariant(r){
-    check(r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).length===keys.length&&
+    check(r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).filter(k=>k!=='detail').length===keys.length&&
+      (typeof Texts==='undefined'||Texts.validDetail(r))&&
       keys.every(k=>Object.hasOwn(r,k)&&typeof r[k]==='string'&&
         r[k].length<=(k==='name'?220:k==='ref'?140:17)),
       'Vérifiez les champs de la variante.');
@@ -41,7 +42,10 @@ const Variants=(()=>{
     if(r.metre)check(scaled(choice.q,3)===scaled(r.q,3)&&choice.unit===r.unit,
       'Cette ligne a un métré. Conservez sa quantité et son unité ou corrigez le métré dans les lignes.');
     choices[i]=present(r);
-    return {...r,...choice,variants:choices};
+    // Le descriptif appartient à la finition, pas au poste.
+    const next={...r,...choice,variants:choices};
+    if(!choice.detail)delete next.detail;
+    return next;
   }
   function totals(q){
     wasm.reset();

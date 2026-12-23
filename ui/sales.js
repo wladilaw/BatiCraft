@@ -262,24 +262,33 @@ const Sales = (() => {
       'Les chantiers et le planning nécessitent un dossier de version 7.',
     );
   }
-  // Le logo repris par tous les devis d’une entreprise n’occupe qu’une place sur
-  // l’appareil. L’export garde chaque devis complet, sans cette réserve commune.
+  // Le logo et les conditions générales repris par tous les devis d’une entreprise
+  // n’occupent qu’une place sur l’appareil. L’export garde chaque devis complet.
+  const heavy = ['logo', 'cgv'];
   function pack(data) {
-    const logos = new Map();
+    const shared = new Map();
     const rows = data.docs.map((q) => {
-      const logo = q.letterhead?.logo;
-      if (!logo) return q;
-      if (!logos.has(logo)) logos.set(logo, logos.size);
-      return { ...q, letterhead: { ...q.letterhead, logo: '@' + logos.get(logo) } };
+      const paper = { ...q.letterhead };
+      for (const k of heavy.filter((k) => paper[k])) {
+        if (!shared.has(paper[k])) shared.set(paper[k], shared.size);
+        paper[k] = '@' + shared.get(paper[k]);
+      }
+      return q.letterhead ? { ...q, letterhead: paper } : q;
     });
-    return logos.size ? { ...data, docs: rows, logos: [...logos.keys()] } : data;
+    return shared.size ? { ...data, docs: rows, shared: [...shared.keys()] } : data;
   }
   function unpack(data) {
-    if (!Array.isArray(data?.logos) || !Array.isArray(data.docs)) return data;
-    const { logos, ...rest } = data;
+    const shared = data?.shared || data?.logos;
+    if (!Array.isArray(shared) || !Array.isArray(data.docs)) return data;
+    const { shared: _shared, logos: _logos, ...rest } = data;
     rest.docs = data.docs.map((q) => {
-      const n = /^@(\d{1,5})$/.exec(q?.letterhead?.logo)?.[1];
-      return n && logos[n] ? { ...q, letterhead: { ...q.letterhead, logo: logos[n] } } : q;
+      if (!q?.letterhead) return q;
+      const paper = { ...q.letterhead };
+      for (const k of heavy) {
+        const n = /^@(\d{1,5})$/.exec(paper[k])?.[1];
+        if (n && shared[n]) paper[k] = shared[n];
+      }
+      return { ...q, letterhead: paper };
     });
     return rest;
   }
@@ -617,7 +626,9 @@ const Sales = (() => {
       ? 'Voir la facture'
       : chain?.progress
         ? 'Situation suivante'
-        : 'Transférer';
+        : doc.direct
+          ? 'Valider la facture'
+          : 'Transférer';
     $('quoteSales').innerHTML =
       (related.length
         ? '<h3>Pièces liées au devis</h3>' +
@@ -854,11 +865,15 @@ const Sales = (() => {
     activeQuote = q;
     const correction = Versions.correction(q);
     const date = maxDate(day(), q.date, (chain || book.carried.get(q.ref))?.last || '', correction?.since || '');
-    const kinds = chain?.progress ? ['progress'] : correction ? ['invoice'] : ['invoice', 'deposit', 'progress'];
+    const kinds = chain?.progress ? ['progress'] : correction || q.direct ? ['invoice'] : ['invoice', 'deposit', 'progress'];
     if (chain?.progress) kind = 'progress';
-    if (correction) kind = 'invoice';
+    if (correction || q.direct) kind = 'invoice';
     dialog(
-      correction ? 'Facturer la correction de ' + correction.invoice.ref : 'Transférer le devis ' + q.ref,
+      correction
+        ? 'Facturer la correction de ' + correction.invoice.ref
+        : q.direct
+          ? 'Valider la facture'
+          : 'Transférer le devis ' + q.ref,
       (correction ? Versions.explain(correction) : '') +
         '<p class="contextLine">' +
         esc(q.client) +
@@ -877,18 +892,23 @@ const Sales = (() => {
         '</div>' +
         '<div id="saleFields" class="saleFields"></div><div id="saleDeduction" hidden>' +
         invoiceDeduction(q) + '</div><div id="saleReview"></div>' +
-        (!locked(q) ? action('agreement', 'Consigner un accord avant le transfert', q.ref) : '') +
+        (!locked(q) && !q.direct && !correction ? action('agreement', 'Consigner un accord avant le transfert', q.ref) : '') +
         '<p class="notice">Simulation locale. La validation fige cette pièce et verrouille son devis. Une erreur se corrige ensuite avec le bouton « Corriger » de la facture.</p>',
       'confirmSale',
-      correction ? 'Remplacer la facture' : 'Valider le transfert',
+      correction ? 'Remplacer la facture' : q.direct ? 'Valider la facture' : 'Valider le transfert',
     );
     const draw = () => {
       const type = $('saleKind').value;
       $('saleRef').value = next({ invoice: 'FA', progress: 'ST', deposit: 'AC' }[type]);
+      const asked = typeof Texts === 'undefined' ? null : Texts.nextDeposit(q);
       const takes = (chain?.advances || book.advancesOf(q.ref)).some((x) => !x.voided);
       $('saleFields').innerHTML =
         type === 'deposit'
-          ? money('depositAmount', 'Acompte versé TTC (€)') +
+          ? money(
+              'depositAmount',
+              asked ? 'Acompte versé TTC (€) · ' + asked.label : 'Acompte versé TTC (€)',
+              asked ? decimal(asked.amount) : '',
+            ) +
             menu('depositMode', 'Mode de règlement', modes, 'Virement') +
             inp('depositMemo', 'Référence du règlement')
           : (type === 'progress'
@@ -1211,6 +1231,7 @@ const Sales = (() => {
           ['paid', 'Soldées'],
           ['credit', 'Avoirs'],
           ['deposit', 'Acomptes'],
+          ['draft', 'À valider'],
           ...(book.dropped.length ? [['dropped', 'Reprises avant envoi']] : []),
         ]
       : payments
@@ -1234,14 +1255,16 @@ const Sales = (() => {
         (bank
           ? action('prepareBank', 'Nouvelle remise', '', 'btn primary', 'plus')
           : invoices
-            ? action(
-                'transferQuote',
-                (book.chains.get(doc.ref)?.final ? 'Facture du devis ' : 'Transférer le devis ') +
-                  doc.ref,
-                '',
-                'btn',
-                'file',
-              )
+            ? (doc.direct
+                ? ''
+                : action(
+                    'transferQuote',
+                    (book.chains.get(doc.ref)?.final ? 'Facture du devis ' : 'Transférer le devis ') +
+                      doc.ref,
+                    '',
+                    'btn',
+                    'file',
+                  )) + action('newInvoice', 'Nouvelle facture', '', 'btn primary', 'plus')
             : action('settle', 'Régler', '', 'btn primary', 'plus')) +
           (payments
             ? action('remit', 'Remises en banque')
@@ -1347,6 +1370,15 @@ const Sales = (() => {
                   (state === 'paid' ? !i.balance : state === 'unpaid' && i.balance > 0n))),
           );
         const debts = list.filter((i) => i.dues.length);
+        // Factures en préparation : visibles ici, sans entrer dans aucun total.
+        const drafts = docs
+          .map((d, i) => ({ d, i }))
+          .filter(
+            ({ d }) =>
+              d.direct && !book.chains.has(d.ref) && !book.successors.has(d.ref) &&
+              ['all', 'draft'].includes(state) && !party && (!site || d.site === site) &&
+              [d.ref, d.client, d.site, d.title].join(' ').toLowerCase().includes(q),
+          );
         html = data(
           [
             'N° pièce',
@@ -1360,18 +1392,32 @@ const Sales = (() => {
             'Reste dû',
             'État',
           ],
-          list.map((i) => [
+          [
+            ...drafts.map(({ d, i }) => [
+              btn('switch', d.ref, '', 'saleLink', 'data-idx="' + i + '"'),
+              dateText(d.date),
+              'Facture directe',
+              '—',
+              esc(d.client),
+              esc(d.site || d.title),
+              monetary(Hub.quote(d)?.ttc ?? 0n),
+              '—',
+              '—',
+              tag('À valider', 'partial'),
+            ]),
+            ...list.map((i) => [
             link(i.ref),
             dateText(i.date),
             esc(i.label),
-            esc(i.quote.ref),
+            i.quote.direct ? '—' : esc(i.quote.ref),
             esc(i.quote.client),
             esc(i.quote.site || i.quote.title),
             monetary(i.gross),
             i.deposit ? monetary(i.deposit) : '—',
             i.kind === 'credit' ? '—' : monetary(i.balance),
             status(i),
-          ]),
+            ]),
+          ],
           book.papers.size
             ? 'Aucun résultat pour ces filtres.'
             : 'Transférez un devis pour créer une première facture de simulation.',
@@ -1527,7 +1573,7 @@ const Sales = (() => {
     const retentionDue = inv.dues.find((d) => d.retained && d.balance);
     const tools =
       action('invoices', 'Liste des factures', '', 'btn', 'folder') +
-      action('sourceQuote', 'Devis ' + q.ref, ref) +
+      action('sourceQuote', q.direct ? 'Voir la saisie' : 'Devis ' + q.ref, ref) +
       action('frCheck', 'Contrôle France', ref) +
       action('cabSale', 'Comptabilité', ref, 'btn', 'book') +
       (['invoice', 'progress'].includes(inv.kind)
@@ -1553,6 +1599,7 @@ const Sales = (() => {
       (inv.dues.length && inv.credited < inv.due
         ? action('newCredit', 'Créer un avoir', ref)
         : '') +
+      (inv.kind === 'invoice' ? action('invoiceCopy', 'Dupliquer', ref, 'btn', 'copy') : '') +
       (credit && inv.balance ? action('applyCredit', 'Imputer l’avoir', ref, 'btn primary') : '') +
       (!chain?.final && !inv.voided && ['progress', 'deposit'].includes(inv.kind)
         ? action('continueSale', chain?.progress ? 'Situation suivante' : 'Facturer le solde', ref)
@@ -1594,7 +1641,7 @@ const Sales = (() => {
             ['Chantier', esc(q.title)],
             ['Lieu', esc(q.site)],
             ['Date', dateText(inv.date)],
-            ['Devis initial', esc(q.ref)],
+            [q.direct ? 'Saisie d’origine' : 'Devis initial', esc(q.ref)],
             ['Pièce liée', inv.source ? link(inv.source) : '—'],
             ...(inv.replaces ? [['Remplace', link(inv.replaces.ref) + ' du ' + dateText(inv.replaces.date)]] : []),
             ...(inv.replacedBy ? [['Remplacée par', link(inv.replacedBy)]] : []),

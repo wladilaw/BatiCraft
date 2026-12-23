@@ -16,3 +16,6 @@
 @media (max-width:680px) {
   .quoteFilters,.mailSteps { grid-template-columns:minmax(0,1fr) }
 }
+/* FAC-020 · Une facture en préparation n’a ni accord, ni acompte, ni situation */
+body[data-doc=invoice] #quoteCommands :is([data-act=advances],[data-act=agreement],[data-act=quoteFollow],[data-act=quoteMail],
+  [data-act=progressStudy],[data-act=delivery]),body[data-doc=invoice] #head .scheduleLine { display:none }

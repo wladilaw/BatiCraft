@@ -133,7 +133,7 @@ const Versions = (() => {
     // Un acompte, un accord ou un chantier garde le devis d’origine figé.
     if (Sales.locked(q) && !versionIssue(q)) newVersion(q);
     else open(q);
-    tell('Facture ' + inv.ref + ' reprise. Corrigez le devis, puis transférez-le à nouveau.');
+    tell('Facture ' + inv.ref + ' reprise. ' + (q.direct ? 'Corrigez les lignes, puis validez à nouveau.' : 'Corrigez le devis, puis transférez-le à nouveau.'));
   }
   function prepare(inv, reason) {
     const next = { ...copyOf(inv.quote), corrects: { invoice: inv.ref, reason } };
@@ -218,7 +218,7 @@ const Versions = (() => {
         choice('early', 'Non, elle n’est pas partie',
           inv.kind === 'progress'
             ? 'La situation est reprise sans avoir. Vous saisissez le bon avancement.'
-            : 'La facture est reprise sans avoir. Vous corrigez le devis et vous facturez à nouveau.', early) +
+            : 'La facture est reprise sans avoir. Vous corrigez ' + (inv.quote.direct ? 'les lignes' : 'le devis') + ' et vous facturez à nouveau.', early) +
         choice('late', 'Oui, il l’a reçue',
           'Vous corrigez, puis l’ancienne facture est annulée et remplacée. L’avoir obligatoire se fait tout seul.', late) +
         '</fieldset>' + field('fixReason', 'Ce qui doit être corrigé', '', 'text', true, 'placeholder="Ex. Moins-value oubliée"') +
@@ -252,7 +252,7 @@ const Versions = (() => {
       tools = action('fixOpen', 'Ouvrir ' + after, after);
     } else if (c) {
       text = 'Correction de la facture ' + c.invoice.ref + ' · ' + c.reason +
-        '. Modifiez ce devis, puis facturez. L’ancienne facture sera remplacée.';
+        '. Modifiez les lignes, puis facturez. L’ancienne facture sera remplacée.';
       tools = action('transferQuote', 'Facturer la correction', '', 'btn primary') +
         action('fixCancel', 'Abandonner', q.ref);
     } else if (frozen) {

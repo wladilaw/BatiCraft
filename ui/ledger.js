@@ -123,6 +123,8 @@ const SalesBook = (() => {
           disc: r.hidden ? '' : r.disc,
           tax: France.tax(q, r),
           net,
+          ...(r.detail && !r.hidden ? { detail: r.detail } : {}),
+          ...(typeof Texts !== 'undefined' && Texts.isText(r) ? { note: true } : {}),
         });
       }
     }
@@ -147,6 +149,8 @@ const SalesBook = (() => {
     const at = (n, p) => (n * BigInt(p) + 5000n) / 10000n;
     const bases = new Map();
     const lines = rows.map((r) => {
+      // Un texte libre n’ouvre aucune base de TVA.
+      if (r.note) return { ...r, net: 0n };
       let a, b;
       const x = bases.get(r.tax) || [0n, 0n, 0n];
       if (r.deduction) {
