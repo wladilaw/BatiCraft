@@ -178,6 +178,20 @@ const Sales = (() => {
     }
     refreshLock();
   }
+  function checkClosed(candidate) {
+    // L'annulation au dépôt peut recalculer la valeur d'un transfert antérieur.
+    const closed = new Set(operations.sites.filter((s) => s.status === 'done').map((s) => s.ref));
+    if (!closed.size) return;
+    const frozen = (db) =>
+      JSON.stringify(
+        [db.moves.filter((m) => closed.has(m.site)), [...closed].map((ref) => db.costs.get(ref))],
+        (_k, v) => (typeof v === 'bigint' ? String(v) : v),
+      );
+    check(
+      frozen(supply) === frozen(candidate),
+      'Cette opération modifierait un chantier terminé. Rouvrez-le d’abord.',
+    );
+  }
   function postSupply(input) {
     const changes = Array.isArray(input) ? input : [input];
     check(changes.length, 'Aucune opération à enregistrer.');
@@ -188,15 +202,7 @@ const Sales = (() => {
       docs,
       previous.log.length,
     );
-    // Une annulation ancienne ne doit pas réévaluer les sorties d’un chantier clos.
-    for (const s of operations.sites.filter((s) => s.status === 'done')) {
-      const same = (rows) =>
-        JSON.stringify(rows, (_k, v) => (typeof v === 'bigint' ? String(v) : v));
-      check(
-        same(previous.costs.get(s.ref)) === same(candidate.costs.get(s.ref)),
-        'Cette opération modifierait un chantier terminé. Rouvrez-le d’abord.',
-      );
-    }
+    checkClosed(candidate);
     supply = candidate;
     if (!storeDoc()) {
       supply = previous;
@@ -264,6 +270,7 @@ const Sales = (() => {
   }
   function load(data) {
     const { rows, log, parsed, ops, inventory } = init(data);
+    if (typeof Assemblies !== 'undefined') Assemblies.reset();
     supply = inventory;
     book = parsed;
     events = log;
@@ -383,6 +390,11 @@ const Sales = (() => {
         continue;
       }
       if (JSON.stringify(conflict) === JSON.stringify(old)) continue;
+      check(
+        !supply.sources.has(old.ref) ||
+          (old.client === conflict.client && old.business === conflict.business),
+        'Le client ou l’entreprise du devis lié ' + old.ref + ' diffère de la sauvegarde.',
+      );
       check(!locked(old), 'Le devis verrouillé ' + old.ref + ' diffère de la sauvegarde.');
       let i = 1;
       while ([...merged, ...docs].some((q) => q.ref === 'COPIE-' + i)) i++;
@@ -390,7 +402,15 @@ const Sales = (() => {
     }
     const mergedBook = replay(wasm, merged, log);
     const combined = mergeOps(ops, merged, mergedBook);
-    const mergedInventory = Supply.replay(inventory.log, combined.sites, merged);
+    // Les sites inconnus de ce dossier peuvent avoir été clôturés dans la sauvegarde.
+    const knownClosed = new Set(
+      operations.sites.filter((s) => s.status === 'done').map((s) => s.ref),
+    );
+    const places = combined.sites.map((s) =>
+      knownClosed.has(s.ref) ? s : { ...s, status: 'active' },
+    );
+    const mergedInventory = Supply.replay(inventory.log, places, merged, supply.log.length);
+    checkClosed(mergedInventory);
     restore = { rows: merged, log, parsed: mergedBook, ops: combined, inventory: mergedInventory };
     show(
       'Ouvrir une sauvegarde',
@@ -453,6 +473,7 @@ const Sales = (() => {
       return;
     }
     restore = null;
+    if (typeof Assemblies !== 'undefined') Assemblies.reset();
     leave();
     useDoc(doc);
     directory('invoices');

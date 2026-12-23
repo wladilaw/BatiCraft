@@ -247,3 +247,68 @@ test('Dossier-8 · lot atomique, erreur de quota et mouvement sur chantier termi
   assert.throws(() => t.post(out('S', 5)), /stockage/);
   assert.equal(t.sales.serialize(), data);
 });
+test('ACH-003 · retour de la livraison au coût initial dans un stock à prix mixtes', () => {
+  const t = session();
+  const mixed = [
+    entry('EN', 5, A, 1000),
+    order('BC-4', [line(5, A, '2000')]),
+    receive('L', 'BC-4', [5, A]),
+  ];
+  const ret = { ...receive('RT', 'BC-4', [5, A]), op: 'return' };
+  const b = t.post([...mixed, ret]);
+  assert.equal(b.balance(code, A).value, 5000n);
+  assert.equal(b.orders.get('BC-4').receivedTotal, 0n);
+  assert.equal(b.moves.at(-1).variance, 0n);
+  const withOutputs = session().post([...mixed, out('S', 5, A), ret]);
+  assert.equal(withOutputs.balance(code, A).value, 0n);
+  assert.equal(withOutputs.moves.at(-1).variance, 2500n);
+});
+test('Clôture · import incrémental et annulation indirecte ne modifient pas un chantier terminé', () => {
+  const t = session(),
+    closed = t.sales.ops().sites.find((s) => s.status === 'done');
+  const data = t.data();
+  data.purchases.push({
+    op: 'freight',
+    ref: 'TR',
+    date,
+    site: closed.ref,
+    note: 'Transport',
+    amount: '10000',
+  });
+  assert.throws(() => t.sales.inspectArchive(data), /Rouvrez/);
+  t.post([entry('EN', 10, '', 2400), { ...out('T', 10), op: 'transfer', to: A }]);
+  const ops = t.sales.ops();
+  t.sales.saveOps({
+    ...ops,
+    slots: ops.slots.filter((s) => s.ref !== A),
+    sites: ops.sites.map((s) => (s.ref === A ? { ...s, status: 'done' } : s)),
+  });
+  assert.throws(() => t.post(cancel('VOID', 'EN')), /terminé/);
+  assert.equal(t.db().balance(code, A).value, 16000n);
+  const imported = t.data();
+  imported.purchases.push(cancel('VOID', 'EN'));
+  assert.throws(() => t.sales.inspectArchive(imported), /terminé/);
+});
+test('Catalogue · prix et libellés historiques conservés, conditionnements invalides rejetés', () => {
+  const t = session(),
+    b = t.db();
+  const service = b.items.get('POSE-01'),
+    mat = b.items.get('ISO-80');
+  assert.throws(
+    () => t.post({ ...service, ref: 'ERR', pack: '10000', target: '20000' }),
+    /prestation/,
+  );
+  assert.throws(() => t.post({ ...mat, ref: 'ERR', pack: '9007199254740991', price: '100001' }));
+  const revised = t.post([
+    { ...b.vendors.get(vendor), ref: 'V', channel: 'manual', name: 'Nouveau fournisseur' },
+    { ...mat, ref: 'ART', name: 'Référence modifiée' },
+  ]);
+  const o = revised.orders.get('BC-001');
+  assert.equal(o.supplier.name, 'Comptoir des matériaux');
+  assert.equal(o.supplier.channel, 'edi');
+  assert.equal(o.lines[0].article.name, mat.name);
+  assert.equal(
+    t.SupplyUI.plan({ groups: [{ rows: [{ ref: ' iso-80  ', unit: 'u' }] }] }, mat).length,
+    1,
+  );
+});

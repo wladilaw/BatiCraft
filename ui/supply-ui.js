@@ -87,7 +87,7 @@ const SupplyUI = (() => {
             .map(([key, docs]) =>
               btn(
                 'buyOpen',
-                [key, b.vendors.get(b.orders.get(key).vendor).name, ...docs].join(' · '),
+                [key, b.orders.get(key).supplier.name, ...docs].join(' · '),
                 'file',
                 'siteLink',
                 'data-key="' + esc(key) + '"',
@@ -139,7 +139,9 @@ const SupplyUI = (() => {
     };
   }
   const matching = (q, item) =>
-    q.groups.flatMap((g) => g.rows).filter((r) => r.ref === item.code && r.unit === item.unit);
+    q.groups
+      .flatMap((g) => g.rows)
+      .filter((r) => r.ref.trim().toUpperCase() === item.code && r.unit === item.unit);
   function plan(q, item) {
     const field = item.kind === 'service' ? 'labour' : 'supplies',
       value = Supply.eur(item.price);

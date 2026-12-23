@@ -82,6 +82,11 @@ def check_stock(browser, url, errors, requests):
         # STK-006. Une saisie de 48 € à 12 € l'unité doit prélever quatre sacs.
         start('consume')
         loc('#stockTo').select_option(value=first)
+        loc('#stockTo').select_option(value=second)
+        loc('#stockFrom').select_option(value='')
+        assert loc('#stockTo').input_value() == second
+        loc('#stockFrom').select_option(value=first)
+        loc('#stockTo').select_option(value=first)
         loc('#stockMode').select_option(value='amount')
         loc('#stockAmount').fill('48')
         assert loc('#stockPreview').inner_text().startswith('4 u')

@@ -292,11 +292,18 @@ function remember(recheck = true) {
   future = [];
   editing = false;
 }
+function linkedChange(patch) {
+  return (
+    Sales.supply().sources.has(doc.ref) &&
+    ['ref', 'client', 'business'].some((k) => patch[k] !== doc[k])
+  );
+}
+const linkedMessage =
+  'Ce devis est lié à une fiche client ou à une commande. Dupliquez-le pour changer la référence, le client ou l’entreprise.';
 function rewind(redo) {
   const from = redo ? future : past;
   if (!from.length) return;
-  if (Sales.supply().sources.has(doc.ref) && from.at(-1).ref !== doc.ref)
-    return tell('La commande liée exige de conserver la référence de ce devis.');
+  if (linkedChange(from.at(-1))) return tell(linkedMessage);
   (redo ? past : future).push(clone(doc));
   doc = docs[0] = from.pop();
   collapsed.clear();
@@ -390,9 +397,8 @@ function commitHeader() {
   ].map((k) => $('f-' + k).value.trim());
   const keys = ['ref', 'date', 'title', 'client', 'site', 'business', 'validity', 'terms'];
   const patch = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
-  if (patch.ref !== doc.ref && Sales.supply().sources.has(doc.ref)) {
-    $('headerror').textContent =
-      'Ce numéro est lié à une commande. Conservez la référence ou dupliquez le devis.';
+  if (linkedChange(patch)) {
+    $('headerror').textContent = linkedMessage;
     return false;
   }
   if (!valid({ ...doc, ...patch }) || docs.some((d) => d !== doc && d.ref === patch.ref)) {
@@ -1026,8 +1032,7 @@ function info(newDoc) {
     if (!data.title || !data.ref || !valid({ ...x, ...data }))
       return ($('formError').textContent = 'Vérifiez le titre, la référence et la date.');
     if (fresh) return Hub.start({ ...x, ...data });
-    if (!newDoc && data.ref !== doc.ref && Sales.supply().sources.has(doc.ref))
-      return ($('formError').textContent = 'Conservez la référence du devis lié à une commande.');
+    if (!newDoc && linkedChange(data)) return ($('formError').textContent = linkedMessage);
     if (docs.some((d) => d.ref === data.ref && (newDoc || d !== doc)))
       return ($('formError').textContent = 'Cette référence existe déjà.');
     if (newDoc) useDoc({ ...x, ...data });
@@ -1118,6 +1123,36 @@ function catalog(replace = false) {
   $('search').oninput();
   $('search').focus();
 }
+function chooseMaterial() {
+  if (Sales.locked()) return tell('Dupliquez le devis avant de modifier un article.');
+  const items = [...Sales.supply().items.values()];
+  show(
+    'Articles et tarifs',
+    '<label class="fields"><input class="full" id="search" type="search" placeholder="Référence ou désignation…" aria-label="Rechercher un article"></label><div id="found"></div>',
+  );
+  $('search').oninput = () => {
+    const query = $('search').value.toLocaleLowerCase('fr').trim();
+    $('found').innerHTML =
+      items
+        .filter((i) => [i.code, i.family, i.name].join(' ').toLocaleLowerCase('fr').includes(query))
+        .map(
+          (i) =>
+            '<button class="choose" data-act="replaceMaterial" data-key="' +
+            esc(i.code) +
+            '"><span>' +
+            esc(i.name) +
+            '<br><small>' +
+            esc(i.code + ' · ' + i.unit) +
+            '</small></span><span class="spacer"></span><b>' +
+            monetary(BigInt(i.price)) +
+            ' HT</b></button>',
+        )
+        .join('') ||
+      '<p class="empty">Aucun article trouvé. Ajoutez une référence dans Articles et tarifs.</p>';
+  };
+  $('search').oninput();
+  $('search').focus();
+}
 function measure() {
   show(
     'Métré d’un mur',
@@ -1184,22 +1219,24 @@ function sheet() {
       .map((r, b) =>
         r.hidden
           ? ''
-          : '<tr><td>' +
-            esc(r.name) +
-            (g.option || r.option ? ' <b>(option)</b>' : '') +
-            '</td><td>' +
-            esc(r.q) +
-            '</td><td>' +
-            esc(r.unit) +
-            '</td><td>' +
-            priceText(scaled(r.price, 2)) +
-            '</td><td>' +
-            esc(r.disc) +
-            ' %</td><td>' +
-            esc(France.vatLabel(doc, r.tax)) +
-            '</td><td>' +
-            priceText(priceRows[a][b]) +
-            '</td></tr>',
+          : Tender.isNote(r)
+            ? '<tr><td colspan="7">' + esc(r.name) + '</td></tr>'
+            : '<tr><td>' +
+              esc(r.name) +
+              (g.option || r.option ? ' <b>(option)</b>' : '') +
+              '</td><td>' +
+              esc(r.q) +
+              '</td><td>' +
+              esc(r.unit) +
+              '</td><td>' +
+              priceText(scaled(r.price, 2)) +
+              '</td><td>' +
+              esc(r.disc) +
+              ' %</td><td>' +
+              esc(France.vatLabel(doc, r.tax)) +
+              '</td><td>' +
+              priceText(priceRows[a][b]) +
+              '</td></tr>',
       )
       .join('');
     if (fields) body += '<tr class="sub"><td colspan="7">' + esc(g.name) + '</td></tr>' + fields;
@@ -1345,9 +1382,9 @@ function commitReference(el) {
   storeDoc();
 }
 document.addEventListener('focusout', (e) => commitReference(e.target));
-function applyCode(a, b, index) {
+function applyCode(a, b, index, article) {
   const r = doc.groups[a].rows[b],
-    item = line(index);
+    item = article ? SupplyUI.entry(article) : line(index);
   remember();
   Object.assign(r, {
     ...item,
@@ -1369,6 +1406,10 @@ function act(k, el) {
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
+    Contacts.handle(k, el) ||
+    Journals.handle(k, el) ||
+    Assemblies.handle(k, el) ||
+    Tender.handle(k, el) ||
     SupplyUI.handle(k, el) ||
     Purchases.handle(k, el) ||
     StockUI.handle(k, el) ||
@@ -1519,6 +1560,13 @@ function act(k, el) {
       return window.print();
     case 'add':
       return add(line());
+    case 'replaceMaterial': {
+      const material = Sales.supply().items.get(el.dataset.key);
+      if (!material || !r) return;
+      applyCode(a, b, null, material);
+      tell('Vérifiez le prix de vente, l’unité et la TVA de la ligne.');
+      return;
+    }
     case 'catalog':
       return catalog();
     case 'insert':
@@ -1667,7 +1715,7 @@ function act(k, el) {
     case 'help':
       show(
         'Travailler avec BatiCraft',
-        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Exporter le dossier sauvegarde aussi les chantiers, les heures et le journal. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p>' +
+        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque et Maj + F4 les articles du dossier. Ctrl + F2 télécharge le devis et Ctrl + F5 affiche son aperçu. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Exporter le dossier sauvegarde aussi les chantiers, les heures et le journal. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p>' +
           (privateTrial
             ? '<p><b>Essai privé.</b> BatiCraft travaille en mémoire dans cet onglet. Un rechargement ou une fermeture efface les modifications.</p>'
             : '<p>Le navigateur tente une sauvegarde locale en clair. Pour tester une autre opération sans toucher à ce dossier, cliquez sur <b>Essai privé</b>. Un nouvel onglet démarre sur le devis de démonstration sans lire ni écrire le stockage local.</p>') +
@@ -1794,7 +1842,15 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     return findLine();
   }
-  if (e.ctrlKey && e.key === 'F5') {
+  if (e.ctrlKey && e.key === 'F2') {
+    e.preventDefault();
+    if (!e.repeat && commitHeader()) {
+      storeDoc();
+      save();
+    }
+    return;
+  }
+  if ((e.ctrlKey || e.shiftKey) && e.key === 'F5') {
     e.preventDefault();
     return act('preview');
   }
@@ -1806,7 +1862,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'F4') {
     e.preventDefault();
-    return catalog(true);
+    return e.shiftKey ? chooseMaterial() : catalog(true);
   }
   if (e.key === 'Enter' && e.target.dataset.field === 'ref') {
     e.preventDefault();

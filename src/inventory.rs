@@ -46,6 +46,19 @@ impl Balance {
     pub fn average(self) -> Option<i64> {
         ratio(self.value, 1000, self.qty)
     }
+    /// Un retour contre-passe la valeur du bon. Si les sorties antérieures
+    /// empêchent de la reprendre, on sort au coût moyen et on expose l'écart.
+    pub fn returned(self, units: i64, document_value: i64) -> Option<Self> {
+        if units <= 0 || !valid(document_value) {
+            return None;
+        }
+        let mut after = self.movement(-units, 0)?;
+        if after.qty > 0 && document_value < self.value {
+            after.value = self.value - document_value;
+            after.average()?;
+        }
+        Some(after)
+    }
     pub fn movement(self, delta: i64, incoming: i64) -> Option<Self> {
         if !valid(self.qty)
             || !valid(self.value)
@@ -80,6 +93,17 @@ impl Balance {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn returns_at_delivery_price_or_keep_residual_difference() {
+        let start = Balance::default().movement(5000, 5000).unwrap();
+        let mixed = start.movement(5000, 10000).unwrap();
+        assert_eq!(mixed.returned(5000, 10000), Some(start));
+        let half = mixed.movement(-5000, 0).unwrap();
+        assert_eq!(half.returned(5000, 10000), Some(Balance::default()));
+        assert_eq!(half.returned(4000, 8000).unwrap().value, 1500);
+        assert!(half.returned(5001, 10000).is_none());
+        assert!(half.returned(1, -1).is_none());
+    }
     #[test]
     fn stock_and_inventory() {
         let start = Balance::default().movement(20000, 24000).unwrap();

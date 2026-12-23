@@ -55,13 +55,15 @@ def assemble():
             (UI / name).read_text(encoding="utf-8")
             for name in ("style.css", "sales.css", "invoice-print.css", "france.css",
                          "hub.css", "sites.css", "planning.css",
-                         "supply-ui.css", "purchases.css", "stock.css", "catalog-ui.css")
+                         "supply-ui.css", "purchases.css", "stock.css", "catalog-ui.css",
+                         "assemblies.css", "tender.css", "contacts.css", "journals.css")
         ),
         "{{SCRIPT}}": "\n".join(
             (UI / name).read_text(encoding="utf-8")
             for name in ("acceptance.js", "consumer.js", "france.js", "ledger.js", "invoice-print.js", "sales.js",
                          "supply.js", "supply-ui.js", "hub.js", "sites.js", "planning.js",
-                         "purchases.js", "stock.js", "catalog-ui.js", "app.js")
+                         "purchases.js", "stock.js", "catalog-ui.js",
+                         "assemblies.js", "tender.js", "contacts.js", "journals.js", "app.js")
         ),
         "{{WASM}}": base64.b64encode(WASM.read_bytes()).decode("ascii"),
     }

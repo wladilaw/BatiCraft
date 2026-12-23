@@ -11,6 +11,11 @@ from pilotage import check_portfolio
 from achats import check_purchases
 from annuaire import check_catalog
 from magasin import check_stock
+from pointage import check_hours
+from consultation import check_tender
+from ouvrages import check_assemblies
+from contacts import check_contacts
+from journaux import check_journals
 
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
@@ -459,6 +464,11 @@ def check(browser):
     check_purchases(browser, URL, errors, requests)
     check_catalog(browser, URL, errors, requests)
     check_stock(browser, URL, errors, requests)
+    check_hours(browser, URL, errors, requests)
+    check_tender(browser, URL, errors, requests)
+    check_assemblies(browser, URL, errors, requests)
+    check_contacts(browser, URL, errors, requests)
+    check_journals(browser, URL, errors, requests)
     check_france(browser, errors, requests)
     check_consumer(browser, errors, requests)
     check_work_process(browser, errors, requests)

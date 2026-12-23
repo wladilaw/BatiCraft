@@ -281,7 +281,8 @@ const StockUI = (() => {
                   ? 'Imputé · ' + qty(-m.delta) + ' ' + esc(i.unit)
                   : '—',
               physical ? qty(m.after) + ' ' + esc(i.unit) : '—',
-              monetary(m.amount),
+              monetary(m.amount) +
+                (m.variance ? '<small>Écart bon − stock ' + monetary(m.variance) + '</small>' : ''),
               '<div class="stockActions">' + actions + '</div>',
             ]) +
             '</tr>',
@@ -676,7 +677,10 @@ const StockUI = (() => {
       const ref = $('stockFrom').value;
       if (dest && ['init', 'stockOp', 'stockFrom'].includes(key)) {
         const choices = op === 'transfer' ? locations().filter(([tag]) => tag !== ref) : sites;
-        $('stockTo').innerHTML = options(choices, op === 'consume' ? ref : $('stockTo').value);
+        $('stockTo').innerHTML = options(
+          choices,
+          op === 'consume' && key !== 'stockFrom' ? ref : $('stockTo').value,
+        );
       }
       if (!freight && i) {
         if (['init', 'stockOp', 'stockCode'].includes(key)) {

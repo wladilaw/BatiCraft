@@ -64,6 +64,7 @@ const Supply = (() => {
     );
   };
   const types = {
+    contact: 'source billing delivery rep custom',
     vendor: 'code name email kind discount channel',
     item: 'code name unit pack packName price vendor target family tax kind',
     target: 'code site qty',
@@ -100,6 +101,7 @@ const Supply = (() => {
       levels = new Map(),
       costs = new Map(),
       documents = new Set(),
+      contacts = new Map(),
       sources = new Set();
     function location(site, idx, required = false) {
       check(
@@ -155,7 +157,10 @@ const Supply = (() => {
           qty(b.qty) +
           '.',
       );
-      const value = wasm.stock_change(b.qty, b.value, delta, incoming);
+      const value =
+        e.op === 'return'
+          ? wasm.stock_return(b.qty, b.value, -delta, incoming)
+          : wasm.stock_change(b.qty, b.value, delta, incoming);
       check(value >= 0n, 'Dépassement du stock ou de sa valeur. Corrigez la quantité ou le prix.');
       const amount = delta > 0n ? incoming : b.value - value;
       b.qty += delta;
@@ -170,6 +175,7 @@ const Supply = (() => {
         site,
         delta,
         amount,
+        variance: e.op === 'return' ? incoming - amount : 0n,
         after: b.qty,
         note: e.note || e.document || '',
         order: e.order || '',
@@ -180,18 +186,16 @@ const Supply = (() => {
     function charge(e, site, amount, note, code = '', qty = 0n) {
       if (!site) return;
       if (!costs.has(site)) costs.set(site, []);
-      costs
-        .get(site)
-        .push({
-          op: e.op,
-          ref: e.ref,
-          date: e.date,
-          amount,
-          note,
-          code,
-          qty,
-          order: e.order || '',
-        });
+      costs.get(site).push({
+        op: e.op,
+        ref: e.ref,
+        date: e.date,
+        amount,
+        note,
+        code,
+        qty,
+        order: e.order || '',
+      });
     }
     const vendorFor = (v) => {
       const x = vendors.get(v);
@@ -228,6 +232,15 @@ const Supply = (() => {
     const deliveries = new Map();
     for (const [i, e] of log.entries()) {
       if (e.op === 'void') continue;
+      if (e.op === 'contact') {
+        check(
+          quotes.has(e.source) && [e.billing, e.delivery, e.rep, e.custom].every((x) => label(x)),
+          'Vérifiez le devis, les adresses et la référence de la fiche client.',
+        );
+        contacts.set(e.source, e);
+        sources.add(e.source);
+        continue;
+      }
       if (e.op === 'vendor') {
         check(
           code(e.code) &&
@@ -269,6 +282,11 @@ const Supply = (() => {
         textNum(e.price);
         textNum(e.pack);
         textNum(e.target, true);
+        check(
+          e.kind !== 'service' || (e.pack === '1000' && e.target === '0'),
+          'Une prestation se saisit à l’unité et sans stock.',
+        );
+        line(e.pack, e.price);
         items.set(e.code, e);
         continue;
       }
@@ -284,21 +302,22 @@ const Supply = (() => {
           for (const row of prev.lines) location(row.site, i);
         }
         const order = revision ? { ...prev, lines: e.lines, note: e.note } : { ...e };
-        const service = vendorFor(order.vendor).kind === 'subcontractor';
+        order.supplier = vendorFor(order.vendor);
+        const service = order.supplier.kind === 'subcontractor';
         check(order.source === '' || quotes.has(order.source), 'Le devis source n’existe plus.');
         if (order.source) sources.add(order.source);
         splitList(e.lines);
         order.lines = e.lines.map((r) => {
           shape(r, 'code site qty price');
           location(r.site, i);
-          product(r.code, service);
+          const article = product(r.code, service);
           const amount = line(textNum(r.qty), textNum(r.price));
           check(amount > 0n, 'La ligne doit représenter au moins un centime.');
           check(
             !service || r.site === e.lines[0].site,
             'Choisissez une seule destination pour la sous-traitance.',
           );
-          return { ...r, amount, received: 0n, returned: 0n, open: BigInt(r.qty) };
+          return { ...r, article, amount, received: 0n, returned: 0n, open: BigInt(r.qty) };
         });
         const total = sum(order.lines, (r) => r.amount);
         check(total <= max, 'Montant total hors limites.');
@@ -343,9 +362,12 @@ const Supply = (() => {
             post(e, row.site, r.code, n, amount);
           } else {
             check(n <= available, 'Le retour dépasse la quantité conservée sur cette destination.');
+            const amount =
+              line(r.received - r.returned, BigInt(r.price)) -
+              line(r.received - r.returned - n, BigInt(r.price));
             r.returned += n;
             deliveries.set(id, available - n);
-            post(e, row.site, r.code, -n);
+            post(e, row.site, r.code, -n, amount);
           }
         }
         order.last = e.date;
@@ -375,7 +397,7 @@ const Supply = (() => {
         if (order.service) {
           const site = order.lines[0].site;
           location(site, i);
-          charge(e, site, amount, e.document + ' · ' + vendorFor(order.vendor).name);
+          charge(e, site, amount, e.document + ' · ' + order.supplier.name);
         }
         bills.set(e.ref, { ...e, vendor: order.vendor, balance: amount });
         continue;
@@ -438,6 +460,7 @@ const Supply = (() => {
       costs,
       voided,
       sources,
+      contacts,
       balance,
       cost,
       recommend,

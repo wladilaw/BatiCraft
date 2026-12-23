@@ -30,6 +30,13 @@ pub extern "C" fn stock_change(qty: i64, value: i64, delta: i64, incoming: i64) 
         .map_or(ERROR, |after| after.value)
 }
 
+#[no_mangle]
+pub extern "C" fn stock_return(qty: i64, value: i64, units: i64, document_value: i64) -> i64 {
+    Balance { qty, value }
+        .returned(units, document_value)
+        .map_or(ERROR, |after| after.value)
+}
+
 thread_local! {
     static QUOTES: RefCell<[Quote; 2]> = RefCell::default();
 }

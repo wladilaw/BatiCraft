@@ -7,7 +7,7 @@ const Purchases = (() => {
   const values = (map) => [...map.values()];
   const type = (vendor) => (vendor.kind === 'subcontractor' ? 'service' : 'material');
   const sub = (order) => type(book().vendors.get(order.vendor)) === 'service';
-  const vendorOf = (order) => book().vendors.get(order.vendor);
+  const vendorOf = (order) => order.supplier;
   const titleOf = (order) => vendorOf(order).name;
   const quote = (ref) => docs.find((q) => q.ref === ref);
   const active = (site) =>
@@ -142,7 +142,7 @@ const Purchases = (() => {
       order.source,
       order.note,
       ...sites.flatMap((s) => [s, destination(s, sub(order)), quote(s)?.client]),
-      ...order.lines.map((l) => itemName(book().items.get(l.code))),
+      ...order.lines.map((l) => itemName(l.article)),
       ...linked.flatMap((e) => [e.ref, e.document]),
     ].join(' ');
   function screen(key, title, desc, tools, body) {
@@ -288,7 +288,8 @@ const Purchases = (() => {
       'payables',
       'Factures fournisseurs',
       'Simulation de règlements HT. Les saisies n’effectuent aucun virement.',
-      action('purchases', 'Voir les commandes', '', 'folder'),
+      action('journals', 'Journaux d’essai', '', 'book') +
+        action('purchases', 'Voir les commandes', '', 'folder'),
       stats([
         ['Solde fournisseurs HT', due(bills.filter((b) => kind(b) === 'supplier'))],
         ['Solde sous-traitants HT', due(bills.filter((b) => kind(b) === 'subcontractor'))],
@@ -354,7 +355,7 @@ const Purchases = (() => {
         'Total HT',
       ],
       order.lines.map((l) => {
-        const item = book().items.get(l.code);
+        const item = l.article;
         return [
           esc(item.name) + help(item.code),
           l.site ? link('siteOpen', location(l.site), l.site) : esc(destination('', service)),
@@ -373,7 +374,7 @@ const Purchases = (() => {
     );
     const history = delivery.flatMap((e) =>
       e.lines.map((l) => {
-        const item = book().items.get(order.lines[l.index].code);
+        const item = order.lines[l.index].article;
         return [
           esc(e.ref) + help(e.document || 'Sans référence externe'),
           dateText(e.date),
@@ -785,7 +786,7 @@ const Purchases = (() => {
     const { order, op } = draft,
       returns = op === 'return';
     const line = order.lines[index],
-      item = book().items.get(line.code);
+      item = line.article;
     return (
       '<div class="buyAllocation" data-index="' +
       index +
@@ -1020,7 +1021,7 @@ const Purchases = (() => {
       totalHTCentimes: String(order.total),
       lignes: order.lines.map((l) => ({
         article: l.code,
-        unite: book().items.get(l.code).unit,
+        unite: l.article.unit,
         quantiteMilliemes: l.qty,
         prixNetUnitaireHTCentimes: l.price,
         destination: l.site || (sub(order) ? 'Frais généraux' : 'Dépôt central'),
@@ -1029,8 +1030,8 @@ const Purchases = (() => {
   }
   function printable(order) {
     const data = manifest(order);
-    const lines = data.lignes.map((l) => [
-      esc(l.article) + help(book().items.get(l.article).name),
+    const lines = data.lignes.map((l, index) => [
+      esc(l.article) + help(order.lines[index].article.name),
       esc(l.destination),
       esc(quantity(l.quantiteMilliemes, l.unite)),
       monetary(BigInt(l.prixNetUnitaireHTCentimes)),

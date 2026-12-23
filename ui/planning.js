@@ -43,7 +43,8 @@ const Planning = (() => {
         s &&
           typeof s === 'object' &&
           !Array.isArray(s) &&
-          Object.keys(s).length === fields.length &&
+          Object.keys(s).length === fields.length + (Object.hasOwn(s, 'meal') ? 1 : 0) &&
+          (!Object.hasOwn(s, 'meal') || typeof s.meal === 'boolean') &&
           fields.every((k) => Object.hasOwn(s, k)),
         'Intervention incomplète ou champ de planning inconnu.',
       );
@@ -126,6 +127,7 @@ const Planning = (() => {
   }
 
   let anchor,
+    sheetOpen = false,
     group = 'person',
     filter = '',
     editId = '';
@@ -142,7 +144,322 @@ const Planning = (() => {
     esc(title) +
     '</option>';
 
+  // CHA-006 / AVA-005 / MOB-002. La feuille et le CSV relisent les créneaux.
+  // Un panier est une variable à transmettre, sans barème de paie ni coût déduit ici.
+  const aggregate = () => ({ minutes: 0, done: 0, cost: 0n, meals: 0, days: new Set() });
+  function addHours(bucket, slot) {
+    bucket.minutes += slot.minutes;
+    if (slot.done) {
+      bucket.days.add(slot.date);
+      bucket.done += slot.minutes;
+      bucket.cost += cost(slot);
+      if (slot.meal) bucket.meals++;
+    }
+  }
+
+  function weekReport(slots, date, today) {
+    const days = week(date);
+    const entries = slots
+      .filter((s) => days.includes(s.date))
+      .sort((a, b) => personKey(a.person).localeCompare(personKey(b.person), 'fr') || byTime(a, b));
+    const people = new Map(),
+      total = aggregate(),
+      ready = [],
+      confirmed = [];
+    for (const s of entries) {
+      const key = personKey(s.person);
+      if (!people.has(key)) people.set(key, { ...aggregate(), person: s.person, tasks: new Map() });
+      const worker = people.get(key);
+      const taskKey = JSON.stringify([s.ref, personKey(s.task)]);
+      if (!worker.tasks.has(taskKey))
+        worker.tasks.set(taskKey, { ...aggregate(), ref: s.ref, task: s.task, slots: [] });
+      const task = worker.tasks.get(taskKey);
+      task.slots.push(s);
+      for (const bucket of [total, worker, task]) addHours(bucket, s);
+      if (s.done) confirmed.push(s);
+      else if (s.date <= today) ready.push(s);
+    }
+    return { start: days[0], end: days[6], total, people, ready, confirmed };
+  }
+
+  // Recontrôler le filtre et les dates avant de remplacer les prévisions. Aucun
+  // pointage n'est enregistré si une seule des lignes n'est plus disponible.
+  function confirmWeek(ops, date, today, ids, by = 'person', key = '') {
+    const { sites, slots } = ops;
+    const picked = new Set(ids);
+    check(
+      picked.size && picked.size === ids.length,
+      'Sélectionnez les interventions à pointer, une seule fois chacune.',
+    );
+    const { ready } = weekReport(visible(slots, by, key), date, today);
+    const active = new Set(sites.filter((s) => s.status === 'active').map((s) => s.ref));
+    const valid = new Set(ready.filter((s) => active.has(s.ref)).map((s) => s.id));
+    check(
+      ids.every((id) => valid.has(id)),
+      'Une intervention est hors période, masquée, future, fermée ou déjà pointée. Rouvrez la feuille.',
+    );
+    const next = slots.map((s) => (picked.has(s.id) ? { ...s, done: true } : s));
+    validate(next, sites);
+    return { sites, slots: next };
+  }
+
+  function payrollCsv(report, today) {
+    check(
+      report.confirmed.length,
+      'Cette semaine ne contient aucune heure pointée dans la sélection.',
+    );
+    check(
+      report.confirmed.every((s) => s.date <= today),
+      'Corrigez le pointage futur avant cet export.',
+    );
+    const cell = (value) => {
+      const s = String(value);
+      return (
+        '"' +
+        (/^[\s\u200B]*[=@+\-'\uFF1D\uFF20\uFF0B\uFF0D]/u.test(s) ? "'" : '') +
+        s.replace(/"/g, '""') +
+        '"'
+      );
+    };
+    const rows = [
+      [
+        'Semaine du',
+        'Identifiant',
+        'Salarié',
+        'Chantier',
+        'Tâche',
+        'Jour',
+        'Début',
+        'Fin',
+        'Minutes',
+        'Paniers',
+      ],
+      ...report.confirmed.map((s) => [
+        report.start,
+        s.id,
+        s.person,
+        s.ref,
+        s.task,
+        s.date,
+        s.time,
+        clock(end(s)),
+        s.minutes,
+        s.meal ? 1 : 0,
+      ]),
+    ];
+    return '\ufeff' + rows.map((row) => row.map(cell).join(';')).join('\r\n') + '\r\n';
+  }
+
+  const sheetReport = () => weekReport(visible(Sales.ops().slots, group, filter), anchor, day());
+  const baskets = (n) => n + ' panier' + (n === 1 ? '' : 's');
+  const workedDays = (n) => n + ' jour' + (n === 1 ? '' : 's');
+
+  function hoursSheet(report, closed) {
+    const { total, people, ready, confirmed } = report;
+    const workerBlocks = [...people]
+      .map(([key, worker]) => {
+        const tasks = [...worker.tasks.values()]
+          .map((task) => {
+            const lines = task.slots
+              .map((s) => {
+                const frozen = closed.has(s.ref);
+                const title =
+                  short(s.date) +
+                  ' · ' +
+                  s.time +
+                  '–' +
+                  clock(end(s)) +
+                  (s.meal ? ' · Panier' : '');
+                return btn(
+                  frozen ? 'siteOpen' : 'planEdit',
+                  title,
+                  s.done ? 'ok' : 'clock',
+                  'hourLine' + (s.done ? ' isDone' : ''),
+                  keyAttr(frozen ? s.ref : s.id) +
+                    ' aria-label="' +
+                    esc([s.person, task.task, title, s.done ? 'Pointé' : 'Prévu'].join(', ')) +
+                    '"',
+                );
+              })
+              .join('');
+            return (
+              '<div class="hourTask"><div><b>' +
+              esc(task.task) +
+              '</b><small>' +
+              esc(siteName(task.ref)) +
+              ' · ' +
+              esc(task.ref) +
+              '</small></div>' +
+              '<div class="hourEntries">' +
+              lines +
+              '</div><div class="hourBalance"><b>' +
+              hours(task.done) +
+              ' pointées</b><small>sur ' +
+              hours(task.minutes) +
+              '</small></div></div>'
+            );
+          })
+          .join('');
+        return (
+          '<section class="hourEmployee" data-person="' +
+          esc(key) +
+          '"><div class="hourHeader"><h3>' +
+          esc(worker.person) +
+          '</h3>' +
+          '<span>' +
+          workedDays(worker.days.size) +
+          ' · ' +
+          baskets(worker.meals) +
+          '</span><b>' +
+          hours(worker.done) +
+          ' / ' +
+          hours(worker.minutes) +
+          '</b></div>' +
+          tasks +
+          '</section>'
+        );
+      })
+      .join('');
+    return (
+      '<div id="planHours"><div class="hourToolbar"><div><h3>Feuilles d’heures</h3>' +
+      '<p>Seuls les créneaux pointés figurent dans le CSV de la semaine. Les filtres s’appliquent à la validation et à l’export.</p></div>' +
+      btn(
+        'planCsv',
+        'Exporter le CSV',
+        'download',
+        'planStep',
+        confirmed.length ? '' : 'disabled',
+      ) +
+      btn(
+        'planWeekReview',
+        'Pointer la semaine',
+        'ok',
+        'planPrimary',
+        ready.length ? '' : 'disabled',
+      ) +
+      '</div>' +
+      '<div id="hoursSummary" role="status"><span>Heures pointées <b>' +
+      hours(total.done) +
+      '</b></span>' +
+      '<span>À confirmer à ce jour <b>' +
+      hours(ready.reduce((n, s) => n + s.minutes, 0)) +
+      '</b></span>' +
+      '<span>Paniers pointés <b>' +
+      total.meals +
+      '</b></span>' +
+      '<span>Coût des heures <b>' +
+      priceText(total.cost) +
+      '</b></span></div>' +
+      (workerBlocks ||
+        '<p class="planEmpty">Aucune intervention sur cette semaine et cette sélection.</p>') +
+      '<p class="hourFoot">Simulation de préparation de paie. Un panier coché compte pour une unité, sans indemnité calculée. Le fichier reste local et contient une ligne par pointage.</p></div>'
+    );
+  }
+
+  function reviewWeek() {
+    const { ready, start, end: last } = sheetReport();
+    check(ready.length, 'Aucun créneau à confirmer sur cette période.');
+    const list = ready
+      .map(
+        (s) =>
+          '<label class="hourPick"><input type="checkbox" checked value="' +
+          esc(s.id) +
+          '"><span><b>' +
+          esc(s.person) +
+          ' · ' +
+          esc(s.task) +
+          '</b>' +
+          '<small>' +
+          esc(siteName(s.ref)) +
+          ' · ' +
+          short(s.date) +
+          ' · ' +
+          s.time +
+          '–' +
+          clock(end(s)) +
+          '</small></span>' +
+          '<span>' +
+          hours(s.minutes) +
+          (s.meal ? '<small>1 panier</small>' : '') +
+          '</span></label>',
+      )
+      .join('');
+    show(
+      'Pointer la semaine',
+      '<p>Du ' +
+        dateText(start) +
+        ' au ' +
+        dateText(last) +
+        '. Vérifiez les heures réalisées. Les créneaux futurs et les heures déjà pointées sont exclus.</p>' +
+        '<label class="hourToggle"><input id="hourCheck" type="checkbox" checked>Tout sélectionner</label>' +
+        '<div id="hourChecks">' +
+        list +
+        '</div><div id="planReview" role="status"></div><p id="planError" class="error" role="alert"></p>',
+      'planWeekSave',
+      'Confirmer le pointage',
+    );
+    modal.className = 'planDialog hourDialog';
+    const boxes = [...$('hourChecks').querySelectorAll('input')];
+    const review = () => {
+      const stats = aggregate();
+      let count = 0;
+      boxes.forEach((box, i) => {
+        if (box.checked) {
+          count++;
+          addHours(stats, { ...ready[i], done: true });
+        }
+      });
+      $('hourCheck').checked = count === boxes.length;
+      $('hourCheck').indeterminate = count > 0 && count < boxes.length;
+      $('planReview').textContent =
+        count +
+        ' sur ' +
+        boxes.length +
+        ' · ' +
+        hours(stats.minutes) +
+        ' · ' +
+        baskets(stats.meals) +
+        ' · ' +
+        priceText(stats.cost) +
+        ' à imputer';
+      $('planError').textContent = '';
+    };
+    $('hourCheck').onchange = (e) => {
+      boxes.forEach((box) => (box.checked = e.target.checked));
+      review();
+    };
+    $('hourChecks').onchange = review;
+    review();
+  }
+
+  function saveWeek() {
+    const ids = [...$('hourChecks').querySelectorAll('input')]
+      .filter((el) => el.checked)
+      .map((el) => el.value);
+    Sales.saveOps(confirmWeek(Sales.ops(), anchor, day(), ids, group, filter));
+    closePanel();
+    draw('planHoursView');
+    tell(
+      'Pointage enregistré pour ' +
+        ids.length +
+        ' intervention' +
+        (ids.length === 1 ? '' : 's') +
+        '.',
+    );
+  }
+
+  function downloadHours() {
+    const report = sheetReport();
+    const csv = payrollCsv(report, day());
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    link.download = 'BatiCraft-pointages-' + report.start + '.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  }
+
   function render(ref = '') {
+    sheetOpen = false;
     anchor = day();
     group = ref ? 'site' : 'person';
     filter = ref;
@@ -188,9 +505,10 @@ const Planning = (() => {
         s.person,
         siteName(s.ref),
         s.done ? 'Pointé' : 'Prévu',
+        ...(s.meal ? ['1 panier'] : []),
         title,
       ].join(', ');
-      const body = `<strong>${s.time} – ${clock(end(s))}</strong><b>${esc(s.task)}</b><span>${esc(other)}</span><small>${s.done ? 'Pointé' : 'Prévu'} · ${hours(s.minutes)}</small>`;
+      const body = `<strong>${s.time} – ${clock(end(s))}</strong><b>${esc(s.task)}</b><span>${esc(other)}</span><small>${s.done ? 'Pointé' : 'Prévu'} · ${hours(s.minutes)}${s.meal ? ' · Panier' : ''}</small>`;
       return `<button class="planCard ${s.done ? 'isDone' : ''}" data-act="${frozen ? 'siteOpen' : 'planEdit'}" ${keyAttr(frozen ? s.ref : s.id)}
         draggable="${!frozen}" title="${title}" aria-label="${esc(accessible)}">${body}</button>`;
     };
@@ -217,16 +535,20 @@ const Planning = (() => {
           return `<td class="${date === current ? 'isToday' : ''} ${matches.length ? '' : 'isEmpty'}" ${attrs}><span class="planMobileDay">${dayNames.get(date)}</span>${matches.map(card).join('')}${add}</td>`;
         })
         .join('');
-    const lines = sorted
-      .filter(([key]) => rows.has(key))
-      .map(([key, title]) => {
-        const list = rows.get(key),
-          weekTotal = totals(list, anchor).week;
-        const name =
-          group === 'person' ? esc(title) : btn('siteOpen', title, '', 'planLink', keyAttr(key));
-        return `<tr><th scope="row">${name}<small>Pointé · ${hours(weekTotal.done)} sur ${hours(weekTotal.minutes)}</small></th>${cells(key, list)}</tr>`;
-      })
-      .join('');
+    const lines = sheetOpen
+      ? ''
+      : sorted
+          .filter(([key]) => rows.has(key))
+          .map(([key, title]) => {
+            const list = rows.get(key),
+              weekTotal = totals(list, anchor).week;
+            const name =
+              group === 'person'
+                ? esc(title)
+                : btn('siteOpen', title, '', 'planLink', keyAttr(key));
+            return `<tr><th scope="row">${name}<small>Pointé · ${hours(weekTotal.done)} sur ${hours(weekTotal.minutes)}</small></th>${cells(key, list)}</tr>`;
+          })
+          .join('');
     const summary = (name, x) =>
       `<div class="planSummary"><strong>${esc(name)}</strong><span>Charge <b>${hours(x.minutes)}</b></span><span>Pointé <b>${hours(x.done)}</b></span><span>Coût pointé <b>${priceText(x.cost)}</b></span></div>`;
     Sales.openArea('planning', 'Planning');
@@ -239,12 +561,19 @@ const Planning = (() => {
         ${canAdd ? btn('planNew', 'Nouvelle intervention', 'plus', 'planPrimary') : btn('siteNew', 'Créer un chantier', 'plus', 'planPrimary')}
       </div>
       <div class="planSheet">
+        <div class="planViews">
+          ${btn('planGridView', 'Planning', 'calendar', 'planSwitch', 'aria-pressed="' + !sheetOpen + '"')}
+          ${btn('planHoursView', 'Feuilles d’heures', 'clock', 'planSwitch', 'aria-pressed="' + sheetOpen + '"')}
+        </div>
         <div class="planTools">
           <label>Date de référence<input id="planWeek" type="date" min="1000-01-01" max="9999-12-31" value="${anchor}"></label>
           <label>Regrouper par<select id="planGroup">${option('person', 'Salarié', group)}${option('site', 'Chantier', group)}</select></label>
           <label>${label}<select id="planFilter">${option('', group === 'person' ? 'Tous les salariés' : 'Tous les chantiers', filter)}${sorted.map(([key, n]) => option(key, n, filter)).join('')}</select></label>
         </div>
-        <div class="planSums" role="status">${summary('Semaine', sums.week)}${summary(display(anchor, { month: 'long', year: 'numeric' }), sums.month)}</div>
+        ${
+          sheetOpen
+            ? hoursSheet(weekReport(shown, anchor, current), closed)
+            : `<div class="planSums" role="status">${summary('Semaine', sums.week)}${summary(display(anchor, { month: 'long', year: 'numeric' }), sums.month)}</div>
         ${
           lines
             ? `<table class="planGrid" aria-label="Interventions par ${label.toLowerCase()} du ${period}">
@@ -253,6 +582,7 @@ const Planning = (() => {
             : `<div class="planEmpty">${icon('calendar')}<b>Aucune intervention cette semaine</b>
           <p>${!sites.length ? 'Créez un chantier depuis un devis pour commencer.' : canAdd ? 'Ajoutez une intervention ou sélectionnez une autre semaine.' : 'Ouvrez un chantier en cours ou modifiez les filtres.'}</p>
           ${filter ? btn('planClear', 'Effacer le filtre', '', 'planLink') : ''}</div>`
+        }`
         }
       </div>
       ${lines && canAdd ? '<p class="planHelp">Ouvrez une intervention pour la modifier ou pointer les heures. <span>Vous pouvez aussi la glisser vers une autre case.</span></p>' : ''}
@@ -342,9 +672,10 @@ const Planning = (() => {
         <label>Durée en minutes<input id="planMinutes" type="number" min="1" max="1440" step="1" required value="${slot.minutes || 420}"></label>
         <label>Coût horaire en €<input inputmode="decimal" id="planRate" required value="${rate}" maxlength="17"></label>
         <label class="full planCheck"><input id="planDone" type="checkbox" ${slot.done ? 'checked' : ''}>Pointer ces heures comme réalisées</label>
+        <label class="full planCheck"><input id="planMeal" type="checkbox" ${slot.meal ? 'checked' : ''}>Ajouter un panier au relevé de paie</label>
         <p id="planReview" class="full" role="status"></p>
         <p id="planError" class="full error" role="alert"></p>
-        ${editId ? `<div class="full planExtras">${btn('planCopy', 'Dupliquer au lendemain', 'copy', 'planLink')}${btn('planDelete', 'Supprimer', 'trash', 'danger')}</div>` : ''}
+        ${editId ? `<div class="full planExtras">${btn('planCopy', 'Dupliquer au lendemain', 'copy', 'planLink')}${btn('planCrew', 'Autre salarié', 'users', 'planLink')}${btn('planDelete', 'Supprimer', 'trash', 'danger')}</div>` : ''}
       </div>`,
       'planSave',
       'Enregistrer',
@@ -383,6 +714,7 @@ const Planning = (() => {
       minutes: $('planMinutes').valueAsNumber,
       rate: String(scaled($('planRate').value, 2)),
       done: $('planDone').checked,
+      ...($('planMeal').checked ? { meal: true } : {}),
     };
   }
   function nextId(slots) {
@@ -401,6 +733,7 @@ const Planning = (() => {
     );
     Sales.saveOps(next);
     if (!$('planWeek')) {
+      sheetOpen = false;
       group = 'person';
       filter = '';
       anchor = day();
@@ -441,6 +774,20 @@ const Planning = (() => {
           draw(k);
           break;
         }
+        case 'planGridView':
+        case 'planHoursView':
+          sheetOpen = k === 'planHoursView';
+          draw(k);
+          break;
+        case 'planWeekReview':
+          reviewWeek();
+          break;
+        case 'planWeekSave':
+          saveWeek();
+          break;
+        case 'planCsv':
+          downloadHours();
+          break;
         case 'planClear':
           filter = '';
           draw('planFilter');
@@ -464,9 +811,17 @@ const Planning = (() => {
           editor({ ref, person, date });
           break;
         }
+        case 'planCrew':
         case 'planCopy': {
           const s = draft();
           validate([s], Sales.ops().sites);
+          if (k === 'planCrew') {
+            editor(
+              { ...s, id: '', person: '', rate: null, done: false, meal: false },
+              'Même intervention, autre salarié',
+            );
+            break;
+          }
           const date = shift(s.date, 1);
           check(isDate(date), 'Le lendemain dépasse la limite du calendrier.');
           editor({ ...s, id: '', date, done: false }, 'Dupliquer l’intervention');
@@ -499,5 +854,17 @@ const Planning = (() => {
     }
     return true;
   }
-  return { validate, render, handle, week, totals, visible, replace, cost };
+  return {
+    validate,
+    render,
+    handle,
+    week,
+    totals,
+    visible,
+    replace,
+    cost,
+    weekReport,
+    confirmWeek,
+    payrollCsv,
+  };
 })();

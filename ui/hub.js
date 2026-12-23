@@ -233,7 +233,19 @@ const Hub = (() => {
       events,
       sites,
       slots,
-      purchases: Supply.example(today),
+      purchases: [
+        ...Supply.example(today),
+        ...[101, 102, 103].map((id) => ({
+          op: 'contact',
+          ref: 'TI-' + id,
+          source: 'EX-D' + id,
+          date: today,
+          billing: 'Bureau ' + id + ' · Reims',
+          delivery: 'Chantier ' + id + ' · ' + examples[id - 101][2],
+          rep: id === 102 ? 'Hugo Vidal' : 'Léa Martin',
+          custom: id === 102 ? 'LOT-CENTRE' : 'LOT-EST',
+        })),
+      ],
     };
   }
   function company() {
@@ -611,7 +623,8 @@ const Hub = (() => {
       heading(
         'Ventes par mois',
         'Ouvrez un mois pour retrouver les pièces et les encaissements associés.',
-        btn('dashboard', 'Tableau de bord', 'dashboard', 'btn'),
+        btn('journals', 'Journaux d’essai', 'book', 'btn') +
+          btn('dashboard', 'Tableau de bord', 'dashboard', 'btn'),
       ) +
         card(
           'Depuis la création du dossier',
@@ -648,7 +661,8 @@ const Hub = (() => {
       heading(
         'Répertoire clients',
         'Les devis sans code tiers restent séparés pour éviter les homonymes.',
-        btn('new', 'Nouveau devis', 'plus', 'btn primary'),
+        btn('contacts', 'Fiches et courriers', 'users', 'btn') +
+          btn('new', 'Nouveau devis', 'plus', 'btn primary'),
       ) +
         '<input type="search" id="hubCustomers" placeholder="Nom, lieu, devis ou code tiers" aria-label="Filtrer les clients"><div id="hubPeople"></div>',
     );
@@ -690,15 +704,21 @@ const Hub = (() => {
   function search() {
     const entries = [];
     const stock = Sales.supply();
-    for (const o of stock.orders.values())
+    for (const c of stock.contacts.values()) {
+      const q = getDoc(c.source);
       entries.push([
-        'buyOpen',
-        o.ref,
-        'Commande',
-        stock.vendors.get(o.vendor).name,
-        o.note,
-        o.source,
+        'contacts',
+        c.source,
+        'Fiche client',
+        q.client,
+        c.custom,
+        c.rep,
+        c.billing,
+        c.delivery,
       ]);
+    }
+    for (const o of stock.orders.values())
+      entries.push(['buyOpen', o.ref, 'Commande', o.supplier.name, o.note, o.source]);
     for (const a of stock.items.values())
       entries.push(['itemEdit', a.code, 'Article', a.name, a.family, a.vendor]);
     for (const v of stock.vendors.values())
