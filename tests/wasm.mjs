@@ -248,4 +248,30 @@ test("Facturation · bornes des montants en entrée sur chaque fonction", () => 
   }
 });
 
+test("France · délai supplétif et plafonds convenus sur une facture B2B privée", () => {
+  const { payment_deadline } = instance.exports;
+  assert.equal(payment_deadline(20260801, 20260730, 0), 20260829);
+  assert.equal(payment_deadline(20260801, 0, 1), 20260930);
+  assert.equal(payment_deadline(20260801, 0, 2), 20260930);
+  assert.equal(payment_deadline(20260801, 0, 3), 20261015);
+  assert.equal(payment_deadline(20260801, 0, 0), -1);
+  assert.equal(payment_deadline(20260229, 0, 1), -1);
+  assert.equal(payment_deadline(99991231, 0, 1), -1);
+  assert.equal(payment_deadline(20260801, 0, 4), -1);
+});
+
+test("France · anniversaire de réception et plafond indépendant des anciennes retenues", () => {
+  const { retention_limit, retention_release } = instance.exports;
+  assert.equal(retention_release(20261223), 20271223);
+  assert.equal(retention_release(20240229), 20250228);
+  assert.equal(retention_release(0), -1);
+  assert.equal(retention_limit(200000n), 10000n);
+  assert.equal(retention_limit(20735n), 1036n);
+  assert.equal(retention(20735n, 500), 1037n);
+  assert.equal(retention_limit(MAX), MAX / 20n);
+  assert.equal(retention_limit(MAX + 1n), -1n);
+  assert.equal(retention_limit(-1n), -1n);
+});
+
 import "./ledger.mjs";
+import "./france.mjs";

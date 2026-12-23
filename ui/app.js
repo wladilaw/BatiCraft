@@ -181,6 +181,7 @@ function valid(d) {
     Number.isFinite(Date.parse(d.date)) &&
     new Date(d.date).toISOString().slice(0, 10) === d.date &&
     ['terms', 'validity'].every((k) => d[k] === undefined || text(d[k])) &&
+    France.valid(d.france) &&
     text(d.notes, 1600) &&
     text(d.image, 900000) &&
     (!d.image || /^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/]+=*$/.test(d.image)) &&
@@ -319,6 +320,7 @@ function changeView(key) {
     .querySelectorAll('[data-view]')
     .forEach((el) => el.setAttribute('aria-pressed', el.dataset.view === key));
   if (key === 'head') headerForm();
+  if (key === 'france') France.editor(doc, Sales.locked());
   if (key === 'foot') $('statement').innerHTML = recapHTML();
   Sales.refreshLock();
 }
@@ -340,6 +342,7 @@ function headerForm() {
   };
 }
 function commitHeader() {
+  if (view === 'france' && !Sales.locked()) return France.apply();
   if (view !== 'head' || Sales.locked()) return true;
   const vals = [
     'reference',
@@ -425,11 +428,18 @@ function rowBlock(r, a, b, g) {
     '</select>' +
     input('price', 'Prix HT') +
     input('disc', 'Remise en %', 'taxcol') +
-    '<select class="taxcol" ' +
-    attr('tax', 'TVA') +
-    '>' +
-    options(vat, r.tax, ' %') +
-    '</select><div class="amount" id="amount' +
+    (France.exempt(doc)
+      ? '<div class="taxcol fr-rate" title="' +
+        esc(France.vatNote(doc, doc.date)) +
+        '">' +
+        (doc.france.vat === 'reverse' ? 'Autoliq.' : 'Franch.') +
+        '</div>'
+      : '<select class="taxcol" ' +
+        attr('tax', 'TVA') +
+        '>' +
+        options(vat, r.tax, ' %') +
+        '</select>') +
+    '<div class="amount" id="amount' +
     amountId +
     '"></div>' +
     btn('menu', '', 'more', 'mini', 'aria-label="Actions ligne ' + number + '"') +
@@ -566,7 +576,7 @@ function calculate() {
       const q = scaled(r.q, 3),
         p = scaled(r.price, 2),
         disc = scaled(r.disc, 2),
-        tax = scaled(r.tax, 2),
+        tax = scaled(France.tax(doc, r), 2),
         opt = g.option || r.option;
       anyOptions ||= opt;
       const net = wasm.add(q, p, disc, tax, Number(opt));
@@ -602,9 +612,17 @@ function calculate() {
   const html = issue
     ? '<p class="error">' + esc(issue) + '</p>'
     : pair('Total HT', totals[0][0]) +
-      pair('TVA', totals[0][1]) +
-      pair('Total TTC', totals[0][2], 'grand') +
-      (anyOptions ? pair('Options hors total TTC', totals[1][2], 'extra') : '');
+      (France.exempt(doc)
+        ? '<span>' + esc(France.vatLabel(doc, '')) + '</span>'
+        : pair('TVA', totals[0][1])) +
+      pair(France.exempt(doc) ? 'Total à payer' : 'Total TTC', totals[0][2], 'grand') +
+      (anyOptions
+        ? pair(
+            France.exempt(doc) ? 'Options hors total' : 'Options hors total TTC',
+            totals[1][2],
+            'extra',
+          )
+        : '');
   $('summary').innerHTML = html;
   lastResult = { issue, html, priceRows, totals };
   summaryCosts();
@@ -692,6 +710,7 @@ function recapHTML() {
   );
 }
 function vatBreakdown() {
+  if (France.exempt(doc)) return '<p>' + esc(France.vatNote(doc, doc.date)) + '</p>';
   // Même agrégation par taux que le moteur, à partir des nets de ligne arrondis.
   const bases = new Map();
   doc.groups.forEach((g, a) =>
@@ -739,7 +758,7 @@ function pricing(a, b) {
       scaled(r.q, 3),
       scaled(patch.price, 2),
       scaled(r.disc, 2),
-      scaled(r.tax, 2),
+      scaled(France.tax(doc, r), 2),
       0,
     );
     const partial = costKeys.some((k) => !patch[k]);
@@ -1116,8 +1135,8 @@ function sheet() {
             '</td><td>' +
             esc(r.disc) +
             ' %</td><td>' +
-            esc(r.tax) +
-            ' %</td><td>' +
+            esc(France.vatLabel(doc, r.tax)) +
+            '</td><td>' +
             priceText(priceRows[a][b]) +
             '</td></tr>',
       )
@@ -1142,6 +1161,7 @@ function sheet() {
     (doc.groups.some((g) => g.rows.some((r) => r.hidden))
       ? '<p><small>Certaines lignes sont masquées. Les totaux tiennent compte de tous les postes retenus.</small></p>'
       : '') +
+    France.paper(doc) +
     (doc.terms ? '<p>Règlement · ' + esc(doc.terms) + '</p>' : '') +
     (doc.validity ? '<p>Validité · ' + esc(doc.validity) + '</p>' : '') +
     '<div class="printTotals">' +
@@ -1167,9 +1187,12 @@ function preview() {
   show('Aperçu du devis', sheet(), 'print', 'Imprimer / PDF', true);
 }
 function save() {
-  const blob = new Blob([JSON.stringify({ format: 'BatiCraft/1', doc })], {
-    type: 'application/json',
-  });
+  const blob = new Blob(
+    [JSON.stringify({ format: doc.france ? 'BatiCraft/2' : 'BatiCraft/1', doc })],
+    {
+      type: 'application/json',
+    },
+  );
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = doc.ref.replace(/[^A-Za-z0-9._-]/g, '-') + '.json';
@@ -1289,6 +1312,8 @@ function act(k, el) {
   if (Sales.handle(k, el)) return;
   if (Sales.protect(k)) return tell('Ce devis est verrouillé. Dupliquez-le pour le modifier.');
   switch (k) {
+    case 'frApply':
+      return changeView('lines');
     case 'tab':
       return changeView(el.dataset.view);
     case 'copyQuote':
@@ -1576,7 +1601,7 @@ function act(k, el) {
     case 'help':
       show(
         'Travailler avec BatiCraft',
-        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Le bouton Dossier sauvegarde les devis et le journal complet. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p><p>Le navigateur tente une sauvegarde locale. Exportez régulièrement un fichier JSON pour conserver le devis. Les données restent sur votre appareil, en clair. Cette version est réservée aux essais sur données fictives.</p>',
+        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Le bouton Dossier sauvegarde les devis et le journal complet. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p><p>Le navigateur tente une sauvegarde locale. Exportez régulièrement un fichier JSON pour conserver le devis. Les données restent sur votre appareil, en clair. Cette version est réservée aux essais sur données fictives.</p>',
       );
       return;
     default:
@@ -1740,7 +1765,12 @@ $('loadfile').onchange = async (e) => {
     if (file.size > 30000000) throw Error('Dossier limité à 30 Mo.');
     const data = JSON.parse(await file.text());
     if (Sales.inspectArchive(data)) return;
-    if (file.size > 6000000 || data.format !== 'BatiCraft/1' || !valid(data.doc)) throw Error();
+    if (
+      file.size > 6000000 ||
+      !valid(data.doc) ||
+      data.format !== (data.doc.france ? 'BatiCraft/2' : 'BatiCraft/1')
+    )
+      throw Error();
     if (docs.some((x) => x.ref === data.doc.ref)) data.doc.ref = nextRef();
     useDoc(data.doc);
     tell('Devis importé · ' + doc.ref);

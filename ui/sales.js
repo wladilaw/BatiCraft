@@ -10,7 +10,8 @@ const Sales = (() => {
     restore;
   const standardFormat = 'BatiCraft/Dossier-2';
   const retainedFormat = 'BatiCraft/Dossier-3';
-  const formats = [standardFormat, retainedFormat];
+  const frenchFormat = 'BatiCraft/Dossier-4';
+  const formats = [standardFormat, retainedFormat, frenchFormat];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
     btn(act, label, pic, cls, 'data-key="' + esc(ref) + '"');
@@ -71,14 +72,18 @@ const Sales = (() => {
     '<div class="pair ' + cls + '"><span>' + esc(label) + '</span><b>' + monetary(n) + '</b></div>';
   const tag = (label, cls = '') => '<span class="saleTag ' + cls + '">' + esc(label) + '</span>';
   const dueLabel = (d) =>
-    dateText(d.date) + (d.retained ? '<br><small>Retenue de garantie</small>' : '');
+    dateText(d.date) +
+    (d.retained
+      ? '<br><small>Retenue de garantie' + (d.pending ? ' · à confirmer' : '') + '</small>'
+      : '');
+  const late = (d) => d.balance > 0n && !d.pending && d.date < day();
   function status(inv) {
     if (inv.voided) return tag('Annulée');
     if (inv.kind === 'reversal') return tag('Contrepassé');
     if (inv.kind === 'credit')
       return inv.balance ? tag('Disponible', 'partial') : tag('Imputé', 'ok');
     if (!inv.balance) return tag('Soldée', 'ok');
-    if (inv.dues.some((d) => d.balance && d.date < day())) return tag('En retard', 'late');
+    if (inv.dues.some(late)) return tag('En retard', 'late');
     if (inv.retained && inv.dues.every((d) => d.retained || !d.balance))
       return tag('Retenue seule');
     return inv.paid ? tag('Partielle', 'partial') : tag('À régler');
@@ -94,7 +99,9 @@ const Sales = (() => {
   function partyOf(q) {
     const chain = book.chains.get(q.ref);
     if (chain) return chain.party;
-    const same = [...book.accounts].filter(([, name]) => name === q.client.trim());
+    const same = [...book.accounts].filter(
+      ([key, name]) => name === q.client.trim() && book.identities.get(key) === France.identity(q),
+    );
     if (same.length === 1) return same[0][0];
     let n = 1;
     while (book.accounts.has('CL' + String(n).padStart(4, '0'))) n++;
@@ -105,6 +112,10 @@ const Sales = (() => {
     check(Array.isArray(data) || formats.includes(data.format));
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
+    check(
+      !rows.some((q) => q.france) || data.format === frenchFormat,
+      'Ces mentions nécessitent un dossier de version 4.',
+    );
     const parsed = replay(wasm, rows, log);
     check(
       data.format !== standardFormat || !includesRetention(log),
@@ -120,7 +131,11 @@ const Sales = (() => {
   }
   function serialize() {
     // Un lecteur antérieur doit refuser le dossier plutôt qu'ignorer l'échéance différée.
-    const format = includesRetention(events) ? retainedFormat : standardFormat;
+    const format = docs.some((q) => q.france)
+      ? frenchFormat
+      : includesRetention(events)
+        ? retainedFormat
+        : standardFormat;
     return JSON.stringify({ format, docs, events });
   }
   function backup() {
@@ -383,6 +398,7 @@ const Sales = (() => {
                     )
                   : '')
               : '') +
+            France.saleFields(q) +
             inp('firstDue', 'Première échéance', $('saleDate').value, 'date') +
             menu(
               'dueCount',
@@ -391,14 +407,19 @@ const Sales = (() => {
               '1',
             ) +
             money('retentionRate', 'Retenue de garantie (% du TTC)', '0') +
-            inp('retentionDate', 'Date de libération', '', 'date', 'disabled');
+            inp('retentionDate', 'Libération prévisionnelle', '', 'date', 'disabled');
       if ($('retentionDate')) suggestRelease();
+      France.suggest('saleKind');
       if ($('policy') && chain?.policy) $('policy').disabled = true;
       updateSale();
     };
     function suggestRelease() {
       const field = $('retentionDate');
       if (!field || field.dataset.manual) return;
+      if (q.france) {
+        field.value = '';
+        return;
+      }
       const date = $('saleDate').value;
       field.value = isDate(date) && date < '9999-01-01' ? SalesBook.month(date, 12) : '';
     }
@@ -411,6 +432,7 @@ const Sales = (() => {
         $('retentionDate').disabled = scaled(e.target.value, 2) <= 0n;
       if (e.target.id === 'saleDate' && $('firstDue') && $('firstDue').value < e.target.value)
         $('firstDue').value = e.target.value;
+      France.suggest(e.target.id);
       updateSale();
     };
     draw();
@@ -441,6 +463,21 @@ const Sales = (() => {
       rate >= 0n && rate <= 10000n,
       'Saisissez un taux de retenue de 0 à 100 % avec deux décimales au maximum.',
     );
+    if (activeQuote.france) {
+      check(
+        rate <= 500n,
+        'Marchés privés concernés · la retenue contractuelle ne peut pas dépasser 5 %.',
+      );
+      e.france = France.saleValues();
+      check(
+        !e.france.reception || e.france.reception <= day(),
+        'Une réception effective ne peut pas être future. Saisissez plutôt la date prévisionnelle de libération.',
+      );
+      if (rate && !e.france.reception && !$('retentionDate').value)
+        throw Error(
+          'Indiquez la réception effective ou une date prévisionnelle de libération, à confirmer.',
+        );
+    }
     if (rate) e.retention = { bp: Number(rate), date: $('retentionDate').value };
     return { ...e, count: +$('dueCount').value, first: $('firstDue').value };
   }
@@ -453,8 +490,10 @@ const Sales = (() => {
       $('saleReview').innerHTML =
         '<div class="billReview">' +
         line('Montant HT', inv.ht) +
-        line('TVA', inv.vat) +
-        line('Total TTC', inv.gross) +
+        (France.exempt(inv.quote)
+          ? '<span>' + esc(France.vatNote(inv.quote, inv.date)) + '</span>'
+          : line('TVA', inv.vat)) +
+        line(France.exempt(inv.quote) ? 'Total sans TVA facturée' : 'Total TTC', inv.gross) +
         (inv.kind === 'deposit'
           ? line('Encaissé', inv.paid)
           : line('Acomptes déduits', inv.deposit) +
@@ -472,7 +511,17 @@ const Sales = (() => {
                 monetary(d.amount),
               ]),
             )
-          : '');
+          : '') +
+        (inv.retained && inv.dues.some((d) => d.pending)
+          ? '<p class="notice">Retenue à confirmer · date indicative, hors relance. Vérifiez la réception des travaux et les éventuelles oppositions.</p>'
+          : '') +
+        (inv.quote.france
+          ? '<details class="fr-preflight"><summary>Contrôle France · ' +
+            France.review(inv.quote, inv).errors.length +
+            ' point(s) à vérifier</summary>' +
+            France.report(inv.quote, inv) +
+            '</details>'
+          : '<small>Simulation libre. Pour préparer les contrôles français, renseignez « Mentions France » sur le devis.</small>');
     } catch (err) {
       msg('salesError', err);
     }
@@ -727,7 +776,7 @@ const Sales = (() => {
               (state === 'paid'
                 ? !d.balance
                 : d.balance > 0n &&
-                  (state !== 'late' || d.date < day()) &&
+                  (state !== 'late' || late(d)) &&
                   (state !== 'retained' || d.retained))),
         );
         html = data(
@@ -756,9 +805,11 @@ const Sales = (() => {
               monetary(d.balance),
               !d.balance
                 ? tag('Soldée', 'ok')
-                : d.date < day()
-                  ? tag('En retard', 'late')
-                  : tag('Ouverte'),
+                : d.pending
+                  ? tag('À confirmer', 'partial')
+                  : late(d)
+                    ? tag('En retard', 'late')
+                    : tag('Ouverte'),
               d.balance ? link(d.id, 'payDue', 'Régler') : '',
             ];
           }),
@@ -768,10 +819,7 @@ const Sales = (() => {
           (state === 'late' ? '<small>Sélection pour relance · aucun message envoyé</small>' : '') +
           total(
             'En retard',
-            sum(
-              list.filter((d) => d.date < day()),
-              (d) => d.balance,
-            ),
+            sum(list.filter(late), (d) => d.balance),
           ) +
           total(
             'Reste dû',
@@ -804,6 +852,7 @@ const Sales = (() => {
     const tools =
       action('invoices', 'Liste des factures', '', 'btn', 'folder') +
       action('sourceQuote', 'Devis ' + q.ref, ref) +
+      action('frCheck', 'Contrôle France', ref) +
       action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
       (retentionDue && retentionDue.balance === inv.balance
         ? action('payDue', 'Régler la retenue', retentionDue.id, 'btn primary')
@@ -866,6 +915,7 @@ const Sales = (() => {
             ['Motif', esc(inv.reason || '—')],
           ],
         ) +
+        France.paper(q, inv) +
         '<p>Pièce de simulation figée après validation. Vous pouvez modifier une copie du devis.</p>';
     if (tab === 'lines')
       content =
@@ -879,7 +929,7 @@ const Sales = (() => {
             esc(r.unit),
             esc(r.price),
             esc(r.disc),
-            esc(r.tax) + ' %',
+            esc(France.vatLabel(q, r.tax)),
             monetary(r.net),
           ]),
           esc(inv.label) + ' · ' + monetary(inv.gross),
@@ -889,15 +939,17 @@ const Sales = (() => {
       content =
         note +
         '<div class="billColumns"><div><h3>Ventilation de TVA</h3>' +
-        grid(
-          ['Taux', 'Base HT', 'TVA', 'Total TTC'],
-          inv.taxes.map((t) => [
-            esc(t.rate) + ' %',
-            monetary(t.ht),
-            monetary(t.vat),
-            monetary(t.ttc),
-          ]),
-        ) +
+        (France.exempt(q)
+          ? '<p>' + esc(France.vatNote(q, inv.date)) + '</p>'
+          : grid(
+              ['Taux', 'Base HT', 'TVA', 'Total TTC'],
+              inv.taxes.map((t) => [
+                esc(t.rate) + ' %',
+                monetary(t.ht),
+                monetary(t.vat),
+                monetary(t.ttc),
+              ]),
+            )) +
         (inv.advances.length
           ? '<h3>Acomptes associés</h3>' +
             inv.advances.map((a) => link(a.ref) + ' · ' + monetary(a.amount)).join('<br>')
@@ -906,14 +958,31 @@ const Sales = (() => {
           ? '<p>Pièce d’origine ' + link(inv.source) + ' · ' + esc(inv.reason) + '</p>'
           : '') +
         (schedule ? '<h3>Échéancier</h3>' + schedule : '') +
+        (retentionDue && inv.france
+          ? '<p>' + action('frReceipt', 'Suivre la retenue', ref) + '</p>'
+          : '') +
+        (inv.followup
+          ? grid(
+              ['Suivi', 'Ancienne date', 'Nouvelle date', 'État', 'Motif'],
+              inv.followup.map((x) => [
+                dateText(x.date),
+                dateText(x.prev),
+                dateText(x.release),
+                x.opposed ? 'Opposition' : 'Réception déclarée',
+                esc(x.reason),
+              ]),
+            )
+          : '') +
         '</div><div class="balanceBox"><h3>' +
         esc(inv.label) +
         ' · ' +
         dateText(inv.date) +
         '</h3>' +
         line('Total HT', inv.ht) +
-        line('TVA', inv.vat) +
-        line('Total TTC', inv.gross) +
+        (France.exempt(inv.quote)
+          ? '<span>' + esc(France.vatNote(inv.quote, inv.date)) + '</span>'
+          : line('TVA', inv.vat)) +
+        line(France.exempt(inv.quote) ? 'Total sans TVA facturée' : 'Total TTC', inv.gross) +
         (credit
           ? line('Imputé', inv.paid)
           : inv.voided || inv.kind === 'reversal'
@@ -980,7 +1049,7 @@ const Sales = (() => {
         inp('payMemo', 'Référence ou commentaire') +
         '<div id="creditBox"></div></div><div class="topline"><h3>Échéances non soldées</h3><div class="spacer"></div>' +
         action('allocate', 'Répartir le montant') +
-        '</div><div id="payRows"></div><div id="paySummary" class="billReview"></div><small>La répartition automatique suit la date d’échéance. Une retenue future doit être choisie explicitement. Les affectations restent modifiables.</small>',
+        '</div><div id="payRows"></div><div id="paySummary" class="billReview"></div><small>La répartition automatique suit la date d’échéance. Les retenues futures ou à confirmer nécessitent une sélection explicite. Les affectations restent modifiables.</small>',
       'confirmPay',
       'Valider le règlement',
     );
@@ -1068,7 +1137,7 @@ const Sales = (() => {
   }
   function inTarget(d) {
     if (draft.id) return d.id === draft.id;
-    if (d.retained && d.date > $('payDate').value) return false;
+    if (d.retained && (d.pending || d.date > $('payDate').value)) return false;
     return !draft.ref || d.invoice === draft.ref;
   }
   function allocate() {
@@ -1298,6 +1367,57 @@ const Sales = (() => {
         case 'billTab':
           detail(selected, key);
           break;
+        case 'frReceipt': {
+          const inv = book.papers.get(key);
+          dialog(
+            'Suivi de la retenue · ' + inv.ref,
+            '<div class="saleFields">' +
+              inp('fr-actual', 'Date effective de réception', inv.france.reception, 'date') +
+              menu(
+                'fr-hold',
+                'Opposition notifiée',
+                [
+                  ['unknown', 'À préciser'],
+                  ['yes', 'Oui'],
+                  ['no', 'Non ou levée'],
+                ],
+                inv.france.opposed ? 'yes' : 'unknown',
+              ) +
+              inp('fr-reason', 'Motif du suivi') +
+              '</div><p id="fr-marker" class="notice"></p><p>Le suivi ne déclenche aucun versement. En cas d’opposition, la retenue reste hors relance.</p>',
+            'frRecord',
+            'Enregistrer le suivi',
+          );
+          const mark = () => {
+            const date = France.release(wasm, $('fr-actual').value);
+            $('fr-marker').textContent = date
+              ? 'Anniversaire de réception · ' + dateText(date)
+              : 'Renseignez la réception des travaux.';
+          };
+          $('fr-actual').oninput = mark;
+          mark();
+          break;
+        }
+        case 'frRecord': {
+          const current = selected;
+          check($('fr-hold').value !== 'unknown', 'Précisez la situation de l’opposition.');
+          commit({
+            op: 'reception',
+            source: current,
+            ref: next('RE'),
+            date: day(),
+            reception: $('fr-actual').value,
+            opposed: $('fr-hold').value === 'yes',
+            reason: $('fr-reason').value.trim(),
+          });
+          detail(current);
+          break;
+        }
+        case 'frCheck': {
+          const inv = book.papers.get(key);
+          show('Contrôle France · ' + inv.ref, France.report(inv.quote, inv));
+          break;
+        }
         case 'invoicePreview':
           show(
             'Aperçu de la simulation',

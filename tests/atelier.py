@@ -1,6 +1,6 @@
 """Parcours utilisateur sur le fichier livré, sans serveur ni données réelles."""
 import base64
-from datetime import date
+from datetime import date, datetime, timezone
 import json
 from pathlib import Path
 import tempfile
@@ -337,7 +337,11 @@ def check(browser):
     loc('#payAmount').fill('207,35')
     assert guarantee.input_value() == '0,00'
     loc('#payDate').fill(release.isoformat())
+    # Sans réception effective cette date reste prévisionnelle, même à son terme.
+    assert guarantee.input_value() == '0,00'
+    guarantee.fill('10,37')
     assert guarantee.input_value() == '10,37'
+    loc('#payAmount').fill('196,98')
     loc('#payDate').fill(issued.isoformat())
     assert guarantee.input_value() == '0,00'
     loc('#payCashed').fill(issued.isoformat())
@@ -373,10 +377,164 @@ def check(browser):
         balance('10,37')
         check_retention()
 
+    check_france(browser, errors, requests)
     assert not errors, errors
     assert not requests, requests
     context.close()
     print("Parcours hors ligne validé", browser.browser_type.name)
+
+
+def check_france(browser, errors, requests):
+    """FAC-009 et EDI-006 sur une copie neuve, sans service de transmission."""
+    with browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024}) as ctx:
+        ctx.on('request', lambda r: requests.append(r.url) if r.url.startswith('http') else None)
+        page = ctx.new_page()
+        page.on('pageerror', lambda exc: errors.append(str(exc)))
+        page.set_default_timeout(5000)
+        page.clock.set_fixed_time(datetime(2026, 12, 14, 12, tzinfo=timezone.utc))
+        page.goto(URL)
+        loc = page.locator
+
+        def compact(selector):
+            return ''.join(loc(selector).inner_text().split())
+
+        def set_vat(mode):
+            loc('#fr-vat').select_option(value=mode)
+            if mode == 'reverse':
+                loc('#fr-subcontract').check()
+            loc('[data-view=lines]').click()
+
+        assert compact('#summary .grand b') == '5619,02€'
+        loc('[data-view=france]').click()
+        loc('#fr-kind').select_option(value='pro')
+        # Identifiants de test. L’adresse de l’émetteur manque volontairement.
+        loc('#fr-sellerId').fill('000123455')
+        loc('#fr-sellerVat').fill('FR31000123455')
+        loc('#fr-sellerAddress').fill('')
+        loc('#fr-buyerId').fill('000987651')
+        loc('#fr-buyerVat').fill('FR03000987651')
+        loc('#fr-buyerAddress').fill('1 rue de la Démonstration, 51100 Reims')
+        set_vat('reverse')
+        assert compact('#summary .grand b') == '5108,20€'
+        loc('#quoteCommands [data-act=preview]').click()
+        assert 'Autoliquidation' in loc('#modal .page').inner_text()
+        loc('#modal [data-act=close]').first.click()
+
+        # Les taux des lignes doivent pouvoir être rétablis sans ressaisie.
+        loc('[data-view=france]').click()
+        set_vat('normal')
+        assert compact('#summary .grand b') == '5619,02€'
+        loc('[data-view=france]').click()
+        set_vat('reverse')
+        loc('#quoteCommands [data-act=transferQuote]').click()
+        loc('#saleDate').fill('2026-12-23')
+        loc('#fr-performed').fill('2026-12-14')
+        # Les deux variantes « 45 jours fin de mois » donnent des dates distinctes.
+        for mode, due in [('1', '2027-02-21'), ('2', '2027-02-28'),
+                          ('3', '2027-02-14'), ('0', '2027-01-13')]:
+            loc('#fr-delay').select_option(value=mode)
+            actual = loc('#firstDue').input_value()
+            assert actual == due, (mode, actual, due)
+        loc('#modal [data-act=confirmSale]').click()
+        assert compact('#sales #invoiceBalance') == '5108,20€'
+        loc('#sales [data-act=frCheck]').click()
+        result = loc('#modal #frResult').inner_text().lower()
+        assert 'bloquée' in result, result
+        loc('#modal [data-act=close]').first.click()
+        loc('#sales [data-act=invoicePreview]').click()
+        preview = compact('#modal .page')
+        assert 'Autoliquidation' in preview and '40€' in preview, preview
+        loc('#modal [data-act=close]').first.click()
+
+        # La copie destinée à un particulier ne reprend pas les règles B2B.
+        loc('#sales [data-act=sourceQuote]').click()
+        loc('#side [data-act=copyQuote]').click()
+        loc('[data-view=france]').click()
+        loc('#fr-kind').select_option(value='person')
+        assert loc('#fr-vat').input_value() != 'reverse'
+        assert loc('#fr-vat option[value=reverse]:enabled').count() == 0
+        set_vat('franchise')
+        assert compact('#summary .grand b') == '5108,20€'
+        loc('#quoteCommands [data-act=transferQuote]').click()
+        assert loc('#modal #fr-delay').count() == 0
+        loc('#fr-performed').fill('2026-12-14')
+
+        # Une retenue excessive bloque la pièce sans figer la copie.
+        loc('#retentionRate').fill('6')
+        confirm = loc('#modal [data-act=confirmSale]')
+        if confirm.is_enabled():
+            confirm.click()
+        assert loc('#modal #retentionRate').is_visible()
+        assert confirm.is_disabled() or loc('#salesError').inner_text().strip()
+        loc('#retentionRate').fill('0')
+        confirm.click()
+        assert compact('#sales #invoiceBalance') == '5108,20€'
+        loc('#sales [data-act=invoicePreview]').click()
+        preview = compact('#modal .page')
+        assert '293B' in preview and 'Autoliquidation' not in preview, preview
+        assert '40€' not in preview and '40,00€' not in preview, preview
+        loc('#modal [data-act=close]').first.click()
+
+        # La réception fixe la date indicative. Une opposition exclut la retenue des relances.
+        loc('#sales [data-act=sourceQuote]').click()
+        loc('#side [data-act=copyQuote]').click()
+        loc('#quoteCommands [data-act=transferQuote]').click()
+        ref = loc('#saleRef').input_value()
+        loc('#fr-performed').fill('2026-12-10')
+        loc('#retentionRate').fill('5')
+        loc('#fr-reception').fill('2026-12-10')
+        assert loc('#retentionDate').input_value() == '2027-12-10'
+        loc('#fr-opposed').check()
+        confirm.click()
+        row = loc('#sales tr').filter(has_text='Retenue de garantie')
+        assert 'à confirmer' in row.inner_text().lower()
+        assert '10/12/2027' in row.inner_text() and '255,41' in row.inner_text()
+
+        with page.expect_download() as exported:
+            loc('#side [data-act=backup]').click()
+        data = json.loads(exported.value.path().read_bytes())
+        assert data['format'] == 'BatiCraft/Dossier-4'
+        assert [e['op'] for e in data['events']] == ['invoice'] * 3
+        assert data['events'][-1]['france']['opposed'] is True
+        assert data['events'][-1]['retention']['date'] == '2027-12-10'
+        refs = {e['ref'] for e in data['events']}
+        assert len(refs) == 3 and ref in refs
+
+        page.reload()
+        loc('#summary .grand').wait_for()
+        # Retirer le marqueur de version 4 ne doit pas rendre le dossier importable en version 3.
+        loc('#loadfile').set_input_files({
+            'name': 'ancien-format.json', 'mimeType': 'application/json',
+            'buffer': json.dumps({**data, 'format': 'BatiCraft/Dossier-3'}).encode(),
+        })
+        loc('#toast').filter(has_text='Fichier invalide').wait_for()
+        assert not loc('#modal').is_visible()
+        loc('#side [data-act=invoices]').click()
+        assert set(loc('#sales [data-act=invoiceRow]').all_text_contents()) == refs
+        loc(f'#sales [data-act=invoiceRow][data-key="{ref}"]').click()
+        assert 'à confirmer' in row.inner_text().lower()
+        assert compact('#sales #invoiceBalance') == '5108,20€'
+
+        page.clock.set_fixed_time(datetime(2027, 12, 11, 12, tzinfo=timezone.utc))
+        loc('#side [data-act=deadlines]').click()
+        assert 'à confirmer' in row.inner_text().lower()
+        loc('#sales [data-act=late]').click()
+        assert row.count() == 0
+        # Le terme ordinaire de la même facture reste bien dans la sélection.
+        assert loc(f'#sales [data-act=payDue][data-key="{ref}#1"]').count() == 1
+        assert loc(f'#sales [data-act=payDue][data-key="{ref}#RG"]').count() == 0
+
+        # La levée explicite, tracée, rend la retenue échue de nouveau sélectionnable.
+        loc('#side [data-act=invoices]').click()
+        loc(f'#sales [data-act=invoiceRow][data-key="{ref}"]').click()
+        loc('#sales [data-act=frReceipt]').click()
+        loc('#fr-hold').select_option(value='no')
+        loc('#fr-reason').fill('Levée fictive')
+        loc('#modal [data-act=frRecord]').click()
+        assert 'Levée fictive' in loc('#sales').inner_text()
+        loc('#side [data-act=deadlines]').click()
+        loc('#sales [data-act=late]').click()
+        assert loc(f'#sales [data-act=payDue][data-key="{ref}#RG"]').count() == 1
 
 
 if __name__ == '__main__':

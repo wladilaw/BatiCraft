@@ -1,6 +1,7 @@
 // Les lignes et les ventilations sont celles de la pièce, jamais celles du devis source.
 function invoiceSheet(inv) {
   const quote = inv.quote;
+  const noVat = France.exempt(quote);
   const progress = inv.kind === 'progress';
   const credit = inv.kind === 'credit';
   const reversal = inv.kind === 'reversal';
@@ -33,7 +34,7 @@ function invoiceSheet(inv) {
       <td>${text(r.name)}${r.ref ? `<small>${text(r.ref)}</small>` : ''}</td>
       <td>${text(r.q)}${r.unit ? ' ' + text(r.unit) : ''}</td>
       <td>${unitPrice(r.price)}</td><td>${percent(r.disc)}</td>
-      <td>${percent(r.tax)}</td><td><b>${money(r.net)}</b></td></tr>`;
+      <td>${noVat ? text(France.vatLabel(quote,r.tax)) : percent(r.tax)}</td><td><b>${money(r.net)}</b></td></tr>`;
   }).join('');
   const details = rows
     ? `<table class="bp-lines">
@@ -50,8 +51,8 @@ function invoiceSheet(inv) {
     `<div class="${emphasis}"><dt>${esc(label)}</dt><dd>${money(amount)}</dd></div>`;
   const summary = [
     line('Total HT', inv.ht),
-    line('TVA', inv.vat),
-    line(credit || reversal ? 'TTC à créditer' : 'Total TTC', inv.gross, 'bp-strong'),
+    ...(noVat ? [] : [line('TVA', inv.vat)]),
+    line(credit || reversal ? (noVat?'Montant à créditer':'TTC à créditer') : (noVat?'Total sans TVA facturée':'Total TTC'), inv.gross, 'bp-strong'),
   ];
   if (credit) {
     summary.push(line('Déjà imputé', inv.paid), line('Crédit disponible', inv.balance, 'bp-final'));
@@ -75,7 +76,7 @@ function invoiceSheet(inv) {
   const schedule = !credit && !reversal && inv.dues.length
     ? `<table class="bp-schedule"><caption>Échéancier de règlement</caption>
         <thead><tr><th>Échéance</th><th>Montant</th><th>Reste dû</th></tr></thead>
-        <tbody>${inv.dues.map((d) => `<tr><td>${when(d.date)}${d.retained ? '<br>Retenue de garantie' : ''}</td><td>${money(d.amount)}</td>
+        <tbody>${inv.dues.map((d) => `<tr><td>${when(d.date)}${d.retained ? '<br>Retenue de garantie'+(d.pending?' · à confirmer':'') : ''}</td><td>${money(d.amount)}</td>
           <td>${money(d.balance)}</td></tr>`).join('')}</tbody></table>`
     : '';
   return `<article class="page billpaper">
@@ -91,12 +92,14 @@ function invoiceSheet(inv) {
       Les quantités et prix unitaires sont ceux du marché. Les montants HT portent sur la période.</p>` : ''}
     ${details}
     <div class="bp-summary">
-      <div>${taxes ? `<table class="bp-tax"><caption>Ventilation par taux</caption>
+      <div>${taxes && !noVat ? `<table class="bp-tax"><caption>Ventilation par taux</caption>
         <thead><tr><th>Taux</th><th>Base HT</th><th>TVA</th><th>TTC</th></tr></thead>
         <tbody>${taxes}</tbody></table>` : ''}${advances}</div>
       <dl class="bp-amounts">${summary.join('')}</dl>
     </div>
+    ${inv.followup ? '<p class="bp-note">Échéancier actualisé le '+when(inv.followup.at(-1).date)+'</p>' : ''}
     ${schedule}
+    ${France.paper(quote,inv)}
     <footer>BatiCraft · ${text(inv.ref)} · Document de travail · Simulation · Ne pas émettre</footer>
   </article>`;
 }
