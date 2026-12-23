@@ -6,6 +6,17 @@ BatiCraft est un projet libre de gestion pour le bâtiment. L’objectif est de 
 
 **Prototype hors ligne de devis, chantiers, achats, stocks, facturation, règlements et entretien.** Les données et les prix de démonstration sont fictifs. La compatibilité avec une version précise de Batigest reste à mesurer. Les factures sont des simulations. La migration depuis Sage, la tenue comptable et l’émission de factures réelles ne sont pas disponibles. Ne pas utiliser en production.
 
+## Application pour Mac
+
+Le paquet de test pour macOS 13 et ultérieur réunit une fenêtre native AppKit, WebKit et le même moteur Rust/WebAssembly que l’atelier. L’application fonctionne hors ligne. Elle ne contient pas de système de synchronisation entre appareils.
+
+1. Avant de changer de version, ouvrir l’ancien fichier et choisir **Exporter le dossier**. Un export de devis seul ne contient pas les factures.
+2. Ouvrir `BatiCraft.dmg`, glisser **BatiCraft** dans **Applications**, puis ouvrir cette copie. L’application contient le code des architectures Apple Silicon et Intel. La signature locale n’est pas une signature de distribution Apple. Le paquet n’est pas notarié et macOS peut refuser son ouverture.
+3. Dans **Mon dossier local**, choisir **Importer un dossier ou un devis JSON**. Le stockage de l’application est distinct de celui du navigateur. Les données de démonstration peuvent être écartées. Conserver les sauvegardes en lieu sûr, elles sont en clair.
+4. Vérifier les devis, les dernières pièces et les encaissements dans le dossier réimporté. Ne jamais utiliser un dossier réel pour ce prototype.
+
+Pour construire localement depuis les sources, utiliser les outils de développement Apple avec le SDK macOS, Python 3, Rust stable et la cible `wasm32-unknown-unknown`. Depuis le dossier du dépôt, exécuter `python3 scripts/build_macos.py` ou ouvrir **Construire BatiCraft.command**. Le script recompile la page, assemble le paquet universel, vérifie sa signature locale, démarre WebKit avec un stockage temporaire et vérifie l’appel du moteur Rust avant de créer `target/BatiCraft.dmg`. Ce test de démarrage ne remplace pas un essai d’impression, d’export et de restauration sur le Mac de destination.
+
 ## Ouvrir l’atelier
 
 Avec Rust stable, rustup et Python 3.11 ou supérieur, exécuter ces commandes une fois depuis la racine du dépôt.
