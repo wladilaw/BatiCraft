@@ -4,7 +4,7 @@
 use baticraft::billing::{self, MAX_SAFE_INTEGER};
 use baticraft::france;
 use baticraft::measure::{wall_area, Opening};
-use baticraft::study::Price;
+use baticraft::study::{intervention_cost, Price};
 use baticraft::{Line, Quote, QuoteError};
 use std::cell::RefCell;
 
@@ -24,6 +24,19 @@ fn output(value: u64) -> i64 {
     } else {
         ERROR
     }
+}
+
+// Maximum 24 fois le tarif horaire. Le résultat transite en BigInt de bout en bout.
+#[no_mangle]
+pub extern "C" fn labour_cost(minutes: i32, hourly_cents: i64) -> i64 {
+    if !valid(hourly_cents) {
+        return ERROR;
+    }
+    u16::try_from(minutes)
+        .ok()
+        .and_then(|m| intervention_cost(m, hourly_cents as u64))
+        .and_then(|total| i64::try_from(total).ok())
+        .unwrap_or(ERROR)
 }
 
 #[no_mangle]

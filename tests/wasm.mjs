@@ -288,3 +288,19 @@ test("France · rétractation de services et encaissement hors établissement", 
 
 import "./ledger.mjs";
 import "./france.mjs";
+import "./ops.mjs";
+import "./planning.mjs";
+import "./sites.mjs";
+import "./hub.mjs";
+
+test("CHA-002 · coût du pointage arrondi par intervention sans heures décimales", () => {
+  const { labour_cost } = instance.exports;
+  assert.equal(labour_cost(420, 2000n), 14000n);
+  assert.equal(labour_cost(30, 101n), 51n);
+  assert.equal(labour_cost(1, 2000n), 33n);
+  assert.equal(labour_cost(1440, MAX), MAX * 24n);
+  assert.equal(labour_cost(1441, 1n), -1n);
+  assert.equal(labour_cost(0, 1n), -1n);
+  assert.equal(labour_cost(15, -1n), -1n);
+  assert.equal(labour_cost(60, MAX + 1n), -1n);
+});

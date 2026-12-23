@@ -7,8 +7,77 @@ import tempfile
 
 from playwright.sync_api import sync_playwright
 
+from pilotage import check_portfolio
+
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
+
+
+def open_quote(page):
+    """Sélection explicite de l’atelier historique depuis l’accueil."""
+    page.locator('#hubChart').wait_for()
+    if page.locator('#tourNotice').is_visible():
+        page.locator('[data-act=hubStart]').click()
+        page.locator('[data-act=hubExample]').click()
+    else:
+        if not page.locator('#side').is_visible():
+            page.locator('#hamburger').click()
+        page.locator('#side [data-act=hubCurrent]').click()
+
+
+def check_dashboard(browser, errors, requests):
+    with browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024}) as ctx:
+        ctx.on("request", lambda r: requests.append(r.url) if r.url.startswith("http") else None)
+        page = ctx.new_page()
+        page.set_default_timeout(5000)
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.clock.set_fixed_time(datetime(2026, 12, 23, 12, tzinfo=timezone.utc))
+        page.goto(URL)
+        loc = page.locator
+        loc('.hubBar').first.wait_for()
+        assert loc('.hubBar').count() == 6
+        assert loc('#side [aria-current=page]').count() == 1
+        assert '126500,00€' in ''.join(loc('.hubMetrics').inner_text().split())
+        assert not page.evaluate('localStorage.length')
+        page.screenshot(path=TARGET / 'atelier.png', full_page=True)
+        for width in (1024, 720, 390, 320, 1440):
+            page.set_viewport_size({'width': width, 'height': 1000})
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+            assert loc('#sales').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), width
+        loc('#hubRange').select_option(value='12')
+        assert loc('.hubBar').count() == 12
+        loc('.hubBar').last.click()
+        loc('#sales [data-act=invoiceRow]').first.click()
+        loc('#invoiceBalance').wait_for()
+        loc('#side [data-act=customers]').click()
+        loc('#hubCustomers').fill('Sarah')
+        assert loc('.hubTable tbody tr').count() == 1
+        loc('.hubTable [data-act=siteOpen]').click()
+        loc('#siteDetail').wait_for()
+        page.keyboard.press('Control+k')
+        loc('#hubSearch').fill('combles')
+        loc('#hubMatches [data-act=hubQuote]').first.click()
+        assert loc('#quoteWarning').is_visible()
+        assert not page.evaluate('localStorage.length')
+        loc('#side [data-act=dashboard]:not(.brand)').click()
+        loc('#side [data-act=new]').click()
+        assert 'dossier local' in loc('#modalTitle').inner_text()
+        loc('#f-title').fill('Ma première affaire')
+        loc('#modal [data-act=submit]').click()
+        saved = page.evaluate('JSON.parse(localStorage.getItem("baticraft.dossier.2"))')
+        assert len(saved['docs']) == 1 and saved['docs'][0]['title'] == 'Ma première affaire'
+        assert saved['events'] == [] and 'sites' not in saved
+        page.reload()
+        loc('#hubChart').wait_for()
+        assert loc('.hubBar').count() == 0
+        assert not loc('#tourNotice').is_visible()
+        # Un dossier endommagé reste récupérable et ne cède jamais sa place à la démo.
+        page.evaluate('localStorage.setItem("baticraft.dossier.2", "{illisible")')
+        page.reload()
+        with page.expect_download() as recovered:
+            loc('#recover').click()
+        assert recovered.value.path().read_text() == '{illisible'
+        assert page.evaluate('localStorage.getItem("baticraft.dossier.2")') == '{illisible'
 
 
 def check(browser):
@@ -23,6 +92,7 @@ def check(browser):
         p.set_viewport_size({'width': width, 'height': 1024})
         p.on("pageerror", lambda exc: errors.append(str(exc)))
         p.goto(URL)
+        open_quote(p)
         p.wait_for_selector('#summary .grand')
         return p
 
@@ -41,7 +111,7 @@ def check(browser):
 
     total('5619,02')
     assert '375,10' in loc('#summary .extra').inner_text()
-    page.screenshot(path=TARGET / 'atelier.png', full_page=True)
+    page.screenshot(path=TARGET / 'devis.png', full_page=True)
     stale = start()
     # Étude au prix de vente fixe et confidentialité des coûts.
     cell('Prix 1.1.1').click()
@@ -175,6 +245,7 @@ def check(browser):
     stale.locator('[data-act=fold]').first.click()
     assert 'Export requis' in stale.locator('#saved').inner_text()
     page.reload()
+    open_quote(page)
     loc('#summary .grand').wait_for()
     total('207,35')
     with tempfile.TemporaryDirectory() as tmp:
@@ -235,6 +306,7 @@ def check(browser):
     pay('107,35')
     balance('0,00')
     page.reload()
+    open_quote(page)
     loc('#summary .grand').wait_for()
     click('invoices', '#side')
     click('invoiceRow', '#sales')
@@ -354,6 +426,7 @@ def check(browser):
     archive = saved.value.path().read_bytes()
     assert json.loads(archive)['format'] == 'BatiCraft/Dossier-3'
     page.reload()
+    open_quote(page)
     loc('#summary .grand').wait_for()
     click('invoices', '#side')
     invoice_row(retained_ref).click()
@@ -367,6 +440,7 @@ def check(browser):
         page.set_default_timeout(5000)
         page.on('pageerror', lambda exc: errors.append(str(exc)))
         page.goto(URL)
+        open_quote(page)
         loc = page.locator
         loc('#summary .grand').wait_for()
         loc('#loadfile').set_input_files({
@@ -377,6 +451,8 @@ def check(browser):
         balance('10,37')
         check_retention()
 
+    check_dashboard(browser, errors, requests)
+    check_portfolio(browser, URL, errors, requests)
     check_france(browser, errors, requests)
     check_consumer(browser, errors, requests)
     check_work_process(browser, errors, requests)
@@ -394,6 +470,7 @@ def check_private_trial(browser, errors, requests):
         ctx.on('page', lambda p: p.on('pageerror', lambda exc: errors.append(str(exc))))
         original = ctx.new_page()
         original.goto(URL)
+        open_quote(original)
         original.locator('#summary .grand').wait_for()
         original.locator('[data-view=head]').click()
         original.locator('#f-customer').fill('Dossier local témoin')
@@ -442,6 +519,7 @@ def check_france(browser, errors, requests):
         page.set_default_timeout(5000)
         page.clock.set_fixed_time(datetime(2026, 12, 14, 12, tzinfo=timezone.utc))
         page.goto(URL)
+        open_quote(page)
         loc = page.locator
 
         def compact(selector):
@@ -550,6 +628,7 @@ def check_france(browser, errors, requests):
         assert len(refs) == 3 and ref in refs
 
         page.reload()
+        open_quote(page)
         loc('#summary .grand').wait_for()
         # Retirer le marqueur de version 4 ne doit pas rendre le dossier importable en version 3.
         loc('#loadfile').set_input_files({
@@ -595,6 +674,7 @@ def check_consumer(browser, errors, requests):
         page.set_default_timeout(5000)
         page.clock.set_fixed_time(datetime(2026, 12, 10, 12, tzinfo=timezone.utc))
         page.goto(URL)
+        open_quote(page)
         page.locator('#summary .grand').wait_for()
         page.clock.set_fixed_time(datetime(2026, 12, 22, 12, tzinfo=timezone.utc))
         return page
@@ -693,6 +773,7 @@ def check_work_process(browser, errors, requests):
         page.set_default_timeout(5000)
         page.clock.set_fixed_time(datetime(2026, 12, 10, 12, tzinfo=timezone.utc))
         page.goto(URL)
+        open_quote(page)
         loc = page.locator
         loc('#summary .grand').wait_for()
         page.clock.set_fixed_time(datetime(2026, 12, 22, 12, tzinfo=timezone.utc))
@@ -748,6 +829,7 @@ def check_work_process(browser, errors, requests):
         assert process['offerDate'] == '2026-12-13'
 
         page.reload()
+        open_quote(page)
         loc('#summary .grand').wait_for()
         error = preview_deposit()
         assert not error, error

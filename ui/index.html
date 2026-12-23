@@ -4,29 +4,44 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>BatiCraft · Devis clients</title>
+<title>BatiCraft · Gestion de chantier</title>
 <style>{{STYLE}}</style>
 </head>
-<body>
+<body data-screen="quote">
 <div class="layout">
 <header>
-<button id="hamburger" data-act="nav" title="Menu"><i data-icon="menu"></i></button>
-<button class="brand" data-act="documents" title="Liste des devis"><svg viewBox="0 0 32 32" width="25" height="25" aria-hidden="true"><path fill="#087950" d="M2 9 16 1l14 8v14l-14 8L2 23z"/><path stroke="white" fill="none" stroke-width="2.2" d="m8 13 8-5 8 5m-16 0 8 5 8-5m-8 5v8M8 13v7l5 3m11-10v7l-5 3"/></svg>BatiCraft</button>
+<button id="hamburger" data-act="nav" title="Menu" aria-label="Menu" aria-controls="side" aria-expanded="false"><i data-icon="menu"></i></button>
 <h1 id="quoteTitle"><span>Devis</span> <b id="ref"></b> <span id="client"></span> <span class="sep">/</span> <span id="title"></span></h1><h1 id="moduleTitle" hidden></h1>
+<button id="hubFind" data-act="hubFind" aria-label="Rechercher un client, un chantier ou une pièce"><i data-icon="search"></i><span>Rechercher…</span><kbd>⌘ K</kbd></button>
 <span id="saved" role="status"></span>
 <button class="mini" data-act="help" title="Aide et raccourcis" aria-label="Aide"><i data-icon="help"></i></button>
+<button id="hubCompany" data-act="hubStorage" title="Mon dossier"><span id="hubInitials">BC</span><span id="hubCompanyName">Mon dossier</span><i data-icon="down"></i></button>
 </header>
-<nav id="side" aria-label="Ventes">
+<nav id="side" aria-label="Navigation principale">
+<button class="brand" data-act="dashboard"><svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32"><path fill="#92edb8" d="M3 9 18 1l15 8-7 4-8-4-8 4v11l8 4 8-4v-3l-8 4-5-3v-6l20-10v22l-15 8L3 28z"/><path fill="#36bd94" d="M18 28v8L3 28V9l7 4v11z"/></svg>BatiCraft</button>
+<span class="sideGroup">Pilotage</span>
+<button data-act="dashboard"><i data-icon="dashboard"></i>Tableau de bord</button>
+<button data-act="sites"><i data-icon="helmet"></i>Chantiers</button>
+<button data-act="planning"><i data-icon="calendar"></i>Planning</button>
+<button data-act="analysis"><i data-icon="chart"></i>Analyse des ventes</button>
+<span class="sideGroup">Gestion commerciale</span>
+<button data-act="customers"><i data-icon="users"></i>Clients</button>
 <button data-act="documents"><i data-icon="folder"></i>Devis clients <span id="count"></span></button>
-<button data-act="new"><i data-icon="plus"></i>Nouveau devis</button>
-<button data-act="copyQuote"><i data-icon="copy"></i>Dupliquer</button>
 <button data-act="invoices"><i data-icon="file"></i>Factures clients <span id="invoiceCount"></span></button>
-<button data-act="deadlines"><i data-icon="calendar"></i>Échéances</button>
-<button data-act="payments"><i data-icon="book"></i>Règlements</button>
-<button data-act="backup" title="Sauvegarder devis, factures et règlements en JSON"><i data-icon="download"></i>Dossier</button>
-<button id="openTrial" type="button" title="Ouvrir une démonstration temporaire dans un nouvel onglet" aria-label="Essai privé dans un nouvel onglet"><i data-icon="layers"></i>Essai privé</button>
+<button data-act="deadlines"><i data-icon="clock"></i>Échéances</button>
+<button data-act="payments"><i data-icon="wallet"></i>Règlements</button>
+<button data-act="remit"><i data-icon="bank"></i>Remises en banque</button>
+<span class="sideGroup">Atelier</span>
+<button data-act="hubCurrent"><i data-icon="edit"></i>Devis en cours</button>
+<button data-act="new"><i data-icon="plus"></i>Nouveau devis</button>
+<button data-act="copyQuote"><i data-icon="copy"></i>Dupliquer le devis</button>
 <div class="spacer"></div><span id="meta"></span>
+<button data-act="backup" title="Sauvegarder le dossier complet en JSON"><i data-icon="download"></i>Exporter le dossier</button>
+<button data-act="open"><i data-icon="upload"></i>Importer un fichier</button>
+<button id="openTrial" type="button" title="Ouvrir une démonstration temporaire dans un nouvel onglet" aria-label="Essai privé dans un nouvel onglet"><i data-icon="layers"></i>Essai privé</button>
+<div class="sideFoot"><span></span> Prototype hors ligne</div>
 </nav>
+<div id="tourNotice" hidden><span><b>Démonstration</b> · Données fictives, modifications temporaires</span><button data-act="hubStart">Mon dossier local <i data-icon="right"></i></button></div>
 <div id="trialNotice" role="status" hidden><strong>Essai privé</strong> · Aucune sauvegarde locale. Vos modifications seront perdues au rechargement ou à la fermeture de cet onglet. Les exports restent en clair.</div>
 <main id="workspace">
 <div id="quoteWarning" hidden>Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.</div>
@@ -70,13 +85,14 @@
 </div></section>
 <div id="summary" aria-live="polite"></div>
 </main>
-<main id="sales" hidden></main><footer class="commands" id="quoteCommands">
+<main id="sales" tabindex="-1" hidden></main><footer class="commands" id="quoteCommands">
 <button class="btn primary" data-act="validate"><i data-icon="ok"></i>Valider</button>
 <button id="transferButton" data-act="transferQuote" class="btn" title="Transférer le devis (F6)">Transférer</button>
 <button class="btn" data-act="save" title="Enregistrer une copie JSON"><i data-icon="download"></i>Enregistrer</button>
 <button class="btn" data-act="preview"><i data-icon="print"></i>Imprimer</button>
 <button class="btn" data-act="info">Propriétés</button>
 <button class="btn" data-act="sections">Tranches</button>
+<button class="btn" data-act="hubSite">Chantier</button>
 <button class="btn" data-act="study">Étude de prix</button>
 <button class="btn" data-act="recap">Récapitulatif</button>
 <button class="btn" data-act="open">Ouvrir JSON</button>

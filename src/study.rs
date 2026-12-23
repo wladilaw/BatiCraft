@@ -14,6 +14,15 @@ pub struct Price {
     pub sale: u64,
 }
 
+/// Coût d’une intervention sur une seule journée, arrondi une fois au centime.
+/// Les minutes sont réelles, sans conversion intermédiaire en heures décimales.
+pub fn intervention_cost(minutes: u16, hourly_cents: u64) -> Option<u64> {
+    if !(1..=1440).contains(&minutes) {
+        return None;
+    }
+    rounded(u128::from(minutes) * u128::from(hourly_cents), 60).ok()
+}
+
 fn increase(base: u64, rate: u32) -> Result<u64, QuoteError> {
     rounded(
         u128::from(base) * u128::from(SCALE + u64::from(rate)),
