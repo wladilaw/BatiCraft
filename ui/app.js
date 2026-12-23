@@ -1,6 +1,19 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
 const paths = {
+  dashboard: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  helmet: 'M3 16v-2a9 9 0 0 1 6-8m6 0a9 9 0 0 1 6 8v2M9 10V4h6v6M2 16h20v4H2z',
+  chart: 'M4 20v-6h3v6zM11 20V9h3v11zM18 20V4h3v16z',
+  users:
+    'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M17 5a4 4 0 0 1 0 7m2 3q3 1 3 5',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+  wallet: 'M20 9V7H5a2 2 0 1 1 0-4h13v4M3 5v14q0 2 2 2h15v-4M22 11h-6a2 2 0 0 0 0 4h6z',
+  bank: 'M2 9l10-6 10 6zM5 12v6M12 12v6m7-6v6M2 21h20',
+  upload: 'M12 16V3L7 8m5-5 5 5M4 16v5h16v-5',
+  arrowLink: 'M5 12h14m-6-6 6 6-6 6',
+  external: 'M6 18 18 6M6 6h12v12',
+  alert: 'M12 3 2 20h20zM12 9v5m0 3v.1',
+  trend: 'm3 17 6-6 4 4 8-9M14 6h7v7',
   search: 'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0m-2 6 6 6',
   plus: 'M12 5v14M5 12h14',
   file: 'M5 3h10l4 4v14H5zM14 3v5h5M9 12h6M9 16h4',
@@ -79,7 +92,8 @@ const items = [
 const storageKey = 'baticraft.dossier.2';
 // Le mode reste fixe pendant toute la vie du document, même si le fragment change.
 const trialHash = '#essai-prive';
-const privateTrial = window.location.hash === trialHash;
+let privateTrial = window.location.hash === trialHash;
+let portfolio = false;
 const clone = (obj) => JSON.parse(JSON.stringify(obj));
 const day = () => {
   let d = new Date();
@@ -250,10 +264,14 @@ function storeDoc() {
   }
   $('saved').className = storageOK ? '' : 'warn';
   $('saved').innerHTML = storageOK
-    ? privateTrial ? 'En mémoire' : icon('ok') + 'Enregistré en local'
+    ? privateTrial
+      ? 'En mémoire'
+      : icon('ok') + 'Enregistré en local'
     : 'Export requis';
   $('saved').title = storageOK
-    ? privateTrial ? $('trialNotice').textContent : 'Stockage de ce navigateur uniquement'
+    ? privateTrial
+      ? $('trialNotice').textContent
+      : 'Stockage de ce navigateur uniquement'
     : 'Stockage indisponible. Exportez votre devis.';
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
@@ -488,6 +506,7 @@ function render() {
     .filter(Boolean)
     .join('     ·     ');
   $('count').textContent = docs.length;
+  Hub.company();
   $('notes').value = doc.notes;
   $('imageState').innerHTML = doc.image
     ? btn('removeImage', 'Retirer l’image', 'close', 'danger')
@@ -906,12 +925,17 @@ function findLine() {
   render();
   focusField(...active);
 }
+function toggleMenu(open) {
+  $('side').classList.toggle('open', open);
+  $('hamburger').setAttribute('aria-expanded', String(open));
+  if (open) $('side').querySelector('[aria-current=page],.brand').focus();
+}
 function closePanel() {
   modal.close();
   modal.innerHTML = '';
   modal.className = '';
   pop.hidden = true;
-  $('side').classList.remove('open');
+  toggleMenu(false);
 }
 function show(title, body, action = '', label = '', wide = false) {
   closePanel();
@@ -958,10 +982,21 @@ function nextRef() {
   return s;
 }
 function info(newDoc) {
-  const x = newDoc ? { ...blank(), ref: nextRef(), business: doc.business, title: '' } : doc;
+  const fresh = newDoc === 'fresh';
+  const x = newDoc
+    ? {
+        ...blank(),
+        ref: fresh ? 'DV-' + day().slice(0, 4) + '-001' : nextRef(),
+        business: fresh ? '' : doc.business,
+        title: '',
+      }
+    : doc;
   show(
-    newDoc ? 'Nouveau devis' : 'Informations du devis',
-    '<form class="fields" id="form">' +
+    fresh ? 'Créer mon dossier local' : newDoc ? 'Nouveau devis' : 'Informations du devis',
+    (fresh
+      ? '<p>La création ouvre un nouveau dossier sur cet appareil et ferme la démo. Les essais temporaires seront perdus.</p>'
+      : '') +
+      '<form class="fields" id="form">' +
       field('title', 'Intitulé du chantier', x.title, 'text', true, 'required') +
       field('ref', 'Référence', x.ref, 'text', false, 'required') +
       field('date', 'Date', x.date, 'date', false, 'required') +
@@ -979,6 +1014,7 @@ function info(newDoc) {
       data[name] = $('f-' + name).value.trim();
     if (!data.title || !data.ref || !valid({ ...x, ...data }))
       return ($('formError').textContent = 'Vérifiez le titre, la référence et la date.');
+    if (fresh) return Hub.start({ ...x, ...data });
     if (docs.some((d) => d.ref === data.ref && (newDoc || d !== doc)))
       return ($('formError').textContent = 'Cette référence existe déjà.');
     if (newDoc) useDoc({ ...x, ...data });
@@ -1199,12 +1235,9 @@ function preview() {
   show('Aperçu du devis', sheet(), 'print', 'Imprimer / PDF', true);
 }
 function save() {
-  const blob = new Blob(
-    [JSON.stringify({ format: France.format(doc), doc })],
-    {
-      type: 'application/json',
-    },
-  );
+  const blob = new Blob([JSON.stringify({ format: France.format(doc), doc })], {
+    type: 'application/json',
+  });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = doc.ref.replace(/[^A-Za-z0-9._-]/g, '-') + '.json';
@@ -1235,7 +1268,7 @@ function list() {
                 Sales.locked(d) ? 'Verrouillé' : 'Brouillon',
                 btn(
                   'transferIndex',
-                  Sales.locked(d) ? 'Pièces' : 'Transférer',
+                  Sales.snapshot().chains.has(d.ref) ? 'Pièces' : 'Transférer',
                   '',
                   '',
                   'data-key="' + i + '"',
@@ -1316,11 +1349,12 @@ function applyCode(a, b, index) {
   focusField(a, b, 'q');
 }
 function act(k, el) {
-  if (!modal.open && k !== 'nav' && !commitHeader()) return;
+  if (!modal.open && !Sales.active() && k !== 'nav' && !commitHeader()) return;
   const [a, b] = active,
     g = doc.groups[a],
     r = g.rows[b];
-  if (k !== 'nav') $('side').classList.remove('open');
+  if (k !== 'nav') toggleMenu(false);
+  if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (Sales.handle(k, el)) return;
   if (Sales.protect(k)) return tell('Ce devis est verrouillé. Dupliquez-le pour le modifier.');
   switch (k) {
@@ -1428,7 +1462,7 @@ function act(k, el) {
     case 'replaceCode':
       return applyCode(a, b, +el.dataset.idx);
     case 'nav':
-      $('side').classList.toggle('open');
+      toggleMenu(!$('side').classList.contains('open'));
       return;
     case 'documents':
       return list();
@@ -1613,7 +1647,7 @@ function act(k, el) {
     case 'help':
       show(
         'Travailler avec BatiCraft',
-        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Le bouton Dossier sauvegarde les devis et le journal complet. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p>' +
+        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Exporter le dossier sauvegarde aussi les chantiers, les heures et le journal. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p>' +
           (privateTrial
             ? '<p><b>Essai privé.</b> BatiCraft travaille en mémoire dans cet onglet. Un rechargement ou une fermeture efface les modifications.</p>'
             : '<p>Le navigateur tente une sauvegarde locale en clair. Pour tester une autre opération sans toucher à ce dossier, cliquez sur <b>Essai privé</b>. Un nouvel onglet démarre sur le devis de démonstration sans lire ni écrire le stockage local.</p>') +
@@ -1642,8 +1676,7 @@ document.addEventListener('focusin', (e) => {
 });
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button[data-act]');
-  if (!e.target.closest('#side') && !e.target.closest('#hamburger'))
-    $('side').classList.remove('open');
+  if (wasm && !e.target.closest('#side') && !e.target.closest('#hamburger')) toggleMenu(false);
   pop.hidden = true;
   if (button && wasm) {
     selectRow(button);
@@ -1688,6 +1721,7 @@ document.addEventListener('input', (e) => {
   storeDoc();
 });
 document.addEventListener('keydown', (e) => {
+  if (!$('side')) return;
   if (e.target.dataset.field === 'ref' && e.target.dataset.pending) {
     if (e.key === 'Escape') {
       e.target.value = doc.groups[active[0]].rows[active[1]].ref;
@@ -1704,10 +1738,16 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     pop.hidden = true;
-    $('side').classList.remove('open');
+    if ($('side').classList.contains('open')) $('hamburger').focus();
+    toggleMenu(false);
     return;
   }
   if (!wasm || modal.open) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    act('hubFind');
+    return;
+  }
   if (Sales.active()) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
@@ -1780,12 +1820,9 @@ $('loadfile').onchange = async (e) => {
   try {
     if (file.size > 30000000) throw Error('Dossier limité à 30 Mo.');
     const data = JSON.parse(await file.text());
+    if (portfolio) return Hub.restore(data, file.size);
     if (Sales.inspectArchive(data)) return;
-    if (
-      file.size > 6000000 ||
-      !valid(data.doc) ||
-      data.format !== France.format(data.doc)
-    )
+    if (file.size > 6000000 || !valid(data.doc) || data.format !== France.format(data.doc))
       throw Error();
     const renamed = docs.some((x) => x.ref === data.doc.ref);
     useDoc(renamed ? France.copy(data.doc, nextRef(), data.doc.date) : data.doc);
@@ -1825,6 +1862,7 @@ $('loadimage').onchange = async (e) => {
   }
 };
 window.addEventListener('beforeprint', () => {
+  if (!wasm) return;
   if (Sales.active()) {
     $('paper').innerHTML = Sales.printContent();
     return;
@@ -1859,13 +1897,22 @@ async function start() {
   }
   Sales.load(docs);
   if (privateTrial) {
+    Sales.leave();
     render();
     return;
   }
+  let raw;
   try {
     previousSave = localStorage.getItem(storageKey);
-    const raw = previousSave ?? localStorage.getItem('baticraft.devis.1');
-    if (raw) {
+    raw = previousSave ?? localStorage.getItem('baticraft.devis.1');
+    if (raw === null) {
+      portfolio = true;
+      privateTrial = true;
+      docs = Sales.load(Hub.example());
+      doc = docs[0];
+      $('openTrial').hidden = true;
+      $('tourNotice').hidden = false;
+    } else {
       const data = JSON.parse(raw);
       docs = Sales.load(data);
       if (Array.isArray(data) && docs.length === 1) {
@@ -1881,8 +1928,27 @@ async function start() {
   } catch {
     storageOK = false;
     persist = false;
+    if (typeof raw === 'string') {
+      // Ne pas substituer l'exemple au dossier illisible ni le réenregistrer.
+      document.querySelector('.layout').innerHTML =
+        '<section class="hubRecovery"><h1>Impossible d’ouvrir ce dossier</h1><p>Le fichier stocké est illisible ou requiert une autre version de BatiCraft. Aucune donnée n’a été remplacée. Conservez une copie brute avant de vérifier la version du logiciel.</p><button id="recover" class="btn primary">Télécharger le dossier brut</button></section>';
+      $('recover').onclick = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([raw], { type: 'application/json' }));
+        a.download = 'BatiCraft-recuperation.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      };
+      wasm = null;
+      return;
+    }
+    $('trialNotice').textContent =
+      'Stockage inaccessible. Cet exemple est temporaire. Autorisez le stockage local puis rechargez la page pour ouvrir votre dossier.';
+    $('trialNotice').hidden = false;
+    privateTrial = portfolio = false;
   }
   render();
+  Hub.dashboard();
   if (!storageOK) tell('Stockage local indisponible. Exportez votre devis en JSON.');
 }
 let persist = true,

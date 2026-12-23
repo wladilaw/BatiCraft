@@ -1,0 +1,1012 @@
+/* Navigation et tableaux de pilotage */
+:root {
+  --accent: #066649;
+  --ink: #192f34;
+  --muted: #526773;
+  --hub-stroke: #dfe6e9;
+  --hub-bg: #f5f7fa;
+  --hub-deep: #10362f;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible {
+  outline: 3px solid #097856;
+  outline-offset: 2px;
+}
+#side :focus-visible {
+  outline-color: #a2efcb;
+}
+dialog,
+.content,
+#side {
+  overscroll-behavior: contain;
+}
+.layout {
+  --rail: 218px;
+  padding-inline-start: var(--rail);
+  min-width: 0;
+}
+.layout > header {
+  height: 62px;
+  padding: 0 24px;
+  gap: 17px;
+  border-bottom: 1px solid var(--hub-stroke);
+  background: white;
+}
+.layout > header h1 {
+  font-weight: 620;
+  font-size: 15px;
+  text-align: start;
+}
+#hubCompany,
+#hubFind {
+  min-height: 36px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 550;
+}
+#hubCompanyName {
+  max-width: 15vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#hubInitials {
+  background: #dff4e9;
+  color: #12513f;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 680;
+}
+#hubFind {
+  padding: 0 9px;
+  width: clamp(170px, 20vw, 310px);
+  background: #f4f6f7;
+  color: #526773;
+  font-weight: 400;
+  border: 1px solid #e0e7e9;
+}
+#hubFind kbd {
+  font: inherit;
+  margin-inline-start: auto;
+  border: 1px solid #dfe6e8;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: white;
+}
+#hubFind span {
+  margin-inline-end: auto;
+}
+#side {
+  background: var(--hub-deep);
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  color: #e0efea;
+  position: fixed;
+  z-index: 15;
+  inset: 0 auto 0 0;
+  width: var(--rail);
+  padding: 0 13px 10px;
+  overflow: auto;
+  gap: 2px;
+  font-size: 13px;
+  scrollbar-width: thin;
+  scrollbar-color: #45665d transparent;
+}
+#side button {
+  flex: none;
+  justify-content: start;
+  padding: 0 11px;
+  gap: 11px;
+  min-height: 37px;
+  border-radius: 7px;
+  letter-spacing: -0.03px;
+  text-align: start;
+  font-weight: 510;
+  color: inherit;
+}
+#side button i {
+  color: #b6d2c8;
+}
+#side .brand {
+  color: white;
+  font-size: 22px;
+  letter-spacing: -0.8px;
+  font-weight: 730;
+  gap: 9px;
+  min-height: 69px;
+  padding-inline-start: 8px;
+}
+#side .sideGroup {
+  padding: 22px 10px 8px;
+  letter-spacing: 1.04px;
+  color: #a6c4ba;
+  font-weight: 630;
+  text-transform: uppercase;
+  font-size: 10px;
+}
+#side .brand + .sideGroup {
+  padding-top: 12px;
+}
+#side button.currentModule {
+  background: #d2f6de;
+  color: #0c4737;
+  box-shadow: none;
+  font-weight: 640;
+}
+#side button.currentModule i {
+  color: inherit;
+}
+#side #openTrial {
+  border: 0;
+}
+#side #count,
+#side #invoiceCount {
+  margin-inline-start: auto;
+  line-height: 19px;
+  min-width: 21px;
+  padding-inline: 5px;
+  text-align: center;
+  border-radius: 6px;
+  color: inherit;
+  background: #ffffff16;
+  font-size: 11px;
+}
+#side .currentModule :is(#count, #invoiceCount) {
+  background: #06382815;
+}
+#side .spacer {
+  min-height: 14px;
+}
+#meta {
+  display: none;
+}
+.sideFoot {
+  border-top: 1px solid #ffffff24;
+  font-size: 11px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  color: #b9d1c9;
+  padding: 15px 10px 8px;
+  gap: 10px;
+  margin-top: 8px;
+}
+.sideFoot span {
+  display: block;
+  width: 7px;
+  height: 7px;
+  background: #8be8b6;
+  border-radius: 50%;
+}
+#tourNotice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding: 4px 24px;
+  background: #ebf6ef;
+  color: #18533f;
+  font-size: 12px;
+  line-height: 1.4;
+  border-bottom: 1px solid #daeae1;
+}
+#tourNotice button {
+  gap: 3px;
+  min-height: 27px;
+  font-size: 12px;
+  font-weight: 660;
+}
+#tourNotice button i svg {
+  width: 14px;
+}
+#sales.hubArea {
+  display: block;
+  overflow: auto;
+  padding: 0;
+  background: var(--hub-bg);
+  scrollbar-gutter: stable;
+  min-width: 0;
+  outline-offset: -3px;
+}
+#sales.hubArea:focus {
+  outline: none;
+}
+#sales .hubWrap {
+  width: 100%;
+  margin-inline: auto;
+  max-width: 1640px;
+  padding: 26px 30px 36px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+  container: hub / inline-size;
+}
+.hubHeading,
+.hubCardHead,
+.hubTools,
+.hubMetric > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hubHeading,
+.hubCardHead {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.hubHeading h2 {
+  font-size: clamp(24px, 2.1vw, 30px);
+  letter-spacing: -0.04em;
+  font-weight: 695;
+  line-height: 1.22;
+}
+.hubHeading p,
+.hubNote {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 5px 0 0;
+  max-width: 80ch;
+}
+.hubHeading p:first-letter,
+.hubBar b:first-letter,
+.hubTable .hubLink:first-letter {
+  text-transform: uppercase;
+}
+.hubTools {
+  flex-wrap: wrap;
+}
+.btn {
+  border-radius: 7px;
+  min-height: 34px;
+  border-color: #94aba3;
+}
+.btn.primary,
+.btn.ink {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.hubTools .btn,
+.hubSetup .btn {
+  padding: 0 16px 0 14px;
+  min-height: 39px;
+  font-size: 13px;
+  font-weight: 610;
+}
+.hubTools .btn:not(.primary) {
+  border-color: #cdd8d8;
+  color: #28443e;
+}
+.hubMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.hubCard {
+  background: #fff;
+  border: 1px solid var(--hub-stroke);
+  border-radius: 13px;
+  box-shadow:
+    0 2px 3px #153d3604,
+    0 1px 2px #153d3604;
+  min-width: 0;
+}
+.hubMetric {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 3px;
+  min-height: 140px;
+  padding: 17px 19px;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: start;
+}
+.hubMetric > span {
+  width: 100%;
+  color: #384c55;
+  font-weight: 560;
+  font-size: 13px;
+}
+.hubMetric > span > i {
+  margin-inline-start: auto;
+  color: #6b7b82;
+}
+.hubGlyph {
+  display: grid;
+  place-items: center;
+  min-height: 32px;
+  min-width: 32px;
+  border-radius: 9px;
+  background: #dbf5e8;
+  color: #006a47;
+}
+.blue .hubGlyph {
+  background: #e5efff;
+  color: #285db1;
+}
+.amber .hubGlyph {
+  background: #fff1d9;
+  color: #975500;
+}
+.purple .hubGlyph {
+  background: #f1eafe;
+  color: #6842ae;
+}
+.hubMetric strong {
+  font-weight: 670;
+  letter-spacing: -0.04em;
+  font-size: clamp(22px, 2.08cqi, 31px);
+  margin-top: 7px;
+  line-height: 1.3;
+}
+.hubMetric small,
+.hubWrap button small,
+#hubMatches small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 435;
+  line-height: 1.45;
+}
+.hubWrap .amber small {
+  color: #965311;
+}
+.hubGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.58fr) minmax(0, 1fr);
+  gap: 20px;
+}
+.hubCardHead {
+  padding: 18px 20px 14px;
+  min-height: 63px;
+}
+.hubCardHead h3 {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.32px;
+  line-height: 1.3;
+  margin: 0;
+}
+.hubLink,
+.hubMore {
+  color: var(--accent);
+  font-weight: 600;
+  min-height: 27px;
+  gap: 5px;
+  font-size: 12px;
+  white-space: normal;
+}
+.hubMore svg {
+  width: 15px;
+}
+.hubWrap select,
+.hubWrap input,
+#hubSearch {
+  border-color: #819396;
+}
+#hubRange {
+  width: auto;
+  padding: 6px 9px;
+  font-size: 12px;
+  min-height: 31px;
+  color: #34534b;
+}
+#hubChart {
+  padding: 0 20px;
+}
+.hubLegend,
+.hubLegend span {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #4e626c;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.hubLegend span {
+  gap: 7px;
+}
+.hubLegend span:before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #12815e;
+}
+.hubLegend span + span:before {
+  background: #99d9bd;
+}
+.hubPlot {
+  position: relative;
+  margin: 25px 1px 48px 58px;
+  height: 171px;
+}
+.hubTick {
+  position: absolute;
+  width: 100%;
+  height: 1px;
+  border-top: 1px dashed #dfe6e9;
+}
+.hubTick span {
+  position: absolute;
+  text-align: right;
+  right: calc(100% + 10px);
+  top: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+.hubColumns {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.hubBar {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 4px;
+}
+.hubBar > span:not(.hubTip) {
+  position: absolute;
+  right: 52%;
+  border-radius: 5px 5px 1px 1px;
+  background: #12815e;
+  width: clamp(3px, 26%, 34px);
+}
+.hubBar > span:nth-child(2) {
+  right: auto;
+  left: 52%;
+  background: #99d9bd;
+}
+.hubBar b {
+  position: absolute;
+  top: calc(100% + 10px);
+  font-size: 12px;
+  font-weight: 450;
+  color: #455963;
+}
+.hubTip {
+  display: none;
+  position: absolute;
+  bottom: 40%;
+  z-index: 1;
+  border-radius: 7px;
+  padding: 9px 12px;
+  color: #fff;
+  background: #123d32;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: start;
+  pointer-events: none;
+}
+.hubBar:is(:first-child, :nth-child(2)) .hubTip {
+  left: 0;
+}
+.hubBar:is(:last-child, :nth-last-child(2)) .hubTip {
+  right: 0;
+}
+.hubBar:focus-visible .hubTip {
+  display: block;
+}
+.hubAgenda {
+  padding: 0 20px 9px;
+}
+.hubAgenda > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #526773;
+}
+.hubAgenda > div svg {
+  width: 14px;
+  height: 14px;
+}
+.hubAgenda > button,
+.hubProjects button,
+.hubDue button {
+  width: 100%;
+  text-align: start;
+  font-size: 13px;
+  min-height: 70px;
+  gap: 13px;
+  justify-content: start;
+  white-space: normal;
+  border-block-start: 1px solid #e8edef;
+  overflow-wrap: anywhere;
+}
+.hubAgenda > button {
+  min-height: 80px;
+}
+.hubAgenda button:first-of-type {
+  border: 0;
+}
+.hubAgenda time {
+  min-width: 44px;
+  font-weight: 660;
+  font-size: 13px;
+}
+.hubAgenda button > span {
+  padding-inline-start: 13px;
+  border-inline-start: 3px solid #2e9a72;
+}
+.hubAgenda button:nth-of-type(2) > span {
+  border-color: #e8a241;
+}
+.hubAgenda button:nth-of-type(3) > span {
+  border-color: #7c80dc;
+}
+.hubWrap button b,
+.hubWrap button small {
+  display: block;
+}
+.hubWrap button b:not(.hubBar b) {
+  font-weight: 605;
+}
+.hubWrap button small {
+  margin-top: 3px;
+}
+.hubAgenda button > i,
+.hubProjects button > i {
+  color: #617679;
+  margin-inline-start: auto;
+}
+.hubProjects button,
+.hubDue button {
+  padding: 12px 20px;
+}
+.hubProjects button > span:first-child,
+.hubDue button > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.hubBudget {
+  width: 41%;
+  max-width: 280px;
+  color: #39544e;
+  font-size: 12px;
+  font-weight: 490;
+}
+.hubTrack,
+.hubTrack > span {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  height: 6px;
+  background: #e7eeed;
+}
+.hubTrack {
+  margin-top: 6px;
+}
+.hubTrack > span {
+  background: #198461;
+}
+.exceeded .hubTrack > span {
+  background: #b94a28;
+}
+.hubTag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 49px;
+  min-height: 23px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 625;
+  padding: 3px 7px;
+  background: #e3f6eb;
+  color: #166347;
+}
+.hubTag.over {
+  background: #fff0eb;
+  color: #a3371d;
+}
+.hubTag.soon {
+  background: #fff2d6;
+  color: #81510e;
+}
+.hubDue strong {
+  font-weight: 610;
+  font-size: 13px;
+}
+.hubDue .hubTag {
+  min-width: 70px;
+}
+.hubScroll {
+  overflow: auto;
+}
+.hubTable {
+  text-align: start;
+  width: 100%;
+  font-size: 13px;
+  border-collapse: collapse;
+  line-height: 1.45;
+}
+.hubTable th,
+.hubTable td {
+  white-space: normal;
+  text-align: start;
+  padding: 12px 20px;
+  border-top: 1px solid #e4e9ea;
+  min-width: 105px;
+  overflow-wrap: anywhere;
+}
+.hubTable th {
+  background: #f6faf8;
+  font-size: 12px;
+  color: #425853;
+}
+.hubTable tr > *:nth-last-child(-n + 2) {
+  text-align: end;
+}
+.hubTable tr > *:first-child {
+  min-width: 155px;
+}
+.hubTable .hubLink {
+  min-height: 32px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hubEmpty {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 30px 20px;
+  text-align: center;
+  line-height: 1.6;
+}
+.hubEmpty button {
+  margin-top: 12px;
+}
+.hubSetup {
+  display: grid;
+  gap: 10px;
+  margin-block: 16px;
+}
+.hubSetup .btn {
+  white-space: normal;
+  justify-content: start;
+}
+#hubMatches p {
+  margin-block: 12px;
+  color: var(--muted);
+}
+#hubMatches button {
+  display: block;
+  white-space: normal;
+  text-align: start;
+  border-top: 1px solid var(--hub-stroke);
+  width: 100%;
+  padding: 11px 6px;
+  overflow-wrap: anywhere;
+}
+#hubMatches small {
+  display: block;
+  margin-top: 3px;
+}
+#quoteCommands {
+  flex-wrap: wrap;
+}
+#quoteCommands small {
+  display: none;
+}
+#quoteCommands .btn {
+  padding-inline: 9px;
+}
+#workspace,
+#sales:not(.hubArea) {
+  padding: 9px 14px 0;
+}
+#sales:not(.hubArea) .saleTools {
+  border-radius: 9px 9px 0 0;
+}
+#workspace .tools {
+  border-radius: 7px 7px 0 0;
+}
+#tabs {
+  margin-bottom: 5px;
+}
+#tabs button {
+  min-height: 35px;
+}
+#workspace .row.root {
+  background: #153e37;
+  color: white;
+}
+@media (hover: hover) {
+  #side button:not(:disabled):hover {
+    background: #ffffff18;
+    color: white;
+  }
+  #side button.currentModule:hover {
+    background: #c1edd3;
+    color: #0b4837;
+  }
+  #side .brand:hover {
+    background: transparent;
+  }
+  .hubBar:hover .hubTip {
+    display: block;
+  }
+  .hubBar:hover,
+  .hubBar:focus-visible,
+  .hubAgenda > button:hover,
+  .hubProjects button:hover,
+  .hubDue button:hover,
+  #hubMatches button:hover {
+    background: #f1f8f5;
+    filter: none;
+  }
+  .hubMetric:hover,
+  .hubMore:hover,
+  .hubLink:hover,
+  #hubFind:hover {
+    filter: none;
+    color: var(--accent);
+    border-color: #78ab9a;
+  }
+  .hubLink:hover,
+  .hubMore:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hubMetric,
+  .hubProjects button,
+  .hubAgenda button,
+  #side button {
+    transition:
+      background-color 140ms ease-out,
+      border-color 140ms ease-out;
+  }
+}
+@container hub (max-width:1030px) {
+  .hubMetric {
+    padding: 14px;
+    min-height: 128px;
+  }
+  .hubMetric > span {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .hubMetric strong {
+    font-size: 21px;
+  }
+  .hubGrid {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 14px;
+  }
+  .hubCardHead,
+  .hubDue button,
+  .hubProjects button {
+    padding-inline: 14px;
+  }
+  .hubProjects button {
+    gap: 8px;
+  }
+  .hubDue button {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hubDue button > span:first-child {
+    flex-basis: 42%;
+  }
+}
+@container hub (max-width:850px) {
+  .hubMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .hubGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hubMetric {
+    min-height: 114px;
+    padding: 12px;
+  }
+  .hubAgenda > button {
+    min-height: 65px;
+  }
+}
+@container hub (max-width:580px) {
+  .hubCardHead {
+    gap: 8px;
+    padding: 13px;
+  }
+  .hubHeading {
+    gap: 14px;
+  }
+  .hubHeading .btn {
+    padding: 0 10px;
+  }
+  .hubTools {
+    gap: 7px;
+  }
+  .hubMetric {
+    padding: 10px;
+    min-height: 105px;
+  }
+  .hubMetric > span > i {
+    display: none;
+  }
+  .hubMetric strong {
+    font-size: 18px;
+  }
+  .hubMetric small {
+    font-size: 11px;
+  }
+  .hubGlyph {
+    min-height: 25px;
+    min-width: 25px;
+    border-radius: 7px;
+  }
+  .hubGlyph svg {
+    width: 15px;
+  }
+  .hubProjects button {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px;
+  }
+  .hubProjects button i {
+    display: none;
+  }
+  .hubBudget {
+    grid-area: 2/1/3/3;
+    width: 100%;
+    max-width: none;
+  }
+  #hubChart {
+    padding-inline: 12px;
+  }
+  .hubBar b {
+    font-size: 10px;
+    transform: rotate(-40deg);
+  }
+  .hubBar:has(~ :nth-child(12)):nth-child(even) b,
+  .hubBar:nth-child(12) b {
+    display: none;
+  }
+  .hubPlot {
+    margin-inline-start: 50px;
+  }
+  .hubTip {
+    white-space: normal;
+    width: 120px;
+  }
+}
+@container hub (max-width:365px) {
+  .hubMetric > span {
+    flex-wrap: wrap;
+  }
+  .hubMetric strong {
+    font-size: 16px;
+  }
+  .hubMetric > span .hubGlyph {
+    display: none;
+  }
+  .hubDue button > span:first-child {
+    flex-basis: 100%;
+  }
+}
+@media (max-height: 840px) {
+  #side .sideGroup {
+    padding-top: 13px;
+  }
+  #side .brand {
+    min-height: 55px;
+  }
+  #side button {
+    min-height: 33px;
+  }
+}
+@media (max-width: 1250px) {
+  .layout {
+    --rail: 201px;
+  }
+  #side {
+    padding-inline: 9px;
+  }
+  .layout > header {
+    gap: 10px;
+    padding-inline: 15px;
+  }
+  #sales .hubWrap {
+    padding: 21px;
+  }
+  #hubFind {
+    width: auto;
+  }
+  #hubFind kbd {
+    display: none;
+  }
+}
+@media (max-width: 980px) {
+  .layout {
+    --rail: 0px;
+  }
+  #side {
+    display: none;
+    width: min(270px, 90vw);
+    box-shadow: 8px 0 40px #173a3740;
+  }
+  #side.open {
+    display: flex;
+  }
+  #hamburger {
+    display: flex;
+    min-width: 32px;
+    min-height: 34px;
+  }
+  .layout > header {
+    height: 53px;
+    padding: 0 10px;
+  }
+  #hubCompanyName,
+  #hubCompany i,
+  #hubFind span {
+    display: none;
+  }
+  #hubFind {
+    background: transparent;
+    border: none;
+  }
+  #workspace,
+  #sales:not(.hubArea) {
+    padding: 4px;
+  }
+}
+@media (max-width: 640px) {
+  .layout > header {
+    gap: 5px;
+  }
+  #sales .hubWrap {
+    padding: 15px 12px 24px;
+    gap: 14px;
+  }
+  #saved:not(.warn) {
+    display: none;
+  }
+  #tourNotice {
+    padding: 6px 12px;
+  }
+  #tourNotice button {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .hubArea input,
+  .hubArea select,
+  #hubSearch {
+    font-size: 16px;
+  }
+  .hubScroll {
+    scrollbar-width: auto;
+  }
+}
+.hubRecovery {
+  max-width: 560px;
+  margin: 10vh auto;
+  padding: 24px;
+  line-height: 1.55;
+}
+.hubRecovery h1 {
+  font-size: 21px;
+  text-align: start;
+  white-space: normal;
+}
+.hubRecovery p {
+  margin-block: 14px;
+}

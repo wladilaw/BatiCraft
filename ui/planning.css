@@ -1,0 +1,400 @@
+.planWrap {
+  container: schedule / inline-size;
+  min-width: 0;
+  padding: 24px;
+  color: #172f36;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.planTop,
+.planTools,
+.planExtras,
+.planCheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.planTop {
+  margin-bottom: 18px;
+}
+.planTop h2 {
+  margin-right: 8px;
+  font-size: 21px;
+  letter-spacing: -0.4px;
+}
+.planStep,
+.planPrimary,
+.planDialog .actions .btn {
+  min-height: 38px;
+  min-width: 38px;
+  border-radius: 8px;
+  border: 1px solid #c8d3d9;
+  background: #fff;
+  padding: 6px 12px;
+  white-space: normal;
+}
+.planStep:has(i) {
+  padding: 6px;
+}
+.planStep[data-act='planPrev'] i {
+  transform: rotate(180deg);
+}
+.planPrimary,
+.planDialog .actions .ink {
+  background: #066649;
+  color: #fff;
+  border-color: #066649;
+  margin-left: auto;
+  padding: 7px 14px 7px 12px;
+}
+.planDialog .actions .ink {
+  margin-left: 0;
+}
+.planDialog .actions [data-act='planConfirm'] {
+  background: #a82a24;
+  border-color: #a82a24;
+}
+.planSheet {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  overflow: clip;
+  background: #fff;
+}
+.planWrap label,
+.planFields label {
+  min-width: 0;
+  font-size: 12px;
+  color: #415462;
+  font-weight: 580;
+}
+.planWrap :is(input, select),
+.planFields :is(input, select):not([type='checkbox']) {
+  display: block;
+  min-height: 38px;
+  margin-top: 5px;
+  border: 1px solid #84949e;
+  color: #1e353e;
+  font-size: 14px;
+  font-weight: 450;
+  border-radius: 7px;
+  max-width: 100%;
+  padding: 7px 9px;
+}
+.planTools {
+  padding: 16px;
+  gap: 12px;
+}
+.planTools label {
+  flex: 1 1 152px;
+  max-width: 190px;
+}
+.planTools label:last-child {
+  flex: 2 1 210px;
+  max-width: 380px;
+}
+.planSums {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+}
+.planSummary {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  gap: 9px 22px;
+  color: #4e606e;
+  font-size: 12px;
+}
+.planSummary strong {
+  padding-top: 2px;
+  margin-right: auto;
+  color: #184135;
+  font-size: 14px;
+}
+.planSummary strong:first-letter,
+.planGrid thead th:first-letter,
+.planMobileDay:first-letter {
+  text-transform: uppercase;
+}
+.planSummary + .planSummary {
+  border-left: 1px solid var(--line);
+}
+.planSummary b {
+  display: block;
+  color: #172f36;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.planGrid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: left;
+}
+.planGrid :is(th, td) {
+  padding: 6px;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+.planGrid th:first-child {
+  width: 15%;
+  border-left: 0;
+}
+.planGrid th {
+  padding: 12px 10px;
+}
+.planGrid thead th {
+  color: #465865;
+  font-weight: 600;
+  background: #f7f9fb;
+}
+.planGrid tbody th {
+  font-size: 13px;
+  font-weight: 620;
+  padding-top: 18px;
+}
+.planGrid tbody th small {
+  display: block;
+  color: #546472;
+  font-weight: 430;
+  margin-top: 5px;
+}
+.planGrid thead .isToday {
+  background: #e2f4ec;
+  color: #07543d;
+}
+.planGrid tbody .isToday {
+  background: #f6faf8;
+}
+.planGrid tbody td.planOver {
+  box-shadow: inset 0 0 0 2px #066649;
+  background: #dfefe8;
+}
+.planCard {
+  display: block;
+  text-align: left;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  background: #ebf2ff;
+  color: #143f76;
+  font-weight: 450;
+  border: 1px solid transparent;
+  border-left: 3px solid #5281c9;
+  border-radius: 7px;
+  margin-bottom: 6px;
+}
+.planCard b,
+.planCard strong,
+.planCard span,
+.planCard small {
+  display: block;
+}
+.planCard strong {
+  font-weight: 600;
+}
+.planCard b {
+  margin: 5px 0 1px;
+  font-size: 13px;
+}
+.planCard small {
+  color: inherit;
+  margin-top: 8px;
+  font-weight: 550;
+}
+.planCard.isDone {
+  background: #e0f4eb;
+  color: #125541;
+  border-left-color: #248269;
+}
+.planAdd {
+  width: 100%;
+  min-height: 32px;
+  color: #546775;
+  border: 1px dashed #9cabb4;
+  border-radius: 7px;
+}
+.planMobileDay {
+  display: none;
+}
+.planLink {
+  color: #066649;
+  text-align: left;
+  white-space: normal;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.planHelp,
+.planEmpty {
+  color: #516372;
+  margin-top: 12px;
+}
+.planEmpty {
+  padding: 42px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  border-top: 1px solid var(--line);
+}
+.planEmpty svg {
+  width: 28px;
+  height: 28px;
+  color: #066649;
+}
+.planEmpty b {
+  font-size: 16px;
+  color: var(--ink);
+}
+.planDialog {
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.planFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.planFields .planCheck {
+  cursor: pointer;
+  font-size: 14px;
+  color: #153a2f;
+  flex-wrap: nowrap;
+}
+.planCheck input {
+  width: 18px;
+  height: 18px;
+  accent-color: #066649;
+  flex: none;
+}
+.planExtras {
+  justify-content: space-between;
+}
+.planExtras button {
+  min-height: 34px;
+}
+#planReview {
+  padding: 10px 12px;
+  color: #254d43;
+  background: #ebf6f1;
+  font-size: 13px;
+  border-radius: 7px;
+}
+#planError {
+  margin: 0;
+}
+#planError:empty {
+  display: none;
+}
+@media (hover: hover) {
+  .planWrap :is(.planStep, .planAdd):hover {
+    color: #074933;
+    background: #e9f4f0;
+  }
+  .planPrimary:hover,
+  .planDialog .actions .ink:hover {
+    color: #fff;
+    filter: brightness(0.9);
+  }
+  .planCard:hover {
+    box-shadow: inset 0 0 0 1px currentColor;
+    color: #153443;
+  }
+}
+@container schedule (max-width: 1040px) {
+  .planSummary strong {
+    width: 100%;
+  }
+  .planSummary {
+    gap: 6px 15px;
+  }
+  .planTop h2 {
+    font-size: 19px;
+  }
+}
+@container schedule (max-width: 890px) {
+  .planGrid,
+  .planGrid tbody,
+  .planGrid tr,
+  .planGrid td,
+  .planGrid th {
+    display: block;
+  }
+  .planHelp span,
+  .planGrid thead,
+  .planGrid td.isEmpty {
+    display: none;
+  }
+  .planGrid tbody th:first-child {
+    width: 100%;
+    padding: 12px 16px;
+    background: #f7f9fb;
+  }
+  .planGrid td {
+    padding: 10px 16px;
+    border-left: 0;
+  }
+  .planMobileDay {
+    display: block;
+    font-weight: 600;
+    color: #45535d;
+    margin-bottom: 7px;
+  }
+  .planCard {
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  .planCard b,
+  .planCard span,
+  .planCard small {
+    margin-top: 4px;
+  }
+  .planAdd {
+    min-height: 38px;
+  }
+}
+@container schedule (max-width: 640px) {
+  .planSums {
+    grid-template-columns: 1fr;
+  }
+  .planSummary + .planSummary {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .planTools label,
+  .planTools label:last-child {
+    max-width: none;
+  }
+  .planTop h2 {
+    width: 100%;
+  }
+  .planPrimary {
+    margin-left: 0;
+  }
+}
+@media (max-width: 720px) {
+  .planWrap {
+    padding: 14px;
+  }
+  .planWrap :is(input, select),
+  .planFields :is(input, select):not([type='checkbox']) {
+    font-size: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .planFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .planDialog .content {
+    padding: 12px;
+  }
+  .planDialog .actions .btn {
+    padding: 6px 9px;
+  }
+}

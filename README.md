@@ -4,7 +4,7 @@
 
 BatiCraft est un projet libre de gestion pour le bâtiment. L’objectif est de couvrir le parcours du devis au règlement et au suivi de chantier sur macOS, Windows et Linux. Le catalogue initial prend Batigest Connect comme référence fonctionnelle. Le projet est indépendant de Sage.
 
-**Prototype hors ligne de devis, de facturation et de règlements clients.** Les données et les prix de démonstration sont fictifs. La compatibilité avec une version précise de Batigest reste à mesurer. Les factures sont des simulations. La migration depuis Sage, la tenue comptable et l’émission de factures réelles ne sont pas disponibles. Ne pas utiliser en production.
+**Prototype hors ligne de gestion de chantier, de devis, de facturation et de règlements clients.** Les données et les prix de démonstration sont fictifs. La compatibilité avec une version précise de Batigest reste à mesurer. Les factures sont des simulations. La migration depuis Sage, la tenue comptable et l’émission de factures réelles ne sont pas disponibles. Ne pas utiliser en production.
 
 ## Ouvrir l’atelier
 
@@ -18,7 +18,17 @@ open target/BatiCraft.html
 
 Sous Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient le moteur Rust compilé en WebAssembly et une interface HTML, CSS et JavaScript. Aucun serveur à lancer. Une version récente du navigateur avec WebAssembly et BigInt est nécessaire.
 
-1. Essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.
+### Piloter les chantiers
+
+Le premier lancement affiche un portefeuille fictif de dix chantiers. **Mon dossier local** propose un premier devis vierge, l’import d’un fichier JSON ou un départ avec le seul devis exemple. Les essais dans le portefeuille initial sont temporaires. Un dossier déjà présent dans ce navigateur s’ouvre directement sur son propre tableau de bord.
+
+- **Tableau de bord** permet de consulter les échéances et les interventions. Cliquer sur un mois du graphique pour revenir aux factures et aux versements. La recherche globale fonctionne avec ⌘ K ou Ctrl K.
+- **Chantier**, dans un devis, reprend les coûts de l’étude de prix et fige le devis après confirmation. Vérifier les mentions et l’accord du client avant le gel. Un dossier chantier interne ne vaut pas autorisation de commencer les travaux.
+- Dans **Planning**, ajouter un créneau puis le pointer pour intégrer son coût. Le [guide de pilotage](docs/pilotage.md) détaille les calculs, les limites et les scénarios de contrôle.
+
+### Préparer un devis
+
+1. Ouvrir **Devis en cours** puis essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.
 2. Créer un devis, ajouter des lots et des postes ou insérer un article depuis la bibliothèque. Le métré soustrait une ouverture rectangulaire. La TVA par défaut de 10 % est un exemple à adapter.
 3. Utiliser le menu de la ligne pour la passer en option ou la masquer à l’impression. Une ligne masquée reste comptée si elle est retenue. L’aperçu permet d’imprimer un brouillon ou de choisir une sortie PDF dans le navigateur.
 4. **Enregistrer** en JSON puis utiliser **Ouvrir JSON** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
@@ -31,7 +41,7 @@ Dans le devis, ouvrir **Mentions France** puis choisir un professionnel ou un pa
 - En **Autoliquidation BTP**, confirmer les conditions de sous-traitance pour l’ensemble des travaux concernés. Sur le devis d’exemple, les 5 619,02 € TTC deviennent 5 108,20 € à payer. Revenir à la TVA selon les lignes restaure les taux d’origine. La franchise est un régime distinct. Les régimes mixtes sur une même pièce ne sont pas pris en charge.
 - Au transfert, saisir la date de réalisation puis vérifier les conditions de paiement. Pour les professionnels, le choix du délai propose une première date. La dernière échéance ordinaire est aussi contrôlée. Les délais spécifiques aux secteurs dérogatoires et aux factures périodiques restent hors périmètre.
 - Examiner **Contrôle France** avant de valider la simulation et sur la facture. Une anomalie empêche de conclure que la préparation est complète. La simulation reste consultable. Les simples contrôles de format ne vérifient ni les registres ni les droits réels. Le fichier ne produit ni numérotation définitive, ni Factur-X, ni envoi ou déclaration.
-- Les parcours d’acceptation, de rénovation aidée et de construction utilisent Dossier-6 et BatiCraft/4 pour un devis seul. Les contrats simples conservent Dossier-5 et BatiCraft/3. Un profil sans contrat conserve Dossier-4 et BatiCraft/2. Les exports antérieurs restent lisibles. Dupliquer une pièce source pour préparer un autre scénario. Le nom seul ne suffit pas à réutiliser un code tiers dans un profil français.
+- Avant la création du premier chantier, les parcours d’acceptation, de rénovation aidée et de construction utilisent Dossier-6 et BatiCraft/4 pour un devis seul. Les contrats simples conservent Dossier-5 et BatiCraft/3. Un profil sans contrat conserve Dossier-4 et BatiCraft/2. Les exports antérieurs restent lisibles. Dupliquer une pièce source pour préparer un autre scénario. Le nom seul ne suffit pas à réutiliser un code tiers dans un profil français.
 
 ## Essayer les raccourcis et les contrôles
 
@@ -53,7 +63,7 @@ Dans le devis, ouvrir **Mentions France** puis choisir un professionnel ou un pa
 2. Sur l’acompte, cliquer sur **Facturer le solde**. Laisser **Facture directe**, vérifier les 4 619,02 € restant à encaisser et choisir éventuellement plusieurs échéances mensuelles. Pour tester une facturation progressive sur un autre devis, choisir **Situation de travaux** et saisir un avancement cumulé, par exemple 30 %, puis 65 %, puis 100 %. Après une avance, sélectionner la déduction intégrale à la première situation ou au prorata.
 3. Choisir **Régler**, saisir un virement de 600 € et valider. Vérifier le solde de **4 019,02 €** dans **Factures clients** et le détail dans **Échéances**. Pour répartir un montant entre plusieurs factures d’un même tiers, partir de **Règlements** et ajuster les affectations avant validation. Les montants sont calculés au centime.
 4. **Créer un avoir** génère un crédit disponible. **Imputer l’avoir** permet de choisir quelle dette du client réduire. **Relances** filtre les retards sans rien envoyer. **Remises en banque** regroupe les chèques de simulation uniquement.
-5. Sauvegarder avec **Dossier** pour conserver tous les devis, les pièces et les règlements. **Enregistrer** exporte le devis seul. Pour relire un dossier, revenir sur un devis puis utiliser **Ouvrir JSON**. L’application recalcule les soldes à partir du journal. Un historique divergent est refusé pour préserver les opérations locales. Conserver ces fichiers en lieu sûr, ils sont en clair.
+5. Sauvegarder avec **Exporter le dossier** pour conserver tous les devis, les pièces, les règlements, les chantiers et les interventions. **Enregistrer** exporte le devis seul. Pour relire un dossier, revenir sur un devis puis utiliser **Ouvrir JSON**. L’application recalcule les soldes à partir du journal. Un historique divergent est refusé pour préserver les opérations locales. Conserver ces fichiers en lieu sûr, ils sont en clair.
 
 **Retenue de garantie.** Sur une facture ou une situation, saisir le taux puis contrôler la date de libération proposée. Par exemple, 5 % sur 2 000 € TTC sans acompte donne 1 900 € sur les échéances ordinaires et 100 € à une date distincte. La facture reste ouverte pour les 100 € après le règlement des 1 900 €. Le filtre **Échéances → Retenues de garantie ouvertes** permet de les retrouver. En simulation libre, une retenue utilise Dossier-3. Dans un profil français, saisir la réception effective ou une prévision, puis utiliser **Suivre la retenue** pour l’actualiser. Une opposition ou une réception encore inconnue exclut la retenue des relances et de la répartition automatique.
 

@@ -288,3 +288,7 @@ test("France · rétractation de services et encaissement hors établissement", 
 
 import "./ledger.mjs";
 import "./france.mjs";
+import "./ops.mjs";
+import "./planning.mjs";
+import "./sites.mjs";
+import "./hub.mjs";

@@ -1,0 +1,438 @@
+/* Le suivi s'adapte à la largeur laissée par la navigation latérale. */
+.sitePage,
+.siteDialog {
+  --site-ink: #152e38;
+  --site-gray: #536477;
+  --site-forest: #066649;
+  --site-border: #dfe5e9;
+  color: var(--site-ink);
+  overflow-wrap: anywhere;
+}
+.sitePage {
+  container: chantier / inline-size;
+  flex: none;
+  width: 100%;
+  max-width: 1512px;
+  padding: 24px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  line-height: 1.45;
+}
+.sitePage h2 {
+  font-size: clamp(20px, 2.4vw, 25px);
+  letter-spacing: -0.03em;
+  font-weight: 690;
+  line-height: 1.2;
+}
+.sitePage h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+}
+.sitePage small,
+.siteMeta {
+  display: block;
+  color: var(--site-gray);
+  margin-top: 4px;
+  font-size: 12px;
+}
+.sitePage button,
+.siteDialog button {
+  white-space: normal;
+}
+.sitePage :is(.btn, .siteLink),
+.siteDialog .btn {
+  min-height: 36px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--site-forest);
+}
+.sitePage .btn,
+.siteDialog .btn {
+  border-color: #97b7ad;
+  padding: 7px 13px;
+}
+.sitePage .primary,
+.siteDialog .ink {
+  background: var(--site-forest);
+  border-color: var(--site-forest);
+  color: white;
+}
+.siteDialog [data-act='siteDelete'] {
+  border-color: #98311f;
+  background: #98311f;
+}
+.siteBar,
+.siteFilters,
+.siteSub,
+.siteActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.siteBar {
+  justify-content: space-between;
+}
+.siteBar > *,
+.sitePage .siteEntry > *,
+.siteLine > * {
+  min-width: 0;
+}
+.sitePage .siteLink {
+  text-align: left;
+  justify-content: flex-start;
+  font-weight: 640;
+  overflow-wrap: anywhere;
+  min-height: 30px;
+}
+@media (hover: hover) {
+  .sitePage .siteLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .sitePage .siteLine:not(.siteHead):hover {
+    background: #f8fbfb;
+  }
+}
+.siteCard {
+  background: white;
+  border: 1px solid var(--site-border);
+  border-radius: 12px;
+  box-shadow: 0 2px 3px #1e303804;
+  min-width: 0;
+}
+.siteFilters,
+.siteNote,
+.siteSub {
+  padding: 15px 18px;
+}
+.siteFilters,
+.siteSub {
+  border-bottom: 1px solid var(--site-border);
+}
+.siteFilters label {
+  position: relative;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.siteFilters i {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--site-gray);
+}
+.siteFilters input {
+  padding-left: 36px;
+}
+.siteFilters input,
+.siteFilters select,
+.siteDialog :is(input, select) {
+  border-color: #798792;
+  border-radius: 8px;
+  min-width: 0;
+  height: 38px;
+  color: var(--site-ink);
+}
+.siteFilters select {
+  flex: 0 1 186px;
+}
+.siteLine {
+  display: grid;
+  grid-template-columns: 1.45fr 0.83fr 1.32fr 0.8fr 0.8fr;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--site-border);
+}
+.siteLine .siteLink {
+  font-size: 14px;
+  min-height: 26px;
+}
+.siteLine > :nth-last-child(-n + 2) {
+  text-align: right;
+}
+.siteLine .siteCaption,
+.siteHead,
+.siteNote {
+  font-size: 12px;
+  color: var(--site-gray);
+}
+.siteHead {
+  padding-block: 10px;
+  font-weight: 600;
+  background: #f7f9fa;
+}
+.siteLine .siteCaption {
+  display: block;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.siteTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-weight: 620;
+  font-size: 12px;
+  background: #e2f5ee;
+  color: #056448;
+}
+.siteTag.closed {
+  color: #465a6d;
+  background: #eef2f6;
+}
+.sitePage .siteOver {
+  color: #ad3525;
+}
+.siteBlank {
+  padding: 32px 20px;
+  text-align: center;
+  color: var(--site-gray);
+}
+.siteBlank h3 {
+  margin-top: 8px;
+  color: var(--site-ink);
+}
+.siteBlank p {
+  margin: 8px auto 16px;
+  max-width: 48ch;
+}
+.siteBlank i svg {
+  width: 26px;
+  height: 26px;
+  color: var(--site-forest);
+}
+.siteBlank .btn i svg {
+  width: 16px;
+  height: 16px;
+}
+.siteMeter {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  margin-top: 8px;
+  background: #e4edeb;
+  border-radius: 6px;
+  color: #07815b;
+  accent-color: currentColor;
+}
+.siteMeter.siteAlert {
+  color: #bb4527;
+}
+.siteMeter::-webkit-progress-bar {
+  background: transparent;
+}
+.siteMeter::-webkit-progress-value {
+  background: currentColor;
+  border-radius: 6px;
+}
+.siteMeter::-moz-progress-bar {
+  background: currentColor;
+  border-radius: 6px;
+}
+.siteStats,
+.siteColumns {
+  display: grid;
+  gap: 14px;
+}
+.siteStats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.siteStats .siteCard {
+  padding: 17px;
+}
+.siteStats .siteCard > span {
+  font-weight: 550;
+  color: var(--site-gray);
+}
+.siteStats b {
+  display: block;
+  margin-block: 5px;
+  font-size: clamp(18px, 2cqw, 24px);
+  letter-spacing: -0.025em;
+}
+.siteColumns {
+  grid-template-columns: 1.2fr 1fr;
+  align-items: start;
+}
+.siteSub {
+  gap: 6px;
+}
+.siteEntry {
+  padding: 13px 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+}
+.siteEntry + .siteEntry,
+.siteGroups + .siteEntry {
+  border-top: 1px solid var(--site-border);
+}
+.siteEntry > :first-child {
+  flex: 1 1 122px;
+}
+.siteEntry > span {
+  color: var(--site-gray);
+}
+.siteEntry .siteActions {
+  display: inline-flex;
+  gap: 2px;
+}
+.siteGroups {
+  background: #f7faf9;
+}
+.siteGroups summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--site-forest);
+  padding: 12px 18px;
+}
+.siteGroups summary:focus-visible {
+  outline: 2px solid var(--site-forest);
+  outline-offset: -3px;
+}
+.siteGroups .siteEntry {
+  padding-block: 8px;
+}
+.siteDialog {
+  overscroll-behavior: contain;
+}
+.siteDialog .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.siteDialog .fields label {
+  min-width: 0;
+}
+.siteDialog [readonly] {
+  background: #eef4f3;
+}
+.siteDialog .notice {
+  margin-top: 12px;
+  border-radius: 7px;
+}
+.siteDialog .siteLink {
+  margin-top: 4px;
+  min-height: 28px;
+  color: var(--site-forest);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.siteDialog .siteCheck {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 15px;
+  font-size: 13px;
+  line-height: 1.5;
+  gap: 8px;
+}
+.siteDialog .siteCheck input {
+  flex: none;
+  margin: 1px 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--site-forest);
+}
+.siteDialog #siteEstimate,
+.siteDialog #sitePreview {
+  color: var(--site-forest);
+  background: #edf8f4;
+  padding: 10px;
+  border-radius: 7px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+.siteDialog #siteEstimate:empty,
+.siteDialog #siteError:empty {
+  display: none;
+}
+.siteDialog #siteError {
+  margin-top: 10px;
+  font-size: 13px;
+}
+@container chantier (max-width:900px) {
+  .siteStats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .siteColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .siteLine {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .siteLine > :nth-child(2) {
+    text-align: right;
+  }
+  .siteLine > :nth-child(3) {
+    grid-column: 1/-1;
+  }
+  .siteLine > :nth-child(4) {
+    text-align: left;
+  }
+  .siteHead {
+    display: none;
+  }
+  .siteLine .siteCaption {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    overflow: visible;
+  }
+}
+@container chantier (max-width:465px) {
+  .siteFilters select,
+  .siteFilters label {
+    flex: 1 1 100%;
+  }
+  .siteStats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .siteEntry {
+    gap: 7px;
+  }
+  .siteEntry > :first-child {
+    flex-basis: 100%;
+  }
+  .siteBar .spacer {
+    display: none;
+  }
+  .siteBar .btn {
+    flex: 1 1 auto;
+  }
+  .siteLine,
+  .siteEntry,
+  .siteNote,
+  .siteSub,
+  .siteFilters {
+    padding: 12px;
+  }
+}
+@media (max-width: 720px) {
+  .sitePage {
+    padding: 14px;
+    gap: 12px;
+  }
+  .siteDialog .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .siteDialog .content,
+  .siteDialog .dialogbar {
+    padding: 14px;
+  }
+  .siteFilters :is(input, select),
+  .siteDialog :is(input, select) {
+    font-size: 16px;
+  }
+}

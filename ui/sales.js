@@ -3,6 +3,7 @@ const Sales = (() => {
   const { sum, check, labels, modes, isDate, replay } = SalesBook;
   let book,
     events = [],
+    operations = { sites: [], slots: [] },
     screen = '',
     selected = '',
     draft,
@@ -13,7 +14,15 @@ const Sales = (() => {
   const frenchFormat = 'BatiCraft/Dossier-4';
   const contractFormat = 'BatiCraft/Dossier-5';
   const acceptanceFormat = 'BatiCraft/Dossier-6';
-  const formats = [standardFormat, retainedFormat, frenchFormat, contractFormat, acceptanceFormat];
+  const siteFormat = 'BatiCraft/Dossier-7';
+  const formats = [
+    standardFormat,
+    retainedFormat,
+    frenchFormat,
+    contractFormat,
+    acceptanceFormat,
+    siteFormat,
+  ];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
     btn(act, label, pic, cls, 'data-key="' + esc(ref) + '"');
@@ -109,21 +118,68 @@ const Sales = (() => {
     while (book.accounts.has('CL' + String(n).padStart(4, '0'))) n++;
     return 'CL' + String(n).padStart(4, '0');
   }
+  function validateOps({ sites, slots }, rows) {
+    check(
+      Array.isArray(sites) && sites.length && Array.isArray(slots),
+      'Le dossier doit contenir au moins un chantier et sa liste d’interventions.',
+    );
+    Sites.validate(sites, rows);
+    Planning.validate(slots, sites);
+    return { sites, slots };
+  }
+  function saveOps(next) {
+    const candidate = validateOps(next, docs);
+    const byRef = new Map(candidate.sites.map((s) => [s.ref, s]));
+    for (const old of operations.sites) {
+      const current = byRef.get(old.ref);
+      check(
+        current && current.budget === old.budget && current.sold === old.sold,
+        'Conservez les chantiers existants, leurs budgets initiaux et leurs montants vendus.',
+      );
+    }
+    const previous = operations;
+    operations = candidate;
+    try {
+      check(storeDoc(), 'Chantiers non enregistrés. Vérifiez le stockage et les autres onglets.');
+    } catch (error) {
+      operations = previous;
+      throw error;
+    }
+    if (locked()) {
+      past = [];
+      future = [];
+    }
+    refreshLock();
+  }
+  function checkFormat(data) {
+    check(data && typeof data === 'object');
+    check(
+      data.format === siteFormat || !['sites', 'slots', 'ops'].some((k) => Object.hasOwn(data, k)),
+      'Les chantiers et le planning nécessitent un dossier de version 7.',
+    );
+  }
   function init(data) {
+    checkFormat(data);
     const rows = Array.isArray(data) ? data : data.docs;
     check(Array.isArray(data) || formats.includes(data.format));
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
+    const withSites = data.format === siteFormat;
     check(
-      rows.some((q) => q.france?.contract?.process) === (data.format === acceptanceFormat),
+      withSites ||
+        rows.some((q) => q.france?.contract?.process) === (data.format === acceptanceFormat),
       'Les acceptations et aides nécessitent un dossier de version 6.',
     );
     check(
-      rows.some((q) => q.france?.contract) === [contractFormat, acceptanceFormat].includes(data.format),
+      withSites ||
+        rows.some((q) => q.france?.contract) ===
+          [contractFormat, acceptanceFormat].includes(data.format),
       'Ces contrats nécessitent un dossier de version 5.',
     );
     check(
-      !rows.some((q) => q.france) || [frenchFormat, contractFormat, acceptanceFormat].includes(data.format),
+      withSites ||
+        !rows.some((q) => q.france) ||
+        [frenchFormat, contractFormat, acceptanceFormat].includes(data.format),
       'Ces mentions nécessitent un dossier de version 4.',
     );
     const parsed = replay(wasm, rows, log);
@@ -131,16 +187,20 @@ const Sales = (() => {
       data.format !== standardFormat || !includesRetention(log),
       'Les retenues nécessitent un dossier de version 3.',
     );
-    return { rows, log, parsed };
+    const ops = withSites ? validateOps(data, rows) : { sites: [], slots: [] };
+    return { rows, log, parsed, ops };
   }
   function load(data) {
-    const { rows, log, parsed } = init(data);
+    const { rows, log, parsed, ops } = init(data);
     book = parsed;
     events = log;
+    operations = ops;
     return rows;
   }
   function serialize() {
-    // Un lecteur antérieur doit refuser le dossier plutôt qu'ignorer l'échéance différée.
+    // Un ancien lecteur ne doit jamais enregistrer un dossier en perdant son planning.
+    if (operations.sites.length)
+      return JSON.stringify({ format: siteFormat, docs, events, ...operations });
     const format = docs.some((q) => q.france?.contract?.process)
       ? acceptanceFormat
       : docs.some((q) => q.france?.contract)
@@ -159,9 +219,46 @@ const Sales = (() => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
+  function mergeOps(incoming, rows) {
+    // Le planning est modifiable. Réunir deux versions différentes d’un même
+    // chantier pourrait ressusciter des heures supprimées ou les compter deux fois.
+    if (!operations.sites.length) return incoming;
+    const existing = new Map(operations.sites.map((s) => [s.ref, s]));
+    const appointments = ({ slots }) => {
+      const byRef = new Map();
+      for (const slot of slots) {
+        if (!byRef.has(slot.ref)) byRef.set(slot.ref, []);
+        byRef.get(slot.ref).push(slot);
+      }
+      for (const list of byRef.values()) list.sort((a, b) => a.id.localeCompare(b.id));
+      return byRef;
+    };
+    const local = appointments(operations),
+      imported = appointments(incoming);
+    for (const site of incoming.sites) {
+      const current = existing.get(site.ref);
+      if (!current) continue;
+      check(
+        JSON.stringify(current) === JSON.stringify(site) &&
+          JSON.stringify(local.get(site.ref)) === JSON.stringify(imported.get(site.ref)),
+        'Le chantier ' +
+          site.ref +
+          ' ou son planning a changé. Ouvrez cette sauvegarde dans un profil de navigateur vide pour conserver les deux versions.',
+      );
+    }
+    return validateOps(
+      {
+        sites: [...operations.sites, ...incoming.sites.filter((s) => !existing.has(s.ref))],
+        slots: [...operations.slots, ...incoming.slots.filter((s) => !existing.has(s.ref))],
+      },
+      rows,
+    );
+  }
   function inspectArchive(obj) {
+    restore = null;
+    checkFormat(obj);
     if (!formats.includes(obj.format)) return false;
-    const { rows, log, parsed } = init(obj);
+    const { rows, log, parsed, ops } = init(obj);
     // N’autoriser qu’un journal identique ou un prolongement strict, jamais un retour en arrière.
     check(
       events.every((e, i) => JSON.stringify(e) === JSON.stringify(log[i])),
@@ -188,7 +285,7 @@ const Sales = (() => {
       while ([...merged, ...docs].some((q) => q.ref === 'COPIE-' + i)) i++;
       merged.push(France.copy(old, 'COPIE-' + i, old.date));
     }
-    restore = { rows: merged, log, parsed: replay(wasm, merged, log) };
+    restore = { rows: merged, log, parsed: replay(wasm, merged, log), ops: mergeOps(ops, merged) };
     show(
       'Ouvrir une sauvegarde',
       '<p>' +
@@ -197,7 +294,19 @@ const Sales = (() => {
         parsed.papers.size +
         ' pièces et ' +
         parsed.receipts.size +
-        ' règlements dans le fichier.</p><p>Les devis locaux différents seront conservés sous un autre numéro en cas de conflit. Après import, le dossier contiendra ' +
+        ' règlements dans le fichier.</p>' +
+        (restore.ops.sites.length
+          ? '<p>Le fichier contient ' +
+            ops.sites.length +
+            ' chantier(s) et ' +
+            ops.slots.length +
+            ' intervention(s). Après import, vous aurez ' +
+            restore.ops.sites.length +
+            ' chantier(s) et ' +
+            restore.ops.slots.length +
+            ' intervention(s).</p>'
+          : '') +
+        '<p>Les devis locaux différents seront conservés sous un autre numéro en cas de conflit. Après import, le dossier contiendra ' +
         merged.length +
         ' devis. Les copies locales renumérotées doivent être vérifiées à nouveau.</p>' +
         (unverified
@@ -211,17 +320,18 @@ const Sales = (() => {
     return true;
   }
   function confirmRestore() {
-    const old = { docs, doc, events, book };
+    const old = { docs, doc, events, book, operations };
     try {
       check(restore, 'Sauvegarde manquante.');
       docs = restore.rows;
       doc = docs[0];
       book = restore.parsed;
       events = restore.log;
+      operations = restore.ops;
       check(storeDoc(), 'Stockage local indisponible. Import interrompu.');
     } catch (err) {
-      ({ docs, doc, events, book } = old);
-      storeDoc();
+      ({ docs, doc, events, book, operations } = old);
+      restore = null;
       closePanel();
       tell(err.message);
       return;
@@ -232,16 +342,17 @@ const Sales = (() => {
     directory('invoices');
   }
   function locked(q = doc) {
-    return book?.chains.has(q.ref);
+    return book?.chains.has(q.ref) || operations.sites.some((site) => site.ref === q.ref);
   }
   function refreshLock() {
     const frozen = locked();
+    const hasSite = operations.sites.some((site) => site.ref === doc.ref);
     $('workspace').classList.toggle('locked', !!frozen);
     $('meta').textContent = [
       doc.business,
       doc.site,
       dateText(doc.date),
-      frozen ? 'Verrouillé · pièce liée' : 'Brouillon',
+      hasSite ? 'Verrouillé · chantier lié' : frozen ? 'Verrouillé · pièce liée' : 'Brouillon',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -278,6 +389,9 @@ const Sales = (() => {
           )
         : '') + (!chain?.progress ? action('deposit', 'Saisir un acompte versé') : '');
     $('quoteWarning').hidden = !frozen;
+    $('quoteWarning').textContent = hasSite
+      ? 'Ce devis et ses mentions sont verrouillés par le chantier. Dupliquez le devis pour le modifier.'
+      : 'Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.';
     $('invoiceCount').textContent = book?.papers.size || 0;
   }
   const allowed = new Set([
@@ -342,23 +456,37 @@ const Sales = (() => {
     closePanel();
     render();
   }
-  function leave() {
-    screen = '';
+  function navigate(key) {
+    screen = key;
     selected = '';
+    document.body.dataset.screen = key || 'quote';
+    $('sales').classList.toggle(
+      'hubArea',
+      ['dashboard', 'sites', 'planning', 'customers', 'analysis'].includes(key),
+    );
+    $('sales').scrollTop = 0;
+    $('side')
+      .querySelectorAll('button:not(.brand)')
+      .forEach((el) => {
+        const current = el.dataset.act === (key || 'hubCurrent');
+        el.classList.toggle('currentModule', current);
+        if (current) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
+      });
+  }
+  function leave() {
+    navigate('');
     $('sales').hidden = true;
     $('workspace').hidden = false;
     $('side').querySelector('[data-act=copyQuote]').disabled = false;
     $('quoteCommands').hidden = false;
     $('quoteTitle').hidden = false;
     $('moduleTitle').hidden = true;
-    $('side')
-      .querySelectorAll('button')
-      .forEach((el) => el.classList.remove('currentModule'));
     $('sales').innerHTML = '';
     refreshLock();
   }
   function openArea(key, label) {
-    screen = key;
+    navigate(key);
     $('workspace').hidden = true;
     $('side').querySelector('[data-act=copyQuote]').disabled = true;
     $('quoteCommands').hidden = true;
@@ -366,9 +494,6 @@ const Sales = (() => {
     $('quoteTitle').hidden = true;
     $('moduleTitle').hidden = false;
     $('moduleTitle').textContent = label;
-    $('side')
-      .querySelectorAll('button')
-      .forEach((el) => el.classList.toggle('currentModule', el.dataset.act === key));
   }
   function dialog(title, content, act, label) {
     const warning = ['confirmPay', 'confirmSale', 'confirmBank'].includes(act)
@@ -608,7 +733,6 @@ const Sales = (() => {
   }
   function directory(key = 'invoices', preset = 'all') {
     closePanel();
-    selected = '';
     const invoices = key === 'invoices',
       payments = key === 'payments',
       bank = key === 'remit';
@@ -912,8 +1036,8 @@ const Sales = (() => {
     closePanel();
     const inv = book.papers.get(ref);
     if (!inv) return;
-    selected = ref;
     openArea('invoices', inv.label + ' ' + ref + ' · ' + inv.quote.client);
+    selected = ref;
     const q = inv.quote,
       chain = book.chains.get(q.ref),
       credit = inv.kind === 'credit';
@@ -1572,11 +1696,20 @@ const Sales = (() => {
     leave,
     serialize,
     load,
+    init,
+    receiptIssue,
     protect,
     locked,
     refreshLock,
     inspectArchive,
     printContent,
+    openArea,
+    directory,
+    detail,
+    ops: () => operations,
+    saveOps,
+    snapshot: () => book,
+    onscreen: () => screen,
     active: () => !!screen,
   };
 })();
