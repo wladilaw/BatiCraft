@@ -71,7 +71,7 @@ def check_closing(browser, url, errors, requests):
             assert 'Contrôle ventes' in archive.read('TVA.csv').decode()
         assert not page.evaluate('localStorage.length')
 
-        # Le comptage distingue l'absence de saisie d'un zéro et ne crée aucun mouvement.
+        # Le relevé physique ajoute une observation, sans mouvement de stock.
         tab('stock')
         loc('[aria-label="Compter CIM-25 · Dépôt"]').click()
         loc('#clActual').fill('19')
@@ -85,13 +85,7 @@ def check_closing(browser, url, errors, requests):
         data = backup()
         assert data['purchases'][-1]['op'] == 'clCount'
         assert data['purchases'][-1]['data']['actual'] == '19000'
-        page.reload()
-        review()
-        tab('stock')
-        loc('[aria-label="Compter CIM-25 · Dépôt"]').click()
-        assert loc('#clActual').input_value() == '19'
-        assert loc('#clMemo').input_value() == 'Sac abîmé <fictif>'
-        close_modal()
+        assert not page.evaluate('localStorage.length')
 
         # L'exercice précédent comporte seulement une prime d'assurance fictive.
         def leg(code, name, debit, credit):
@@ -103,6 +97,8 @@ def check_closing(browser, url, errors, requests):
                           leg('616000', 'Assurances', '120000', '0'),
                           leg('512000', 'Banque', '0', '120000')])
         ))
+        page.reload()
+        loc('#hubChart').wait_for()
         loc('#loadfile').set_input_files({
             'name': 'exercice.json', 'mimeType': 'application/json',
             'buffer': json.dumps(data).encode()})
@@ -110,6 +106,12 @@ def check_closing(browser, url, errors, requests):
         loc('#tourNotice').wait_for(state='hidden')
         page.reload()
         review()
+        tab('stock')
+        loc('[aria-label="Compter CIM-25 · Dépôt"]').click()
+        assert loc('#clActual').input_value() == '19'
+        assert loc('#clMemo').input_value() == 'Sac abîmé <fictif>'
+        close_modal()
+        tab('review')
         loc('#clPrev').click()
         loc('#clPeriod').filter(has_text='2025').wait_for()
         tab('cutoff')

@@ -8,13 +8,13 @@ import {runInNewContext} from 'node:vm';
 const load=(file,encoding='utf8')=>readFile(new URL('../'+file,import.meta.url),encoding);
 const {instance}=await WebAssembly.instantiate(await load('target/bridge.wasm',null),{});
 const names=['app','acceptance','consumer','france','ledger','supply','postings','practice','cab-pack',
-  'matching','general','statements','assets','vat-control','carry','closing'];
+  'matching','general','statements','assets','vat-control','carry','cutoff','closing'];
 const [app,...scripts]=await Promise.all(names.map(n=>load('ui/'+n+'.js')));
-const {SalesBook,Supply,Closing,Assets}=runInNewContext([
+const {SalesBook,Supply,Closing,Assets,Cutoff}=runInNewContext([
   app.match(/^const units = .*$/m)[0],
   app.match(/^const vat = .*$/m)[0],
   app.match(/function scaled\([^]*?\n\}/)[0],
-  ...scripts,'({SalesBook,Supply,Closing,Assets})',
+  ...scripts,'({SalesBook,Supply,Closing,Assets,Cutoff})',
 ].join('\n'),{wasm:instance.exports,crypto:webcrypto,TextEncoder,Blob,atob});
 
 const from='2025-01-01', to='2025-12-31', today='2026-01-12';
@@ -190,6 +190,18 @@ test('FIN-004 · import strict des événements de revue',async()=>{
 const itemLog=Supply.example(from).filter(e=>['vendor','item','in'].includes(e.op));
 const move={op:'transfer',ref:'T1',date:'2025-02-01',site:'',to:'EX-D101',code:'CIM-25',qty:'5000',note:''};
 const outgoing={op:'out',ref:'S1',date:'2026-02-01',code:'CIM-25',site:'',qty:'2000',note:''};
+test('FIN-006 · une régularisation faite pour la mauvaise clôture ne permet pas de terminer la revue',async()=>{
+  const cost=entry('ASSUR',[line('616000','Assurances',109600n),cash(-109600n)],'2025-12-01');
+  const {d}=await build([cost]);
+  const p=Cutoff.prepare(d,Cutoff.sources(d)[0].id,cost.date,'2026-11-30',today);
+  const log=[cost,...Cutoff.entries(d,p,today,prefix=>prefix+'-012')];
+  assert.equal((await build(log)).blockers.length,0);
+  const shifted=await build(log,'2025-07-01','2026-07-01');
+  assert.ok(shifted.blockers.some(x=>x.includes('autre date de clôture')));
+  const checked=await build([...log,...checks(shifted)],'2025-07-01','2026-07-01');
+  assert.throws(()=>Closing.finishData(checked,'Vérifié'),/autre date de clôture/);
+});
+
 test('FIN-004 · inventaire à date et conservation des valeurs sur un transfert',()=>{
   const before=Closing.inventory(replay(itemLog),to);
   const stock=Closing.inventory(replay([...itemLog,move,outgoing]),to);

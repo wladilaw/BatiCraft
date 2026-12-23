@@ -3,7 +3,7 @@
 const ClosingUI=(()=>{
   const {check}=SalesBook;
   const tabs={review:'Revue',assets:'Immobilisations',stock:'Inventaire',vat:'TVA',cutoff:'Régularisations',carry:'À-nouveaux'};
-  const n=(v,one,many=one+'s')=>v+' '+(v===1?one:many);
+  const n=(v,one,many=one+'s')=>v+' '+(v<=1?one:many);
   const number=v=>'<span class="clMoney">'+monetary(v)+'</span>';
   const badge=(s,k='')=>'<span class="clBadge '+k+'">'+esc(s)+'</span>';
   const btnId=(id,label,pic='',cls='btn')=>'<button type="button" class="'+cls+'" id="'+id+'">'+(pic?icon(pic):'')+esc(label)+'</button>';
@@ -179,10 +179,10 @@ const ClosingUI=(()=>{
     const stat=(label,value,detail)=>'<div><span>'+label+'</span><strong>'+esc(value)+'</strong><small>'+esc(detail)+'</small></div>';
     root.innerHTML='<div class="clOverview hubCard"><div class="clProgress"><div class="clRing" style="--pct:'+pct+'%"><b>'+checked+' / 6</b></div>'+
       '<div><strong>Contrôles effectués</strong><small>'+(next?'À suivre · '+esc(next.title):'Toutes les étapes ont été revues')+'</small></div></div>'+
-      stat('Pièces à préparer',String(unfinished.length),docs.length+' pièces sur l’exercice')+
+      stat('Pièces à préparer',String(unfinished.length),n(docs.length,'pièce')+' sur l’exercice')+
       stat('Dotations restantes',monetary(assets.pending),n(assets.count,'bien actif','biens actifs'))+
-      stat('Résultat provisoire',d.rows.length?monetary(statements.result):'—',
-        statements.issues.length||!statements.sections.expenses.length?'Données partielles à vérifier':'Avant affectation')+'</div>'+
+      stat('Résultat provisoire',d.rows.length&&!statements.issues.length?monetary(statements.result):'—',
+        statements.issues.length?'Écritures à compléter':!statements.sections.expenses.length?'Charges à vérifier':'Avant affectation')+'</div>'+
       '<div class="clSplit"><section class="hubCard clChecks"><div class="cabRow"><h3>Feuille de révision</h3>'+
       '<span>'+pct+' % vérifié</span></div>'+steps.map((s,i)=>
         '<div class="clLine"><div class="clRank '+(s.done?'good':s.old?'old':'')+'">'+(s.done?icon('ok'):String(i+1).padStart(2,'0'))+'</div>'+
@@ -197,7 +197,9 @@ const ClosingUI=(()=>{
       bullets(blocks)+(finish?btnId('clReopen','Rouvrir la revue','undo'):btnId('clFinish','Terminer la revue','ok','btn primary'))+
       '</section><section class="hubCard clBox"><h3>'+icon('book')+'Points de contrôle</h3>'+
       (statements.issues.length?'<ul class="clWarnings">'+statements.issues.slice(0,4).map(x=>
-        '<li><b>'+esc(x.ref)+'</b> '+esc(x.reason)+'</li>').join('')+'</ul>':
+        '<li><b>'+esc(x.ref)+'</b> '+esc(x.reason)+'</li>').join('')+'</ul>'+
+        (docs.some(x=>x.ref===statements.issues[0].ref)?btn(docs.find(x=>x.ref===statements.issues[0].ref).side==='buy'?'cabBuy':'cabSale',
+          'Vérifier '+statements.issues[0].ref,'arrowLink','btn',key(statements.issues[0].ref)):''):
         '<p>Vérifiez les comptes et les pièces de la période avec le cabinet.</p>')+
         btnId('clLedger','Ouvrir le grand livre','arrowLink','clLink')+'</section></div></div>'+
       '<details class="hubCard clHistory"><summary>Historique de la revue · '+c.history.length+'</summary>'+

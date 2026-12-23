@@ -33,6 +33,15 @@ const Cutoff=(()=>{
         account:e.lines[1].account,reverse:reverse?.date,reverseRef:reverse?.ref};
     });
   }
+  // L’extourne est intégrale. Une couverture plus longue nécessiterait une
+  // nouvelle régularisation lors de la deuxième clôture.
+  const multiple='Couverture au-delà de l’exercice suivant. Faites répartir la charge par le cabinet.';
+  function spansMoreYears(p){
+    if(!isDate(p.reverse))return true;
+    const boundary=new Date(p.reverse+'T00:00:00Z');
+    boundary.setUTCFullYear(boundary.getUTCFullYear()+1);
+    return Date.parse(p.end)>=boundary.getTime();
+  }
   function prepare(d,id,start,end,today){
     const row=sources(d).find(r=>r.id===id);
     check(row,'Charge d’origine indisponible ou déjà contrepassée.');
@@ -41,6 +50,7 @@ const Cutoff=(()=>{
     if(d.to>today)issues.push('Simulation avant la date de clôture.');
     if(!p.deferred)issues.push('Aucun montant à reporter après la clôture.');
     if(!isDate(p.reverse))issues.push('Date d’extourne non prise en charge.');
+    if(spansMoreYears(p))issues.push(multiple);
     if(history(d).some(e=>e.id===id))issues.push('Cette ligne a déjà fait l’objet d’une régularisation.');
     if(d.issues.some(i=>i.ref===row.ref))issues.push('Vérifiez d’abord les anomalies de la pièce d’origine.');
     if(Object.values(d.accounts).includes(account))issues.push('Le compte 486000 est déjà affecté dans le paramétrage du cabinet.');
@@ -105,6 +115,7 @@ const Cutoff=(()=>{
         amount=BigInt(line.debit);
       }
       const p=compute(amount,start,end,e.date);
+      check(!spansMoreYears(p),multiple);
       check(e.data.journal==='OD'&&e.data.pieceDate===e.date&&e.data.lines.length===2&&
         dr.account===account&&!Object.values(accounts).includes(account)&&allowed(cr.account)&&!dr.party&&!cr.party&&p.deferred>0n&&
         dr.debit===String(p.deferred)&&cr.credit===dr.debit,'Comptes ou montant de régularisation invalides.');

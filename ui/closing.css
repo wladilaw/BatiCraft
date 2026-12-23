@@ -33,7 +33,9 @@
 .clOverview small,.clChecks small { display:block;color:#576d73;font-size:12px;line-height:1.45 }
 .clProgress small { margin-top:5px;color:#c5e1d8 }
 .clSplit { display:grid;grid-template-columns:minmax(0,2.15fr) minmax(270px,1fr);gap:18px;align-items:start }
-.clChecks .cabRow { padding:18px 22px }
+.clChecks .cabRow { padding:19px 22px }
+.clWrap .cabRow h3 { margin:0 }
+.clWrap .cabRow .hubNote { margin:6px 0 0 }
 .clChecks .cabRow span { font-size:13px;color:#536c68 }
 .clLine { display:grid;grid-template-columns:34px minmax(0,1fr) minmax(94px,auto) 90px;align-items:center;gap:16px;padding:16px 21px;border-top:1px solid #e6ebeb;font-size:14px }
 .clLine b { font-size:14px;font-weight:630;line-height:1.55 }

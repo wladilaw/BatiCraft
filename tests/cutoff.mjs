@@ -98,6 +98,21 @@ test('FIN-006 · une seule régularisation par ligne même en changeant les date
   assert.doesNotThrow(()=>replay([charge,...pair,{...reversed,date:today}]));
 });
 
+test('FIN-006 · pas d’extourne automatique au-delà de l’exercice suivant',()=>{
+  const d=build([charge]);
+  const limit=propose(d,today,'2026-12-31');
+  const [entry,undo]=Cutoff.entries(d,limit,today,next);
+  assert.doesNotThrow(()=>replay([charge,entry,undo]));
+  const extended=propose(d,today,'2027-01-01');
+  assert.throws(()=>Cutoff.entries(d,extended,today,next),/au-delà/);
+  const data={...entry.data,piece:entry.data.piece.replace(limit.end,extended.end),
+    lines:[line('486000','Charges constatées d’avance',extended.deferred),line('616000','Assurance',-extended.deferred)]};
+  assert.throws(()=>replay([charge,{...entry,data},undo]),/au-delà/);
+  const shifted=build([charge],{from:'2025-03-01',to:'2026-02-28'});
+  assert.equal(propose(shifted,'2026-03-01','2027-02-28').issues.length,0);
+  assert.match(propose(shifted,'2026-03-01','2027-03-01').issues.join(' '),/au-delà/);
+});
+
 test('FIN-006 · l’import rejette le lot incomplet, les montants altérés et le faux lien source',()=>{
   const d=build([charge]);
   const [entry,undo]=Cutoff.entries(d,propose(d),today,next);

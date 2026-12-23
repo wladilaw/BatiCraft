@@ -176,6 +176,7 @@ const Closing = (() => {
     const range=period(from);
     const d=General.build(book,supply,range);
     const statements=Statements.build(d),vat=VatControl.build(d,book,supply);
+    statements.issues=[...new Map(statements.issues.map(x=>[JSON.stringify([x.ref,x.reason]),x])).values()];
     const assets=Assets.build(d,supply),stock=inventory(supply,d.to);
     const docs=documents(d,book,supply),unfinished=docs.filter(x=>x.state!=='ready');
     const unmatched=d.rows.filter(r=>[d.accounts.client,d.accounts.vendor].includes(r.account)&&!r.letter);
@@ -194,10 +195,14 @@ const Closing = (() => {
     });
     const checked=steps.filter(s=>s.done).length;
     const blockers=[...continuity];
+    for(const entry of Cutoff.history(d)){
+      if(entry.date>=d.from&&entry.date<d.to&&entry.end>d.to)
+        blockers.push('La régularisation '+entry.ref+' vise une autre date de clôture. Vérifiez la période et le montant à reporter avec le cabinet.');
+    }
     if(!d.rows.length)blockers.push('Aucune écriture sur cette période.');
     if(d.to>today)blockers.push('Exercice en cours jusqu’au '+d.to.split('-').reverse().join('/')+'.');
-    if(unfinished.length)blockers.push(unfinished.length+' pièce(s) restent à préparer dans le dossier cabinet.');
-    if(statements.issues.length)blockers.push(statements.issues.length+' anomalie(s) du grand livre ou des états.');
+    if(unfinished.length)blockers.push(unfinished.length+(unfinished.length===1?' pièce reste':' pièces restent')+' à préparer dans le dossier cabinet.');
+    if(statements.issues.length)blockers.push(statements.issues.length+(statements.issues.length===1?' anomalie':' anomalies')+' dans le grand livre ou les états.');
     if(vat.missing||vat.saleGap||vat.buyGap)blockers.push('TVA à compléter ou à rapprocher avec les comptes.');
     if(assets.pending||assets.issues.some(x=>x.blocking!==false))blockers.push('Vérifiez les biens et les dotations restant à justifier.');
     if(stock.issues.length)blockers.push('Contrôlez les dates et valeurs des mouvements de stock.');
