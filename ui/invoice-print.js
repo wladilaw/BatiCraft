@@ -27,32 +27,32 @@ function addressLines(s) {
   return m&&m[1]?[m[1],m[2]]:[s].filter(Boolean);
 }
 const documentNames={invoice:'Facture',progress:'Facture de situation',credit:'Avoir'};
-function documentHeading(q, inv, agreed=false) {
+function documentHeading(q, inv, agreed=false, name='') {
   const p=q.letterhead || {},f=q.france || {},c=f.contract || {};
-  const name=q.business.trim() || 'Entreprise à renseigner';
-  const initials=name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toLocaleUpperCase('fr');
+  const firm=q.business.trim() || 'Entreprise à renseigner';
+  const initials=firm.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toLocaleUpperCase('fr');
   const line=(s,cls='')=>s?'<div'+(cls?' class="'+cls+'"':'')+'>'+esc(s)+'</div>':'';
   const lines=s=>addressLines(s).map(x=>line(x)).join('');
-  const label=inv?documentNames[inv.kind]||inv.label:'Devis';
+  const label=name?name:inv?documentNames[inv.kind]||inv.label:q.direct?'Projet de facture':'Devis';
   const ref=inv?inv.ref:q.ref;
   const date=dateText(inv?inv.date:q.date);
   const status=inv?'Simulation · Ne pas émettre':agreed?'Accord consigné':documentOwned(q)?'Brouillon':'Brouillon · Simulation';
   const showLogo=p.logo&&p.show!=='name',showName=!showLogo||p.show!=='logo';
-  const logo=showLogo?'<img class="lh-logo" alt="'+esc(name)+'" src="'+esc(p.logo)+'">':
+  const logo=showLogo?'<img class="lh-logo" alt="'+esc(firm)+'" src="'+esc(p.logo)+'">':
     p.logo?'':'<span class="lh-mark" aria-hidden="true">'+esc(q.business.trim()?initials:'—')+'</span>';
   const buyer=f.buyerBill || f.buyerAddress || q.clientAddress || '';
   const replaced=inv?.replaces;
   return '<div class="lh-head"><div class="lh-mast lh-brand">'+
-     '<div class="lh-company">'+logo+'<div>'+(showName?'<strong>'+esc(name)+'</strong>':'')+
+     '<div class="lh-company">'+logo+'<div>'+(showName?'<strong>'+esc(firm)+'</strong>':'')+
      line(p.trade,'lh-trade')+'</div></div>'+
      '<div class="lh-contact">'+line(p.phone||c.phone,'lh-phone')+line(p.email||c.email)+
      lines(p.address||f.sellerAddress)+line(p.contact&&'Suivi par '+p.contact)+'</div></div>'+
-     '<div class="lh-meta"><div class="lh-identity"><h2>'+esc(label)+' <span>'+esc(ref)+'</span></h2>'+
+     '<div class="lh-meta"><div class="lh-identity"><h2>'+esc(label)+(name?'':' <span>'+esc(ref)+'</span>')+'</h2>'+
      line(q.title,'lh-title')+
-     '<div class="lh-dates">'+line((inv?'Émise le ':'Établi le ')+date)+
-     (inv?'':line(q.validity&&'Validité : '+q.validity+documentExpiry(q)))+
+     '<div class="lh-dates">'+(name?line('Établie le '+dateText(day()))+line('Devis '+q.ref+' du '+date):line((inv?'Émise le ':'Établi le ')+date))+
+     (inv||q.direct||name?'':line(q.validity&&'Validité : '+q.validity+documentExpiry(q)))+
      line(q.site&&q.site!==buyer&&'Lieu des travaux : '+q.site)+
-     line(inv&&'Selon devis '+q.ref)+line(inv?.source&&'Pièce liée : '+inv.source)+
+     line(inv&&!q.direct&&'Selon devis '+q.ref)+line(inv?.source&&'Pièce liée : '+inv.source)+
      line(f.order&&'Commande : '+f.order)+'</div>'+
      (replaced?'<div class="lh-replaces">'+esc('Remplace la facture '+replaced.ref+' du '+dateText(replaced.date)+
        ', annulée par l’avoir '+replaced.credit)+'</div>':'')+
@@ -73,11 +73,11 @@ function documentExpiry(q) {
 }
 // Nom du fichier PDF et thème de la pièce, posés sur la page imprimée.
 function documentAttributes(q,inv) {
-  const file=[inv?documentNames[inv.kind]||inv.label:'Devis',inv?inv.ref:q.ref,q.client].filter(Boolean).join(' ');
+  const file=[inv?documentNames[inv.kind]||inv.label:q.direct?'Projet de facture':'Devis',inv?inv.ref:q.ref,q.client].filter(Boolean).join(' ');
   return ' data-file="'+esc(file)+'"'+documentTone(q);
 }
 function documentTitle(q,inv) {
-  return (inv?(documentNames[inv.kind]||inv.label)+' '+inv.ref:'Devis '+q.ref)+' · '+dateText(inv?inv.date:q.date);
+  return (inv?(documentNames[inv.kind]||inv.label)+' '+inv.ref:(q.direct?'Projet de facture ':'Devis ')+q.ref)+' · '+dateText(inv?inv.date:q.date);
 }
 function documentLegal(q,inv) {
   const p=q.letterhead || {};
@@ -118,8 +118,9 @@ function invoiceSheet(inv) {
   // Remise et TVA quittent le papier quand elles se répètent sans rien apprendre au client.
   // Les cellules restent dans la page : le taux unique figure dans la ventilation.
   const shown = inv.rows.filter((r) => !r.hidden && !r.option);
-  const discounts = shown.some((r) => scaled(String(r.disc || '0'), 2) > 0n);
-  const rates = !noVat && new Set(shown.map((r) => r.tax)).size > 1;
+  const priced = shown.filter((r) => !r.note);
+  const discounts = priced.some((r) => scaled(String(r.disc || '0'), 2) > 0n);
+  const rates = !noVat && new Set(priced.map((r) => r.tax)).size > 1;
   const columns = 4 + Number(discounts) + Number(rates);
   const cell = (tag, visible, content) => `<${tag}${visible ? '' : ' hidden'}>${content}</${tag}>`;
   let group;
@@ -129,8 +130,9 @@ function invoiceSheet(inv) {
       : '';
     group = r.group;
     const sign = r.deduction ? '−' : '';
+    if (r.note) return `${heading}<tr class="lh-note"><td colspan="${columns}">${text(r.name)}</td></tr>`;
     return `${heading}<tr${r.deduction ? ' class="lh-deduction"' : ''}>
-      <td>${text(r.name)}</td>
+      <td>${text(r.name)}${typeof Texts === 'undefined' ? '' : Texts.block(r)}</td>
       <td>${text(r.q)}${r.unit ? ' ' + text(r.unit) : ''}</td>
       <td>${sign}${unitPrice(r.price)}</td>${cell('td', discounts, percent(r.disc))}
       ${cell('td', rates, noVat ? text(France.vatLabel(quote,r.tax)) : percent(r.tax))}<td><b>${money(r.net)}</b></td></tr>`;

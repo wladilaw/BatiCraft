@@ -65,7 +65,7 @@ const InvoiceBatch = (() => {
         'HT signé', 'TVA signée', 'TTC signé', 'Ventes TTC hors acomptes', 'Acomptes déduits',
         'Avoir disponible', 'Reste dû', 'Dont en retard', 'Échéance ouverte', 'Annulée par', 'Remplace', 'Remplacée par', 'Dernier envoi', 'Acompte actif'],
       ...list.map((i) => [
-        i.ref, i.date, i.label, i.quote.ref, i.party, i.quote.client, i.quote.title, i.quote.site,
+        i.ref, i.date, i.label, i.quote.direct ? '' : i.quote.ref, i.party, i.quote.client, i.quote.title, i.quote.site,
         i.source, sign(i) * i.ht, sign(i) * i.vat, sign(i) * i.gross,
         sales(i), debt(i) ? i.deposit : 0n,
         i.kind === 'credit' ? i.balance : 0n, debt(i) ? i.balance : 0n, overdue(i, today),
@@ -105,7 +105,7 @@ const InvoiceBatch = (() => {
       '<input type="checkbox" class="ibCheck" value="' + esc(i.ref) + '" aria-label="Sélectionner ' +
         esc(i.ref) + '" ' + (checked ? 'checked' : '') + '>',
       link(i.ref) + '<small>' + dateText(i.date) + '</small>',
-      esc(i.quote.client) + '<small>' + link(i.ref, 'sourceQuote', i.quote.ref) + ' · ' +
+      esc(i.quote.client) + '<small>' + link(i.ref, 'sourceQuote', i.quote.direct ? 'Voir la saisie' : i.quote.ref) + ' · ' +
         esc(i.quote.site || i.quote.title) + '</small>',
       esc(i.label) + (i.percent ? ' · ' + esc(i.percent) + ' %' : '') +
         (i.source ? '<small>' + esc(i.source) + '</small>' : '') +
@@ -118,9 +118,22 @@ const InvoiceBatch = (() => {
       '<div class="ibActions">' + quick + follow(i.ref) + '</div>',
     ];
   }
-  function directory({data, link, status, payment, hasPapers}) {
+  function draftRow({quote: d, idx}, tag) {
+    const total = Hub.quote(d);
+    return [
+      '',
+      btn('switch', d.ref, '', 'saleLink', 'data-idx="' + idx + '"') + '<small>' + dateText(d.date) + '</small>',
+      esc(d.client) + '<small>' + esc(d.site || d.title) + '</small>',
+      'Facture directe',
+      total ? monetary(total.ttc) : 'À compléter',
+      '—',
+      tag('À valider', 'partial'),
+      '',
+    ];
+  }
+  function directory({data, link, tag, status, payment, hasPapers}) {
     const picked = new Set();
-    let visible = [];
+    let visible = [], draftCount = 0;
     const selection = () => visible.filter(i => picked.has(i.ref));
     function summary() {
       const list = selection();
@@ -130,8 +143,9 @@ const InvoiceBatch = (() => {
         all.checked = n === visible.length;
         all.indeterminate = n > 0 && n < visible.length;
       }
-      $('ibCount').textContent = n ? n + ' sur ' + visible.length + ' en sélection' :
-        visible.length + (visible.length > 1 ? ' pièces' : ' pièce');
+      $('ibCount').textContent = (n ? n + ' sur ' + visible.length + ' en sélection' :
+        visible.length + (visible.length > 1 ? ' pièces' : ' pièce')) +
+        (draftCount ? ' · ' + draftCount + ' à valider, hors totaux' : '');
       $('ibClear').hidden = !n;
       $('ibCsv').disabled = $('ibPreview').disabled = !n;
       $('ibPay').disabled = !canPay(list, day());
@@ -171,11 +185,14 @@ const InvoiceBatch = (() => {
       if (!sortOnly) picked.clear();
       const from = $('ibFrom').value, until = $('ibUntil').value;
       const invalid = from && until && from > until;
-      visible = invalid ? [] : select(rows, {state, from, until, sort: $('ibSort').value}, day());
+      const displayed = invalid ? [] : select(rows, {state, from, until, sort: $('ibSort').value}, day());
+      // Aucune action groupée, aucun calcul financier sur une saisie provisoire.
+      visible = displayed.filter(i => i.kind !== 'draft');
+      draftCount = displayed.length - visible.length;
       $('saleRows').innerHTML = data([
-        '<input type="checkbox" id="ibAll" aria-label="Sélectionner toutes les pièces filtrées">',
+        visible.length ? '<input type="checkbox" id="ibAll" aria-label="Sélectionner toutes les pièces filtrées">' : '',
         'Pièce / Date', 'Client / Devis', 'Type', 'TTC', 'Reste dû', 'État / Échéance', 'Actions',
-      ], visible.map(i => row(i, link, status, picked.has(i.ref))),
+      ], displayed.map(i => i.kind === 'draft' ? draftRow(i, tag) : row(i, link, status, picked.has(i.ref))),
       invalid ? 'La date de début doit précéder la date de fin.' :
         hasPapers ? 'Aucun résultat pour ces filtres.' : 'Transférez un devis pour créer une première facture de simulation.');
       if ($('ibAll')) {

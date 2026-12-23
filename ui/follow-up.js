@@ -283,7 +283,7 @@ const FollowUp = (() => {
     const facts = (k, val) => '<div><small>' + k + '</small><b>' + esc(val) + '</b></div>';
     const pieces = inv ? [] : [...book.papers.values()].filter((i) => i.quote.ref === ref);
     const links = inv
-      ? button('followQuote', 'Devis ' + q.ref, q.ref)
+      ? (q.direct ? '' : button('followQuote', 'Devis ' + q.ref, q.ref))
       : button('quoteFollow', 'Statut du devis', q.ref) + pieces.map((i) => button('followInvoice', i.ref, i.ref)).join('');
     show(
       'Suivi · ' + (inv?.label || 'Devis') + ' ' + ref,
@@ -413,6 +413,7 @@ const FollowUp = (() => {
     for (const inv of book.papers.values())
       if (inv.kind === 'credit' && inv.balance > 0n) credits.add(inv.party);
     for (const q of docs) {
+      if (q.direct) continue;
       const s = quoteState(q, book, supply, today);
       if (!s.rows.length && !q.tracking?.sent && !q.tracking?.refused) continue;
       lines.push({ ...s, kind: 'quote', ref: q.ref, q, amount: null, when: s.next });

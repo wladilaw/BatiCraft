@@ -1,0 +1,17 @@
+/* DEV-024 / DEV-025 · Descriptif, texte libre et échéancier */
+/* Sur un écran moyen, la recherche garde sa place dans la barre des lignes. */
+@media (max-width:1560px) {
+  .under #details,.under #columns { font-size:0;gap:0 }
+  .under .find { flex:1;min-width:120px }
+}
+.textLine > :nth-child(3),.textLine > :nth-child(n+5):not(:last-child) { visibility:hidden }
+.textLine > :first-child { visibility:hidden }
+.textLine .name input { font-style:italic }
+.row.component.detailRow > .part { grid-column:4 / -1;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap }
+.detailField { display:grid;gap:6px;font-size:13px }
+.detailField textarea { width:100%;font:inherit;font-size:14px;line-height:1.5;resize:vertical }
+.scheduleLine { display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px }
+.stepPresets { display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px }
+.stepRow { display:grid;grid-template-columns:minmax(0,1fr) 70px 14px 104px 30px;align-items:center;gap:8px;margin-bottom:8px }
+.stepRow output { text-align:right;font-weight:600;font-variant-numeric:tabular-nums }
+.stepRate { text-align:right }

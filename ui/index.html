@@ -11,7 +11,7 @@
 <div class="layout">
 <header>
 <button id="hamburger" data-act="nav" title="Menu" aria-label="Menu" aria-controls="side" aria-expanded="false"><i data-icon="menu"></i></button>
-<h1 id="quoteTitle"><span>Devis</span> <b id="ref"></b> <span id="client"></span> <span class="sep">/</span> <span id="title"></span></h1><h1 id="moduleTitle" hidden></h1>
+<h1 id="quoteTitle"><span id="docKind">Devis</span> <b id="ref"></b> <span id="client"></span> <span class="sep">/</span> <span id="title"></span></h1><h1 id="moduleTitle" hidden></h1>
 <button id="hubFind" data-act="hubFind" aria-label="Rechercher un client, un chantier ou une pièce"><i data-icon="search"></i><span>Rechercher…</span><kbd>⌘ K</kbd></button>
 <span id="saved" role="status"></span>
 <button class="mini" data-act="help" title="Aide et raccourcis" aria-label="Aide"><i data-icon="help"></i></button>
@@ -48,6 +48,7 @@
 <span class="sideGroup">Atelier</span>
 <button data-act="hubCurrent"><i data-icon="edit"></i>Devis en cours</button>
 <button data-act="new"><i data-icon="plus"></i>Nouveau devis</button>
+<button data-act="newInvoice"><i data-icon="plus"></i>Nouvelle facture</button>
 <button data-act="copyQuote"><i data-icon="copy"></i>Dupliquer le devis</button>
 <div class="spacer"></div><span id="meta"></span>
 <button data-act="backup" title="Sauvegarder le dossier complet en JSON"><i data-icon="download"></i>Exporter le dossier</button>
@@ -76,6 +77,7 @@
 <button data-act="section"><i data-icon="folder"></i>Tranche</button>
 <button data-act="sectionTree"><i data-icon="layers"></i>Lots</button>
 <button data-act="add"><i data-icon="plus"></i>Ligne</button>
+<button data-act="textLine" title="Texte imprimé sans prix"><i data-icon="file"></i>Texte</button>
 <button data-act="newOption" title="Ajouter un poste hors total"><i data-icon="layers"></i>Option</button>
 <button data-act="varDeduct" title="Déduire un montant du devis">Moins-value</button>
 <button data-act="catalog" title="Bibliothèque des ouvrages"><i data-icon="book"></i>Bibliothèque</button>
@@ -85,8 +87,8 @@
 <button data-act="measure" title="Surface d’un mur avec ouverture">Mur</button>
 <button data-act="price" title="Prix de la ligne sélectionnée (Alt + P)"><i data-icon="edit"></i>Prix</button>
 <span class="divider"></span>
-<button data-act="details" id="details" aria-pressed="true"><i data-icon="layers"></i>Composants</button>
-<button data-act="columns" id="columns" aria-pressed="true"><i data-icon="menu"></i>Remise et TVA</button>
+<button data-act="details" id="details" aria-pressed="true" title="Afficher les composants de prix"><i data-icon="layers"></i>Composants</button>
+<button data-act="columns" id="columns" aria-pressed="true" title="Afficher les colonnes Remise et TVA"><i data-icon="menu"></i>Remise et TVA</button>
 <div class="spacer"></div><label class="find"><i data-icon="search"></i><input id="find" type="search" aria-label="Rechercher dans le devis" placeholder="Rechercher dans le devis"></label>
 <button class="mini" data-act="findNext" aria-label="Trouver le suivant" title="Trouver le suivant"><i data-icon="down"></i></button>
 </div>

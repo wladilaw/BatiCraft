@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 const load = (name,enc='utf8') => readFile(new URL('../'+name,import.meta.url),enc);
 const {instance} = await WebAssembly.instantiate(await load('target/bridge.wasm',null),{});
-const names = ['acceptance','consumer','france','ledger','sections','variants','metre','reuse','app'];
+const names = ['acceptance','consumer','france','ledger','tender','texts','sections','variants','metre','reuse','app'];
 const scripts = await Promise.all(names.map(f=>load('ui/'+f+'.js')));
 const {Reuse,Metre,France,Sections} = runInNewContext(
   scripts.join('\n').replace(/\nstart\(\);\s*$/,'')+'\nwasm=bridge; ({Reuse,Metre,France,Sections})',
@@ -88,4 +88,17 @@ test('DEV-008 · refus sans modification des identifiants périmés et des dépa
   assert.throws(()=>plan(q,s,'0.2'),/montants/);
   assert.equal(plan(q,s,'0.1').ht,48000n);
   assert.equal(JSON.stringify(q),original);
+});
+
+test('DEV-008 · conserver les descriptifs de poste et de variante et les textes libres',()=>{
+  const q = target(), s = source(), rows = s.groups[0].rows;
+  rows[1].detail = 'Couvertines\nFinition béton';
+  rows[1].variants[0].detail = 'Tuiles brunes';
+  rows.push({...row('Accès à maintenir','forfait','1','0'), textOnly:true});
+  const p = plan(q,s,'0.1','0.3'), copied = p.groups.at(-1).rows;
+  assert.equal(copied[0].detail,rows[1].detail);
+  assert.equal(copied[0].variants[0].detail,rows[1].variants[0].detail);
+  assert.equal(copied[1].textOnly,true);
+  assert.equal(p.ht,48000n);
+  assert.equal(p.ttc,58800n);
 });

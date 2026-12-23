@@ -47,7 +47,7 @@ const Reuse = (() => {
     source.groups.forEach((g, i) => {
       const rows = g.rows.filter((_, j) => selected.has(key(i,j))).map(r =>
         copy(r, ['name','ref','q','unit','price','disc','tax','option','hidden',
-                 ...costKeys,'metre','variants']));
+                 ...costKeys,'metre','variants','detail','textOnly']));
       if (!rows.length) return;
       count += rows.length;
       hidden += rows.filter(r => r.hidden).length;
@@ -73,7 +73,7 @@ const Reuse = (() => {
   function open() {
     check(!Sales.locked(), 'Dupliquez le devis verrouillé avant d’ajouter des lignes.');
     const target = doc;
-    const choices = docs.filter(q => q !== target && q.groups.some(g => g.rows.length));
+    const choices = docs.filter(q => q !== target && !q.direct && q.groups.some(g => g.rows.length));
     if (!choices.length) {
       show('Reprendre des lignes', '<p>Il faut un autre devis avec des postes dans ce dossier. Ouvrez ou créez un deuxième devis pour reprendre ses lots.</p>');
       return;
@@ -132,12 +132,13 @@ const Reuse = (() => {
       list.innerHTML = source.groups.map((g,i) => {
         const keys = [];
         const rows = g.rows.map((r,j) => {
-          const label = normalized([path(g),r.ref,r.name,...(r.variants||[]).map(v=>v.name)].join(' '));
+          const label = normalized([path(g),r.ref,r.name,r.detail,...(r.variants||[]).flatMap(v=>[v.name,v.detail])].join(' '));
           if (!words.every(w => label.includes(w))) return '';
           const id = key(i,j);
           keys.push(id);
           const net = Variants.net(r);
-          const extra = [
+          const note = Texts.isText(r);
+          const extra = note ? (r.hidden ? 'Masqué à l’impression' : '') : [
             r.ref, r.q+' '+r.unit+' × '+r.price+' €',
             scaled(r.disc,2) ? 'Remise '+r.disc+' %' : '',
             France.vatLabel(target,r.tax), r.metre ? 'Métré' : '',
@@ -145,8 +146,9 @@ const Reuse = (() => {
             r.hidden ? 'Masqué à l’impression' : '',
           ].filter(Boolean).join(' · ');
           return '<label class="reuseRow"><input type="checkbox" data-post="'+id+'" '+(selected.has(id)?'checked':'')+'>' +
-            '<span>'+esc(r.name||'Poste sans nom')+'<small>'+esc(extra)+'</small></span>' +
-            '<span class="reusePrice">'+(net<0n?'À corriger':monetary(net)+' HT')+
+            '<span>'+esc(r.name||'Poste sans nom')+Texts.block(r)+
+            (extra?'<small>'+esc(extra)+'</small>':'')+'</span>' +
+            '<span class="reusePrice">'+(note?'Texte libre':net<0n?'À corriger':monetary(net)+' HT')+
             (r.option||g.option?'<small>Option hors total</small>':'')+'</span></label>';
         }).join('');
         if (!keys.length) return '';

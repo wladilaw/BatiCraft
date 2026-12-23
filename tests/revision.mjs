@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 const load = (name, enc='utf8') => readFile(new URL('../'+name,import.meta.url), enc);
 const {instance} = await WebAssembly.instantiate(await load('target/bridge.wasm',null));
-const files = ['acceptance','consumer','france','ledger','variants','revision','app'];
+const files = ['acceptance','consumer','france','ledger','tender','texts','variants','revision','app'];
 const scripts = await Promise.all(files.map(name=>load('ui/'+name+'.js')));
 const {Revision:R,France,Consumer,Variants} = runInNewContext(
   scripts.join('\n').replace(/\nstart\(\);\s*$/,'')+'\nwasm=bridge; ({Revision,France,Consumer,Variants})',
@@ -133,4 +133,24 @@ test('DEV-020 · reconfirmer la TVA après une autoliquidation sans réaffecter 
   c.france.subcontract=true;
   assert.equal(R.compare(q,c).after.gross,180000n);
   assert.equal(q.deductions[0].rate,'0');
+});
+
+test('DEV-003 · comparer les descriptifs et textes sans révéler un poste masqué',()=>{
+  const q=quote(), rows=q.groups[0].rows;
+  rows[0].detail='Mur de clôture\nFinition brute';
+  rows.push({...row,ref:'',unit:'forfait',q:'1',price:'0',textOnly:true,name:'Accès libre'});
+  rows.push({...row,hidden:true,detail:'Confidentiel'});
+  const b=draft(q), revised=b.groups[0].rows;
+  assert.equal(R.compare(q,b).changes.length,0);
+  revised[0].detail='Mur de clôture\nEnduit';
+  revised[1].name='Accès par le jardin';
+  revised[2].detail='Information interne';
+  const report=R.compare(q,b);
+  assert.equal(report.before.gross,report.after.gross);
+  assert.equal(report.changes.length,2);
+  assert.equal(report.changes[0].before.detail,rows[0].detail);
+  assert.equal(report.changes[0].after.detail,revised[0].detail);
+  assert.equal(report.changes[1].after.kind,'Texte libre');
+  assert.ok(report.changes.every(c=>c.action==='Modification'&&c.delta===0n));
+  assert.equal(R.compatible(q,{...b,direct:true}),false);
 });

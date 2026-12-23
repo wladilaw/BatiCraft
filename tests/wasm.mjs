@@ -326,6 +326,7 @@ import "./entetes.mjs";
 import "./papier.mjs";
 import "./versions.mjs";
 import "./suivi.mjs";
+import "./textes.mjs";
 import "./acomptes_attente.mjs";
 import "./moins_facture.mjs";
 import "./variantes.mjs";

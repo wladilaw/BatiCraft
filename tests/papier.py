@@ -88,12 +88,12 @@ def check_paper(browser, url, errors, requests):
         close()
         data = stored()
         assert [d['letterhead']['logo'] for d in data['docs']] == ['@0'] * 3
-        assert len(data['logos']) == 1 and data['logos'][0].startswith('data:image/png;base64,')
+        assert len(data['shared']) == 1 and data['shared'][0].startswith('data:image/png;base64,')
         with page.expect_download() as downloaded:
             click('backup', '#side')
         exported = json.loads(downloaded.value.path().read_bytes())
-        assert 'logos' not in exported
-        assert all(d['letterhead']['logo'] == data['logos'][0] for d in exported['docs'])
+        assert 'shared' not in exported
+        assert all(d['letterhead']['logo'] == data['shared'][0] for d in exported['docs'])
         page.reload()
         loc('#hubChart').wait_for()
         assert page.evaluate('Sales.storage() === localStorage.getItem("baticraft.dossier.2")')

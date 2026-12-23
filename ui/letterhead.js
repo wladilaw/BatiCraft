@@ -86,9 +86,13 @@ const Letterhead=(()=>{
     return tones(g.getImageData(0,0,canvas.width,canvas.height).data);
   }
   const one=(set,v)=>typeof v==='string'&&Object.hasOwn(set,v);
+  // Conditions générales de vente, facultatives, sur leurs propres pages à la fin du devis.
+  const maxCgv=8000;
+  const validCgv=v=>typeof v==='string'&&v.length<=maxCgv&&v===v.trim()&&!!v&&!/[\x00-\x09\x0b-\x1f\x7f]/.test(v);
   function valid(p,business) {
     if(!p||typeof p!=='object'||Array.isArray(p))return false;
-    const size=Object.keys(p).length,full=size===keys.length+extra.length;
+    if(Object.hasOwn(p,'cgv')&&!validCgv(p.cgv))return false;
+    const size=Object.keys(p).filter(k=>k!=='cgv').length,full=size===keys.length+extra.length;
     if(full&&!(extra.every(k=>Object.hasOwn(p,k))&&(p.color===''||readable(p.color)===p.color)&&
       one(styles,p.style)&&one(shows,p.show)&&Object.keys(legal).every(k=>text(p[k],220))))return false;
     return (full||size===keys.length)&&
@@ -157,6 +161,8 @@ const Letterhead=(()=>{
       long('legal',p,'Ex. SARL au capital de 10 000 €, SIRET 000 000 000 00000, RCS Troyes')+
       long('cover',p,'Ex. Garantie décennale, assureur, n° de contrat, zone couverte')+
       long('bank',p,'Ex. IBAN FR00 0000 0000 0000 0000 0000 000, BIC XXXXXXXX')+
+      '<label class="full">Conditions générales de vente, imprimées à la fin du devis<textarea id="lhCgv" rows="4" maxlength="'+maxCgv+
+      '" placeholder="Collez ici votre texte. Laissez vide si vous n’en avez pas.">'+esc(p.cgv||'')+'</textarea></label>'+
       '</div><p class="lh-hint">Forme juridique et assurance sont imprimées en bas de chaque page. Vos prochains devis reprendront ce papier. Le nom de l’entreprise vient de l’en-tête du devis.</p>'+
       (n?'<label class="lh-all"><input type="checkbox" id="lhAll" checked> Appliquer aussi aux '+n+' autre'+(n>1?'s':'')+
         ' devis modifiable'+(n>1?'s':'')+' de cette entreprise</label>':'')+
@@ -168,12 +174,14 @@ const Letterhead=(()=>{
     let logo=q.letterhead?.logo||'';
     // Une couleur déjà choisie ne change jamais à l’ajout d’un logo.
     let chosen=!!q.letterhead,offered=[];
+    const cgv=()=>$('lhCgv').value.replace(/\r\n?/g,'\n').replace(/[\x00-\x09\x0b-\x1f\x7f]/g,' ').trim();
     const read=()=>({
       business:q.business.trim(),accent:$('lhAccent').value==='custom'?'forest':$('lhAccent').value,logo,
       ...Object.fromEntries(Object.keys(fields).map(k=>[k,$('f-lh-'+k).value.trim()])),
       color:$('lhAccent').value==='custom'?readable($('lhColor').value.toLowerCase()):'',
       style:$('lhStyle').value,show:$('lhShow').value,
       ...Object.fromEntries(Object.keys(legal).map(k=>[k,$('f-lh-'+k).value.trim()])),
+      ...(cgv()?{cgv:cgv()}:{}),
     });
     const update=()=>{
       const sample={...q,letterhead:read()};
@@ -225,7 +233,7 @@ const Letterhead=(()=>{
       const profile=read();
       SalesBook.check(valid(profile,q.business),'Vérifiez les coordonnées et le format de l’adresse e-mail.');
       return logo||profile.accent!=='forest'||profile.color||profile.style!=='classic'||
-        [...Object.keys(fields),...Object.keys(legal)].some(k=>profile[k])?profile:null;
+        [...Object.keys(fields),...Object.keys(legal),'cgv'].some(k=>profile[k])?profile:null;
     };
   }
 
@@ -251,7 +259,7 @@ const Letterhead=(()=>{
   }
   function quoteRow(q,r,net,cols,{mark='',note='',type=''}={}) {
     if(Tender.isNote(r))return '<tr class="lh-note"><td colspan="'+cols.n+'">'+esc(r.name)+'</td></tr>';
-    return '<tr class="'+type+'"><td><div class="lh-item"><span class="lh-num">'+mark+'</span><div>'+esc(r.name)+note+
+    return '<tr class="'+type+'"><td><div class="lh-item"><span class="lh-num">'+mark+'</span><div>'+esc(r.name)+(typeof Texts==='undefined'?'':Texts.block(r))+note+
       '</div></div></td><td>'+esc(r.q)+' '+esc(r.unit)+'</td><td>'+monetary(scaled(r.price,2))+'</td>'+
       (cols.disc?'<td>'+esc(r.disc)+' %</td>':'')+(cols.tax?'<td>'+esc(France.vatLabel(q,r.tax))+'</td>':'')+
       '<td><b>'+(net<0n?'À compléter':monetary(net))+'</b></td></tr>';
@@ -345,11 +353,14 @@ const Letterhead=(()=>{
       sections(q,result,cols,agreed)+'</table></div>'+
       (hidden?'<p class="lh-muted">Certaines lignes sont masquées. Les totaux tiennent compte de tous les postes retenus.</p>':'')+
       '<div class="lh-summary"><div>'+taxes(q,result)+
-      (q.terms?'<p><b>Règlement</b><br>'+esc(q.terms)+'</p>':'')+
+      (typeof Texts==='undefined'?'':Texts.schedule(q,result))+
+      (q.terms?'<p><b>Conditions de règlement</b><br>'+esc(q.terms)+'</p>':'')+
       (q.notes?'<section class="breaks">'+esc(q.notes)+'</section>':'')+
       '</div><div class="printTotals">'+result.html+received(q,result)+'</div></div>'+
       (q.image?'<img alt="Illustration du chantier" src="'+esc(q.image)+'">':'')+France.paper(q)+
-      (agreed?'':accord(q))+documentFoot(q)+'</article>';
+      (agreed||q.direct?'':accord(q))+documentFoot(q)+
+      (q.letterhead?.cgv&&!q.direct?'<section class="lh-cgv"><h3>Conditions générales de vente</h3><div>'+esc(q.letterhead.cgv)+'</div></section>':'')+
+      '</article>';
   }
   // Chrome et Edge récents impriment le pied dans la marge de chaque page.
   if(typeof document!=='undefined'&&typeof CSSMarginRule!=='undefined')document.documentElement.classList.add('lh-margins');

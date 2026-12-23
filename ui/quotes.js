@@ -165,20 +165,24 @@ const Quotes = (() => {
     return { key, state, next, ready: !!next && follow.ready, sent: q.tracking?.sent ||
       follow?.rows.find(e => e.data.action === 'sent')?.date || '' };
   }
-  function rowsFor(view, search, from, until, sort) {
+  const needsReminder = ({ ready, sent, key }) => (ready && !!sent) || key === 'expired';
+  function rowsFor(view) {
+    const search = $('filterDoc').value, from = $('qFrom').value, until = $('qUntil').value, sort = $('qSort').value;
     const amounts = new Map();
     const value = (q) => {
       if (!amounts.has(q)) amounts.set(q, Hub.quote(q));
       return amounts.get(q);
     };
-    const info = new Map(docs.map(q => [q, listState(q)]));
-    const groups = { waiting: ['sent', 'remind', 'expired'], remind: ['remind', 'expired'], ongoing: ['billing', 'fix'] };
-    const found = Workspaces.filter(docs, view, search, q => info.get(q).state, value)
+    const info = new Map(docs.filter(q => !q.direct).map(q => [q, listState(q)]));
+    const groups = { waiting: ['sent', 'remind', 'expired'], ongoing: ['billing', 'fix'] };
+    // Conserver les indices de docs pour ouvrir le bon devis, même après une facture directe.
+    const found = Workspaces.filter(docs, view, search, q => info.get(q)?.state || '', value)
+      .filter(row => !row.d.direct)
       .map(row => ({ ...row, ...info.get(row.d) }))
       .filter(r => (!filterClient || r.d.client === filterClient) && (!from || r.d.date >= from) &&
         (!until || r.d.date <= until) && (!filterState ||
           (filterState === 'ready' ? r.ready : filterState === 'remind' ?
-            (r.ready && !!r.sent) || r.key === 'expired' : (groups[filterState] || [filterState]).includes(r.key))))
+            needsReminder(r) : (groups[filterState] || [filterState]).includes(r.key))))
       .map(row => ({ ...row, price: value(row.d) }));
     if (sort === 'ttc') found.sort((a,b) => Number((b.price?.ttc ?? -1n) - (a.price?.ttc ?? -1n)));
     if (sort === 'date') found.sort((a,b) => b.d.date.localeCompare(a.d.date));
@@ -190,7 +194,7 @@ const Quotes = (() => {
     const view = Workspaces.view();
     closePanel();
     Sales.openArea('documents', 'Devis clients');
-    const names = [...new Set(docs.map((q) => q.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const names = [...new Set(docs.filter((q) => !q.direct).map((q) => q.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
     if (!names.includes(filterClient)) filterClient = '';
     const select = (id, label, pairs, current) =>
       '<label>' + label + '<select id="' + id + '">' +
@@ -199,7 +203,7 @@ const Quotes = (() => {
     $('sales').innerHTML =
       '<div class="saleTools"><h2>Devis clients</h2><div class="spacer"></div>' +
       btn('viewEdit', 'Ma vue · ' + view.profile, 'menu', 'btn') +
-      '<button class="btn" type="button" id="qCSV" title="Exporter les devis filtrés">'+icon('download')+'CSV</button>' +
+      btn('quotesCsv', 'CSV', 'download', 'btn', 'id="qCSV" title="Exporter les devis filtrés au format CSV"') +
       btn('new', 'Nouveau devis', 'plus', 'btn primary') + '</div>' +
       '<div class="filterBar quoteFilters"><label>Recherche<input type="search" id="filterDoc" maxlength="140" placeholder="Numéro, chantier ou client" value="' +
       esc(view.query) + '"></label>' +
@@ -211,13 +215,12 @@ const Quotes = (() => {
       '<label>Du<input type="date" id="qFrom"></label><label>Au<input type="date" id="qUntil"></label>' +
       select('qSort', 'Trier par', [['profile','Tri du profil'],['ttc','TTC décroissant'],['date','Plus récents'],['reminder','Prochain rappel']], 'profile') +
       '</div><div class="saleList" id="results"></div><div class="footTotal" id="quoteTotals"></div>';
-    let found = [];
     const draw = () => {
       filterState = $('quoteState').value;
       filterClient = $('quoteClient').value;
       const from = $('qFrom').value, until = $('qUntil').value;
       const invalid = from && until && from > until;
-      found = invalid ? [] : rowsFor(view, $('filterDoc').value, from, until, $('qSort').value);
+      const found = invalid ? [] : rowsFor(view);
       $('qCSV').disabled = !found.length;
       const cell = (r, k) => {
         if (k === 'ref') return btn('switch', r.d.ref, '', 'saleLink', 'data-idx="' + r.i + '"') +
@@ -254,15 +257,24 @@ const Quotes = (() => {
         box('Acceptés à facturer', total(['accepted', 'billing'])) + box('Total TTC affiché', total());
     };
     for (const id of ['filterDoc','quoteState','quoteClient','qFrom','qUntil','qSort']) $(id).oninput = draw;
-    $('qCSV').onclick = () => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([Workspaces.quotesCSV(found)], { type: 'text/csv;charset=utf-8' }));
-      a.download = 'BatiCraft-devis-' + day() + '.csv';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-    };
     draw();
     $('filterDoc').focus({ preventScroll: true });
+  }
+
+  // Rappel sur le tableau de bord : devis restés sans réponse et factures à valider.
+  function reminder() {
+    const book = Sales.snapshot();
+    const wake = docs.filter(q => !q.direct && needsReminder(listState(q)));
+    const drafts = docs.filter(q => q.direct && !book.chains.has(q.ref) && !book.successors.has(q.ref));
+    const strip = (act, pic, label, list) =>
+      list.length
+        ? '<button data-act="' + act + '">' + icon(pic) + '<span>' + list.length + ' ' + label + '</span><strong>' +
+          monetary(sum(list, (q) => Hub.quote(q)?.ttc ?? 0n)) + ' TTC</strong>' + icon('right') + '</button>'
+        : '';
+    const html =
+      strip('quotesLate', 'clock', 'devis à relancer', wake) +
+      strip('invoicesDraft', 'file', drafts.length > 1 ? 'factures à valider' : 'facture à valider', drafts);
+    return html && '<div class="supDash quoteDash" aria-label="Devis et factures à suivre">' + html + '</div>';
   }
 
   // --- Suivi d’un devis
@@ -283,15 +295,17 @@ const Quotes = (() => {
         '<ul class="quoteSteps">' +
         step('Établi le', dateText(q.date)) +
         step('Montant TTC', v ? monetary(v.ttc) : 'à compléter') +
-        step('Envoyé le', t.sent && dateText(t.sent)) +
+        step('Envoyé le', state.sent && dateText(state.sent)) +
         step('Relancé', t.count && t.count + ' fois, la dernière le ' + dateText(t.last)) +
         step('Valable jusqu’au', end && dateText(end)) +
         step('Prochain rappel', state.next && dateText(state.next)) +
         step('Refusé le', t.refused && dateText(t.refused) + (t.reason ? ' · ' + esc(t.reason) : '')) +
         step('Remplacé par', b.successors.has(ref) && esc(b.successors.get(ref))) +
         '</ul><div class="hubSetup">' +
-        (!['refused', 'old'].includes(key) ? action('quoteMail', t.sent && state.ready ? 'Préparer une relance' : 'Préparer l’e-mail', ref, 'btn primary', 'upload') : '') +
-        (open && !t.sent ? action('quoteSent', 'Déjà remis au client', ref) : '') +
+        (!['refused', 'old'].includes(key) ? action('quoteMail', state.sent && state.ready ? 'Préparer une relance' : 'Préparer l’e-mail', ref, 'btn primary', 'upload') : '') +
+        (['sent', 'remind', 'accepted'].includes(key) && !b.chains.get(ref)?.final && Texts.nextDeposit(q)
+          ? action('depositMail', 'Demander l’acompte', ref, 'btn', 'wallet') : '') +
+        (open && !state.sent ? action('quoteSent', 'Déjà remis au client', ref) : '') +
         (open ? action('agreement', 'Accepté par le client', ref, 'btn', 'ok') : '') +
         (open && !t.refused ? action('quoteRefuse', 'Refusé', ref) : '') +
         (open && t.refused ? action('quoteReopen', 'Rouvrir', ref) : '') +
@@ -381,26 +395,55 @@ const Quotes = (() => {
           (amount ? '\nIl reste ' + monetary(amount) + ' à régler' + deadline + '.' : '') + bank + '\n\n' + sign(q),
     };
   }
+  function depositMessage(q) {
+    const next = Texts.nextDeposit(q);
+    check(next, 'Créez d’abord un échéancier de règlement sur ce devis.');
+    const bank = q.letterhead?.bank;
+    return {
+      to: q.clientEmail || '',
+      subject: 'Acompte à verser · Devis ' + q.ref + (q.title ? ' · ' + q.title : ''),
+      body: 'Bonjour,\n\nMerci pour votre accord sur le devis ' + q.ref + '. Pour réserver votre chantier, il reste à régler l’acompte prévu (' +
+        next.label.toLocaleLowerCase('fr') + ') de ' + monetary(next.amount) + ' TTC. La demande est en pièce jointe.' +
+        (bank ? '\n\nRèglement par virement : ' + bank + '\nRéférence à indiquer : ' + q.ref : '') +
+        '\n\nVous recevrez une facture d’acompte dès réception.\n\n' + sign(q),
+    };
+  }
+  function csv(name, content) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
+    a.download = name + '-' + day() + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  const invoiceLines = () => [
+    ['Pièce', 'Type', 'Date', 'Devis', 'Client', 'Chantier', 'HT', 'TVA', 'TTC', 'Acompte déduit', 'Réglé', 'Reste dû'],
+    ...[...Sales.snapshot().papers.values()].map((p) => {
+      const s = ['credit', 'reversal'].includes(p.kind) ? -1n : 1n;
+      return [p.ref, p.label, dateText(p.date), p.quote.direct ? '' : p.quote.ref, p.quote.client, p.quote.title, s * p.ht, s * p.vat,
+        s * p.gross, p.deposit, p.kind === 'credit' ? 0n : p.paid, p.kind === 'credit' ? 0n : p.balance];
+    }),
+  ];
   let mailing;
   function compose(kind, ref) {
     const paper = kind === 'invoice' && Sales.snapshot().papers.get(ref),
-      q = paper ? paper.quote : quoteOf(ref);
-    check(q, 'Pièce introuvable.');
+      q = kind === 'invoice' ? paper?.quote : quoteOf(ref);
+    check(q && (paper || !q.direct), 'Pièce introuvable.');
+    const state = !paper && listState(q);
     if (!paper) {
       check(Hub.quote(q), 'Complétez les prix de ce devis avant de l’envoyer.');
-      check(!['old', 'refused'].includes(listState(q).key), 'Rouvrez le suivi ou choisissez le devis en cours.');
+      check(!['old', 'refused'].includes(state.key), 'Rouvrez le suivi ou choisissez le devis en cours.');
     }
-    const state = !paper && listState(q);
     const m = paper ? invoiceMessage(paper, day(), FollowUp.invoiceState(paper)) :
+      kind === 'deposit' ? depositMessage(q) :
       quoteMessage({ ...q, tracking: state.sent && state.ready ? { sent: state.sent } : undefined });
     mailing = { kind, ref };
     show(
-      (paper ? 'Envoyer ' : 'Envoyer le devis ') + ref,
+      paper ? 'Envoyer ' + ref : kind === 'deposit' ? 'Demander l’acompte du devis ' + ref : 'Envoyer le devis ' + ref,
       '<div class="mailForm">' + field('mailTo', 'E-mail du client', m.to, 'email', true) + field('mailSubject', 'Objet', m.subject, 'text', true) +
         '<label>Message<textarea id="mailBody" rows="12" maxlength="1500">' + esc(m.body) + '</textarea></label></div>' +
         '<ol class="mailSteps"><li>' + action('mailPdf', 'Enregistrer le PDF', '', 'btn', 'print') + '</li><li>' +
         action('mailOpen', 'Ouvrir ma messagerie', '', 'btn', 'upload') + '<small>Joignez-y le PDF que vous venez d’enregistrer.</small></li><li>' +
-        action('mailDone', 'Noter l’envoi', '', 'btn primary', 'ok') + '</li></ol><p id="followError" class="error" role="alert"></p>',
+        (kind === 'deposit' ? action('close', 'Terminer', '', 'btn primary', 'ok') : action('mailDone', 'Noter l’envoi', '', 'btn primary', 'ok')) + '</li></ol><p id="followError" class="error" role="alert"></p>',
     );
     modal.classList.add('mailModal');
   }
@@ -452,11 +495,27 @@ const Quotes = (() => {
           filterState = filterClient = '';
           directory();
           break;
+        case 'quotesLate':
+          filterClient = '';
+          directory('remind');
+          break;
+        case 'invoicesDraft':
+          Sales.directory('invoices', 'draft');
+          break;
         case 'quoteFollow':
           follow(key);
           break;
         case 'quoteMail':
           compose('quote', key);
+          break;
+        case 'depositMail':
+          compose('deposit', key);
+          break;
+        case 'quotesCsv':
+          csv('BatiCraft-devis', Workspaces.quotesCSV(rowsFor(Workspaces.view())));
+          break;
+        case 'invoicesCsv':
+          csv('BatiCraft-factures', CabPack.csv(invoiceLines()));
           break;
         case 'invoiceMail':
           compose('invoice', key);
@@ -490,6 +549,14 @@ const Quotes = (() => {
           closePanel();
           back();
           break;
+        case 'invoiceCopy': {
+          // Même contenu pour un autre client ou une autre date : une nouvelle facture à valider.
+          const copy = France.copy(Sales.snapshot().papers.get(key).quote, nextRef('BF'), day());
+          delete copy.schedule;
+          useDoc({ ...copy, direct: true });
+          tell('Facture dupliquée. Vérifiez le client et les lignes, puis validez.');
+          break;
+        }
         case 'quoteCopy':
           useDoc(France.copy(quoteOf(key), nextRef(), day()));
           break;
@@ -516,9 +583,10 @@ const Quotes = (() => {
   }
   // Le dialogue reste ouvert : on enregistre le PDF, puis on ouvre la messagerie.
   function printOne({ kind, ref }) {
-    pendingPrint = () => (kind === 'invoice' ? invoiceSheet(Sales.snapshot().papers.get(ref)) : sheetOf(quoteOf(ref)));
+    pendingPrint = () =>
+      kind === 'invoice' ? invoiceSheet(Sales.snapshot().papers.get(ref)) : kind === 'deposit' ? Texts.requestSheet(quoteOf(ref)) : sheetOf(quoteOf(ref));
     window.print();
     pendingPrint = null;
   }
-  return { valid, expiry, stateOf, listState, states, directory, handle, assist, clients, quoteMessage, invoiceMessage };
+  return { valid, expiry, stateOf, listState, states, directory, reminder, handle, assist, clients, quoteMessage, invoiceMessage };
 })();

@@ -57,7 +57,10 @@
 .lh-num { flex:none;width:2.7em;font-weight:400;color:var(--lh-muted) }
 .lh-page :is(.lh-extra,.lh-choices) .lh-num { display:none }
 .lh-page :is(.lh-lines,.bp-lines) small { display:block;margin-top:.15em;font-size:.88em;color:var(--lh-muted) }
-.lh-page .lh-lines .lh-note td { color:var(--lh-muted);white-space:normal;text-align:left }
+.lh-page :is(.lh-lines,.bp-lines) .lh-note td { color:var(--lh-ink);white-space:pre-line;text-align:left }
+.lh-page.lh-quote .lh-base .lh-note td { padding-left:2.7em }
+.lh-page.lh-quote.lh-style-band .lh-base .lh-note td { padding-left:3.7em }
+.lh-detail { margin-top:.25em;font-size:.92em;line-height:1.45;white-space:pre-line;color:var(--lh-muted) }
 .lh-page .lh-deduction small { display:inline }
 
 /* Options : chiffrées, à cocher, jamais additionnées */
@@ -76,7 +79,11 @@
 .lh-summary { display:grid;grid-template-columns:minmax(0,1fr) 43%;gap:2.4em;margin-top:1.3em;break-inside:avoid }
 .lh-summary p,.lh-page .lh-summary section.breaks { margin:.8em 0 0;font-size:.93em;color:var(--lh-muted) }
 .lh-summary p b { color:var(--lh-ink) }
+.lh-ask p { max-width:62ch;margin:0 0 .8em }
 .lh-tax { padding-top:.3em }
+.lh-schedule { margin-top:.9em;font-size:.93em }
+.lh-schedule > div { display:flex;justify-content:space-between;gap:1em;margin-top:.2em;color:var(--lh-muted) }
+.lh-schedule > div b { font-weight:500;color:var(--lh-ink) }
 .lh-tax-line { display:flex;justify-content:space-between;gap:1em;font-size:.93em;color:var(--lh-muted) }
 .lh-tax-line b { font-weight:500 }
 .lh-page .printTotals { width:auto;min-width:0;margin:0 }
@@ -96,6 +103,9 @@
 .lh-page .fr-paper b { color:var(--lh-ink) }
 .page.lh-page footer { margin-top:2em;padding-top:.7em;font-size:.82em;line-height:1.5;color:var(--lh-muted);
   border-top:1px solid var(--lh-line);break-inside:avoid }
+.lh-page .lh-cgv { margin-top:2.4em;padding-top:1em;border-top:1px solid var(--lh-line) }
+.lh-cgv h3 { margin:0 0 .8em;font-size:1.1em;color:var(--lh-ink) }
+.lh-cgv div { columns:2;column-gap:2.4em;font-size:.8em;line-height:1.45;white-space:pre-line;color:var(--lh-muted) }
 .lh-page table tr.quotePrintHeader th:first-child { padding:0 0 .6em;border:0;font-weight:650;color:var(--lh-tone) }
 .lh-running { display:none }
 
@@ -131,6 +141,7 @@
 #lhTones button { width:30px;height:30px;padding:0;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px var(--line);cursor:pointer }
 #lhTones button[aria-pressed=true] { box-shadow:0 0 0 2px #1c2430 }
 #lhEditor [hidden] { display:none }
+#lhCgv { width:100%;font:inherit;resize:vertical }
 #lhEditor .lh-hint { padding:10px 0;font-size:12px;color:var(--muted) }
 #lhEditor .lh-all { display:flex;align-items:center;gap:8px;padding-bottom:14px;font-size:13px }
 #lhEditor .lh-all input { width:auto }
@@ -149,6 +160,7 @@
   #lhEditor .fields { grid-template-columns:minmax(0,1fr) }
   #lhEditor .lh-tools,.lh-invite { flex-direction:column;align-items:stretch }
   #lhProof { position:static;padding:12px }
+  .lh-cgv div { columns:1 }
 }
 
 /* Impression : pied, pagination et titre de suite dans les marges du papier */
@@ -166,7 +178,8 @@
   .lh-page { print-color-adjust:exact;-webkit-print-color-adjust:exact }
   .page.lh-page { font-size:9.5pt }
   .lh-page :is(.lh-lines,.bp-lines) :is(th,td) { font-size:1em }
-  .lh-owned.lh-quote .lh-state { display:none }
+  .lh-owned:not(.billpaper) .lh-state { display:none }
+  .lh-page .lh-cgv { margin:0;padding:0;border:0;break-before:page }
   .lh-page table .lh-running { display:table-row }
   .lh-page table .lh-running th { padding:0 0 .8em;border:0 }
   .lh-page table .lh-running div { display:flex;justify-content:space-between;gap:1em;font-size:.8em;color:var(--lh-muted) }

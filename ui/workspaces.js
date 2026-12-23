@@ -184,8 +184,8 @@ const Workspaces = (() => {
   }
   function quotesCSV(list) {
     const rows = [
-      ['Devis', 'Date', 'Client', 'Chantier', 'Lieu', 'État', 'HT retenu', 'TTC retenu', 'Prochain rappel'],
-      ...list.map(({ d, state, price, next }) => [
+      ['Devis', 'Date', 'Client', 'Chantier', 'Lieu', 'État', 'HT retenu', 'TTC retenu', 'Prochain rappel', 'Envoyé le', 'Relances', 'Valable jusqu’au'],
+      ...list.map(({ d, state, price, next, sent }) => [
         d.ref,
         d.date,
         d.client,
@@ -195,6 +195,10 @@ const Workspaces = (() => {
         price?.ht,
         price?.ttc,
         next,
+        sent,
+        String((d.tracking?.count || 0) + (Sales.supply()?.touches?.get('quote:' + d.ref) || [])
+          .filter(e => e.data.action === 'remind').length),
+        typeof Quotes === 'undefined' ? '' : Quotes.expiry(d),
       ]),
     ];
     return '\uFEFF' + rows.map((row) => row.map(InvoiceBatch.cell).join(';')).join('\r\n') + '\r\n';

@@ -7,7 +7,7 @@ const Revision = (() => {
   const index = ref => BigInt(ref.match(/-R([0-9]{2,})$/i)?.[1] || 0);
   const same = (a,b) => a.trim() && a.trim() === b.trim();
   function compatible(a,b) {
-    return !!(a.ref !== b.ref && same(a.client,b.client) && same(a.business,b.business) &&
+    return !!(!a.direct && !b.direct && a.ref !== b.ref && same(a.client,b.client) && same(a.business,b.business) &&
       a.france?.sellerId === b.france?.sellerId && France.contactKey(a) === France.contactKey(b));
   }
   function nextReference(source, list) {
@@ -24,7 +24,7 @@ const Revision = (() => {
     return ref;
   }
   function create(source, list, today) {
-    check(list.includes(source) && valid(source), 'Rouvrez le devis à réviser.');
+    check(list.includes(source) && !source.direct && valid(source), 'Rouvrez le devis à réviser.');
     check(source.client.trim() && source.business.trim(), 'Complétez le client et l’entreprise dans l’en-tête du devis.');
     const ref = nextReference(source, list);
     const copy = France.copy(source,ref,source.date > today ? source.date : today);
@@ -65,7 +65,12 @@ const Revision = (() => {
         if (kind === 'Retenu') hidden += net;
         return;
       }
+      if (Texts.isText(row)) {
+        items.push({name:row.name,group,kind:'Texte libre',net:0n,counted:0n});
+        return;
+      }
       items.push({
+        detail: row.detail || '',
         name: row.name.trim() || 'Sans désignation', ref: row.ref.trim(), group, kind,
         qty: scaled(row.q,3), unit: row.unit, price: scaled(row.price,2),
         discount: scaled(row.disc,2), tax: France.vatLabel(q,France.tax(q,row)),
@@ -88,7 +93,7 @@ const Revision = (() => {
     }
     return {items, totals:{ht,vat:gross-ht,gross,optional,deducted}};
   }
-  const key = x => [x.kind === 'Moins-value' || x.kind === 'Regroupement' ? x.kind : 'ouvrage',
+  const key = x => x.kind === 'Texte libre' ? [x.kind,x.group] : [x.kind === 'Moins-value' || x.kind === 'Regroupement' ? x.kind : 'ouvrage',
     x.ref || '', x.ref ? '' : x.name];
   const signature = x => JSON.stringify(x,(_,v) => typeof v === 'bigint' ? String(v) : v);
   function compare(a,b) {
@@ -129,9 +134,9 @@ const Revision = (() => {
   }
   function describe(x) {
     if (!x) return '<span class="revMissing">—</span>';
-    return '<strong>'+esc(x.name)+'</strong>'+(x.group?'<small>'+esc(x.group)+'</small>':'')+
-      '<span class="revMeta">'+esc([x.ref,x.kind,x.tax && 'TVA '+x.tax].filter(Boolean).join(' · '))+'</span>'+
-      '<span>'+(x.qty!==undefined ? fixed(x.qty,3)+' '+esc(x.unit)+' × '+monetary(x.price)+
+    const title = '<strong>'+esc(x.name)+'</strong>'+Texts.block(x)+(x.group?'<small>'+esc(x.group)+'</small>':'')+
+      '<span class="revMeta">'+esc([x.ref,x.kind,x.tax && 'TVA '+x.tax].filter(Boolean).join(' · '))+'</span>';
+    return x.kind === 'Texte libre' ? title : title+'<span>'+(x.qty!==undefined ? fixed(x.qty,3)+' '+esc(x.unit)+' × '+monetary(x.price)+
         (x.discount?' · remise '+fixed(x.discount,2)+' %':'')+' = ':'')+'<b>'+monetary(x.net)+'</b></span>';
   }
   function summary(report) {

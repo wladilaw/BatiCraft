@@ -211,6 +211,8 @@ function valid(d) {
       (k) => d[k] === undefined || text(d[k]),
     ) &&
     (typeof Quotes === 'undefined' || Quotes.valid(d.tracking)) &&
+    (typeof Texts === 'undefined' || Texts.validSchedule(d.schedule)) &&
+    (!Object.hasOwn(d, 'direct') || d.direct === true) &&
     France.valid(d.france) &&
     (!Object.hasOwn(d, 'corrects') ||
       (d.corrects &&
@@ -243,6 +245,7 @@ function valid(d) {
             text(r.name, 220) &&
             text(r.ref) &&
             costKeys.every((k) => r[k] === undefined || text(r[k], 17)) &&
+            (typeof Texts === 'undefined' || Texts.validDetail(r)) &&
             units.includes(r.unit) &&
             vat.includes(r.tax) &&
             typeof r.option === 'boolean' &&
@@ -416,6 +419,11 @@ function headerForm() {
     field('firm', 'Entreprise', doc.business) +
     field('validity', 'Durée de validité', doc.validity || '') +
     field('terms', 'Conditions de règlement', doc.terms || '', 'text', true) +
+    '<div class="full scheduleLine"><span>' +
+    (doc.schedule ? doc.schedule.map((s) => esc(s.label) + ' ' + String(s.bps / 100).replace('.', ',') + ' %').join(' · ') : 'Aucun échéancier de règlement.') +
+    '</span>' +
+    btn('schedule', doc.schedule ? 'Modifier l’échéancier' : 'Créer un échéancier', '', 'btn') +
+    '</div>' +
     '</div><div class="topline"><button class="btn primary" type="submit">Appliquer et ouvrir les lignes</button><span class="error" id="headerror"></span></div></form>';
   Quotes.assist({ client: 'f-customer', address: 'f-postal', email: 'f-mail', phone: 'f-tel' });
   $('headerForm').onsubmit = (e) => {
@@ -515,6 +523,7 @@ function rowBlock(r, a, b, g) {
   let html =
     '<div class="line row' +
     (opt ? ' option' : '') +
+    (Texts.isText(r) ? ' textLine' : '') +
     '"' +
     attrs +
     '>' +
@@ -527,6 +536,7 @@ function rowBlock(r, a, b, g) {
     input('name', 'Désignation') +
     (r.hidden ? '<span class="tag">Masqué</span>' : '') +
     (opt ? '<span class="tag">Option</span>' : '') +
+    (Texts.isText(r) ? '<span class="tag">Texte</span>' : '') +
     '</div>' +
     btn('price', '—', '', 'cost', attrsForPrice + ' id="cost' + amountId + '"') +
     input('q', 'Quantité') +
@@ -552,7 +562,8 @@ function rowBlock(r, a, b, g) {
     amountId +
     '"></div>' +
     btn('menu', '', 'more', 'mini', 'aria-label="Actions ligne ' + number + '"') +
-    '</div>';
+    '</div>' +
+    Texts.preview(r, attrs);
   if (part && r.supplies && r.labour) {
     const components = costKeys.slice(0, 2).map((k, i) => {
       const unitCost = scaled(r[k], 2);
@@ -590,7 +601,11 @@ function render() {
   $('ref').textContent = doc.ref;
   $('client').textContent = doc.client ? ' · ' + doc.client : '';
   refreshQuoteMeta();
-  $('count').textContent = docs.length;
+  $('count').textContent = docs.filter((q) => !q.direct).length;
+  $('docKind').textContent = doc.direct
+    ? (Sales.snapshot().chains.get(doc.ref)?.final ? 'Facture validée' : 'Facture à valider')
+    : 'Devis';
+  document.body.dataset.doc = doc.direct ? 'invoice' : 'quote';
   Hub.company();
   $('notes').value = doc.notes;
   $('imageState').innerHTML = doc.image
@@ -1085,32 +1100,35 @@ function field(key, label, val = '', type = 'text', full = false, extra = '') {
     '></label>'
   );
 }
-function nextRef() {
+function nextRef(prefix = 'DV') {
   let i = 1,
     s;
   do {
-    s = 'DV-' + day().slice(0, 4) + '-' + String(i++).padStart(3, '0');
+    s = prefix + '-' + day().slice(0, 4) + '-' + String(i++).padStart(3, '0');
   } while (docs.some((d) => d.ref === s));
   return s;
 }
 function info(newDoc) {
   const fresh = newDoc === 'fresh';
+  // FAC-020 · Une facture sans devis se prépare avec les mêmes lignes, puis se valide.
+  const direct = newDoc === 'invoice';
   const x = newDoc
     ? {
         ...blank(),
-        ref: fresh ? 'DV-' + day().slice(0, 4) + '-001' : nextRef(),
+        ref: fresh ? 'DV-' + day().slice(0, 4) + '-001' : nextRef(direct ? 'BF' : 'DV'),
         business: fresh ? '' : doc.business,
         title: '',
+        ...(direct ? { direct: true } : {}),
       }
     : doc;
   show(
-    fresh ? 'Créer mon dossier local' : newDoc ? 'Nouveau devis' : 'Informations du devis',
+    fresh ? 'Créer mon dossier local' : direct ? 'Nouvelle facture' : newDoc ? 'Nouveau devis' : 'Informations du devis',
     (fresh
       ? '<p>La création ouvre un nouveau dossier sur cet appareil et ferme la démo. Les essais temporaires seront perdus.</p>'
       : '') +
       '<form class="fields" id="form">' +
       field('title', 'Intitulé du chantier', x.title, 'text', true, 'required') +
-      field('ref', 'Référence', x.ref, 'text', false, 'required') +
+      field('ref', direct ? 'Numéro provisoire' : 'Référence', x.ref, 'text', false, 'required') +
       field('date', 'Date', x.date, 'date', false, 'required') +
       field('client', 'Client', x.client) +
       field('clientAddress', 'Adresse du client', x.clientAddress || '') +
@@ -1120,7 +1138,7 @@ function info(newDoc) {
       field('business', 'Votre entreprise', x.business, 'text', true) +
       '<p id="formError" class="full error"></p></form>',
     'submit',
-    newDoc ? 'Créer le devis' : 'Enregistrer',
+    direct ? 'Saisir les lignes' : newDoc ? 'Créer le devis' : 'Enregistrer',
   );
   $('form').onsubmit = (e) => {
     e.preventDefault();
@@ -1163,6 +1181,8 @@ function add(r, a = active[0], pos, focus = 'name') {
   foldedRoot = false;
   collapsed.delete(a);
   const b = pos ?? g.rows.length;
+  // Une ligne vierge reprend le taux de la précédente : un chantier change rarement de TVA.
+  if (!r.ref && !r.name && g.rows[b - 1]) r.tax = g.rows[b - 1].tax;
   g.rows.splice(b, 0, r);
   active = [a, b];
   closePanel();
@@ -1307,6 +1327,8 @@ function menu(el, lot) {
       (doc.groups.length > 1 ? action('gdelete', 'Supprimer le lot', 'trash', 'danger') : '')
     : action('after', 'Insérer après · F9', 'plus') +
       action('duplicate', 'Dupliquer la ligne', 'copy') +
+      (Texts.isText(v) ? '' : action('detail', v.detail ? 'Modifier le descriptif' : 'Ajouter un descriptif', 'edit')) +
+      action('textLine', 'Insérer un texte après', 'file') +
       action('newVariant', 'Proposer une variante', 'layers') +
       action('toggle', v.option ? 'Inclure dans le devis' : 'Passer en option', 'layers') +
       action('hide', v.hidden ? 'Afficher à l’impression' : 'Masquer à l’impression', 'eye') +
@@ -1337,7 +1359,7 @@ function preview() {
   // Inviter à régler le papier une seule fois. Ce bandeau reste hors de l’impression.
   const invite = doc.letterhead || Sales.locked() ? '' : '<div class="lh-invite"><span>Ajoutez votre logo, vos couleurs et vos coordonnées.</span>' +
     btn('template', 'Créer mon papier à en-tête', 'edit', 'btn primary') + '</div>';
-  show('Aperçu du devis', invite + sheet(), 'print', 'Imprimer / PDF', true);
+  show(doc.direct ? 'Aperçu de la facture' : 'Aperçu du devis', invite + sheet(), 'print', 'Imprimer / PDF', true);
 }
 function save() {
   const blob = new Blob([JSON.stringify({ format: France.format(doc), doc })], {
@@ -1424,6 +1446,7 @@ function act(k, el) {
   if (
     FollowUp.handle(k, el) ||
     Revision.handle(k, el) ||
+    Texts.handle(k, el) ||
     Quotes.handle(k, el) ||
     Advances.handle(k, el) ||
     ClosingUI.handle(k, el) ||
@@ -1461,7 +1484,7 @@ function act(k, el) {
     case 'tab':
       return changeView(el.dataset.view);
     case 'copyQuote':
-      return useDoc(France.copy(doc, nextRef(), day()));
+      return useDoc(France.copy(doc, nextRef(doc.direct ? 'BF' : 'DV'), day()));
     case 'findNext':
       return findLine();
     case 'validate': {
@@ -1564,6 +1587,8 @@ function act(k, el) {
       return;
     case 'new':
       return info(true);
+    case 'newInvoice':
+      return info('invoice');
     case 'info':
       return info(false);
     case 'submit':
