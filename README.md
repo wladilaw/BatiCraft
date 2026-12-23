@@ -31,7 +31,21 @@ Dans le devis, ouvrir **Mentions France** puis choisir un professionnel ou un pa
 - En **Autoliquidation BTP**, confirmer les conditions de sous-traitance pour l’ensemble des travaux concernés. Sur le devis d’exemple, les 5 619,02 € TTC deviennent 5 108,20 € à payer. Revenir à la TVA selon les lignes restaure les taux d’origine. La franchise est un régime distinct. Les régimes mixtes sur une même pièce ne sont pas pris en charge.
 - Au transfert, saisir la date de réalisation puis vérifier les conditions de paiement. Pour les professionnels, le choix du délai propose une première date. La dernière échéance ordinaire est aussi contrôlée. Les délais spécifiques aux secteurs dérogatoires et aux factures périodiques restent hors périmètre.
 - Examiner **Contrôle France** avant de valider la simulation et sur la facture. Une anomalie empêche de conclure que la préparation est complète. La simulation reste consultable. Les simples contrôles de format ne vérifient ni les registres ni les droits réels. Le fichier ne produit ni numérotation définitive, ni Factur-X, ni envoi ou déclaration.
-- Le bouton **Dossier** enregistre désormais les profils dans le format Dossier-4. Le devis seul avec profil utilise BatiCraft/2. Les exports antérieurs restent lisibles. Dupliquer une pièce source pour préparer un autre scénario. Le nom seul ne suffit pas à réutiliser un code tiers dans un profil français.
+- Les parcours d’acceptation, de rénovation aidée et de construction utilisent Dossier-6 et BatiCraft/4 pour un devis seul. Les contrats simples conservent Dossier-5 et BatiCraft/3. Un profil sans contrat conserve Dossier-4 et BatiCraft/2. Les exports antérieurs restent lisibles. Dupliquer une pièce source pour préparer un autre scénario. Le nom seul ne suffit pas à réutiliser un code tiers dans un profil français.
+
+## Essayer les raccourcis et les contrôles
+
+1. **Essai privé** ouvre un onglet avec un devis fictif. Il ne consulte pas le stockage local et ne modifie pas le dossier original. Tout changement est perdu au rechargement ou à la fermeture. Les éventuels fichiers téléchargés restent en clair.
+2. Dans **Mentions France**, choisir le parcours du client. **Hors établissement** prépare un contrat de particulier. Vérifier la nature des travaux et saisir la date de conclusion. Saisir les références fictives de remise et de demande expresse uniquement si elles correspondent au scénario. Dans la liste de contrôle, cliquer sur un point souligné pour atteindre le champ.
+3. **Reprendre l’entreprise** complète les champs vides de l’émetteur lorsqu’un autre devis du même nom permet de retrouver un seul SIREN compatible. Vérifier le résultat. **Devis gratuit** et **Déplacement inclus** sont des choix commerciaux explicites. **Annuler le raccourci** revient au formulaire précédent tant qu’aucune autre saisie n’est intervenue.
+4. Essayer un service courant conclu le 14 décembre 2026 hors établissement avec remise fictive complète et acompte expressément prévu. Dater le devis au plus tard du 14. Au transfert, un acompte versé par virement le 21 est refusé. Le 22, le repère de paiement est atteint. La rétractation ordinaire court encore jusqu’au 28 inclus dans ce calendrier.
+5. Les dates, les preuves et la qualification de l’avance sont à revoir après duplication. Une ancienne facture de particulier sans contrat reste lisible mais ne permet pas de nouveau règlement. Examiner les [règles, limites et exceptions](docs/controle-consommateur.md) avant les essais.
+
+## Cas courants chez les particuliers
+
+- **Accord par e-mail** ou **Signature en ligne** prépare le moyen de retour. Indiquer séparément les circonstances de conclusion, la date d’engagement, les références de la version acceptée et de remise des documents. Un retour par courriel après une visite peut exiger une analyse du parcours réel. Le logiciel n’envoie aucun courriel et ne fournit aucun service de signature.
+- **Dépannage** affiche les tarifs et le choix du client sur les pièces remplacées. **Rénovation liée à des aides énergétiques** demande les qualifications par lot, les sous-traitants, les annexes et les dates propres au financement. Lire les [repères MaPrimeRénov’ et CEE](docs/renovation-energetique.md). Les références internes de remise ne sont pas imprimées.
+- **Construction neuve ou transformation importante** suspend les délais et transferts ordinaires. Consulter les [points de contrôle du neuf et de la signature](docs/acceptation-travaux.md).
 
 ## Du devis au règlement
 
@@ -43,7 +57,7 @@ Dans le devis, ouvrir **Mentions France** puis choisir un professionnel ou un pa
 
 **Retenue de garantie.** Sur une facture ou une situation, saisir le taux puis contrôler la date de libération proposée. Par exemple, 5 % sur 2 000 € TTC sans acompte donne 1 900 € sur les échéances ordinaires et 100 € à une date distincte. La facture reste ouverte pour les 100 € après le règlement des 1 900 €. Le filtre **Échéances → Retenues de garantie ouvertes** permet de les retrouver. En simulation libre, une retenue utilise Dossier-3. Dans un profil français, saisir la réception effective ou une prévision, puis utiliser **Suivre la retenue** pour l’actualiser. Une opposition ou une réception encore inconnue exclut la retenue des relances et de la répartition automatique.
 
-Une seule entreprise émettrice par dossier. Vérifier le code tiers, notamment pour les homonymes. Le stockage local du navigateur doit être disponible pour valider des pièces. Les [observations et cas de contrôle](docs/facturation-reglements.md) distinguent les fonctions documentées chez Sage des choix propres au prototype.
+Une seule entreprise émettrice par dossier. Vérifier le code tiers, notamment pour les homonymes. En dehors de l’essai privé, le stockage local du navigateur doit être disponible pour valider des pièces. Les [observations et cas de contrôle](docs/facturation-reglements.md) distinguent les fonctions documentées chez Sage des choix propres au prototype.
 
 ## Chiffrer un chantier
 

@@ -273,5 +273,18 @@ test("France · anniversaire de réception et plafond indépendant des anciennes
   assert.equal(retention_limit(-1n), -1n);
 });
 
+test("France · rétractation de services et encaissement hors établissement", () => {
+  const { consumer_deadline, consumer_payment } = instance.exports;
+  assert.equal(consumer_deadline(20260321), 20260407); // Samedi puis lundi de Pâques.
+  assert.equal(consumer_deadline(20261218), 20270104); // Jour de l'an puis week-end.
+  assert.equal(consumer_deadline(20261223), 20270106);
+  assert.equal(consumer_payment(20261223), 20261231);
+  assert.equal(consumer_payment(20261224), 20270101);
+  for (const bad of [0, -1, 20260229, 99991231]) {
+    assert.equal(consumer_deadline(bad), 0);
+    assert.equal(consumer_payment(bad), 0);
+  }
+});
+
 import "./ledger.mjs";
 import "./france.mjs";

@@ -378,14 +378,63 @@ def check(browser):
         check_retention()
 
     check_france(browser, errors, requests)
+    check_consumer(browser, errors, requests)
+    check_work_process(browser, errors, requests)
     assert not errors, errors
     assert not requests, requests
     context.close()
     print("Parcours hors ligne validé", browser.browser_type.name)
 
 
+def check_private_trial(browser, errors, requests):
+    """Un onglet éphémère ne lit ni ne remplace le dossier du navigateur."""
+    with browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024}) as ctx:
+        ctx.set_default_timeout(5000)
+        ctx.on('request', lambda r: requests.append(r.url) if r.url.startswith('http') else None)
+        ctx.on('page', lambda p: p.on('pageerror', lambda exc: errors.append(str(exc))))
+        original = ctx.new_page()
+        original.goto(URL)
+        original.locator('#summary .grand').wait_for()
+        original.locator('[data-view=head]').click()
+        original.locator('#f-customer').fill('Dossier local témoin')
+        original.locator('[data-view=lines]').click()
+        snapshot = 'localStorage.getItem("baticraft.dossier.2")'
+        before = original.evaluate(snapshot)
+        assert json.loads(before)['docs'][0]['client'] == 'Dossier local témoin'
+
+        # Détecter aussi une tentative de lecture interceptée par un try/catch.
+        ctx.add_init_script("""
+            window.trialStorageAccesses = 0;
+            Object.defineProperty(window, 'localStorage', {
+                get() { window.trialStorageAccesses++; throw Error('Accès au stockage local'); }
+            });
+        """)
+        with ctx.expect_page() as opened:
+            original.locator('#openTrial').click()
+        trial = opened.value
+        trial.locator('#summary .grand').wait_for()
+        assert trial.url == URL + '#essai-prive' and trial.evaluate('window.opener === null')
+        assert original.url == URL and not original.locator('#trialNotice').is_visible()
+        assert 'rechargement' in trial.locator('#trialNotice').inner_text()
+        assert 'en clair' in trial.locator('#trialNotice').inner_text()
+        assert 'Dossier local témoin' not in trial.locator('#client').inner_text()
+        assert trial.locator('#saved').inner_text() == 'En mémoire'
+        trial.locator('#transferButton').click()
+        trial.locator('#modal [data-act=confirmSale]').click()
+        trial.locator('#sales #invoiceBalance').wait_for()
+        trial.locator('#sales [data-act=sourceQuote]').click()
+        assert trial.locator('#quoteWarning').is_visible()
+        assert trial.evaluate('window.trialStorageAccesses') == 0
+        trial.reload()
+        trial.locator('#summary .grand').wait_for()
+        assert trial.locator('#invoiceCount').text_content() == '0'
+        assert trial.evaluate('window.trialStorageAccesses') == 0
+        assert original.evaluate(snapshot) == before
+
+
 def check_france(browser, errors, requests):
     """FAC-009 et EDI-006 sur une copie neuve, sans service de transmission."""
+    check_private_trial(browser, errors, requests)
     with browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024}) as ctx:
         ctx.on('request', lambda r: requests.append(r.url) if r.url.startswith('http') else None)
         page = ctx.new_page()
@@ -535,6 +584,185 @@ def check_france(browser, errors, requests):
         loc('#side [data-act=deadlines]').click()
         loc('#sales [data-act=late]').click()
         assert loc(f'#sales [data-act=payDue][data-key="{ref}#RG"]').count() == 1
+
+
+def check_consumer(browser, errors, requests):
+    """FAC-003. Contrat de services hors établissement et acompte, sans pièce réelle."""
+    def open_demo(ctx):
+        ctx.on('request', lambda r: requests.append(r.url) if r.url.startswith('http') else None)
+        page = ctx.new_page()
+        page.on('pageerror', lambda exc: errors.append(str(exc)))
+        page.set_default_timeout(5000)
+        page.clock.set_fixed_time(datetime(2026, 12, 10, 12, tzinfo=timezone.utc))
+        page.goto(URL)
+        page.locator('#summary .grand').wait_for()
+        page.clock.set_fixed_time(datetime(2026, 12, 22, 12, tzinfo=timezone.utc))
+        return page
+
+    with browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024}) as ctx:
+        page = open_demo(ctx)
+        loc = page.locator
+        loc('[data-view=france]').click()
+        away = loc('[data-macro=away]')
+        away.click()
+        assert loc('#fr-kind').input_value() == 'person'
+        assert loc('#fr-channel').input_value() == 'away'
+        loc('[data-macro=undo]').click()
+        assert loc('#fr-kind').input_value() == 'demo'
+
+        # La macro choisit le parcours. La preuve et la nature de l'avance restent à saisir.
+        away.click()
+        assert loc('#fr-notice').input_value() == ''
+        assert loc('#fr-advance').input_value() == 'unknown'
+        loc('#fr-sellerVat').fill('FR31 000 123 455')
+        loc('[data-macro=siren]').click()
+        assert loc('#fr-sellerId').input_value() == '000123455'
+        loc('[data-macro=undo]').click()
+        assert loc('#fr-sellerId').input_value() == ''
+        assert loc('#fr-sellerVat').input_value() == 'FR31 000 123 455'
+        loc('[data-macro=siren]').click()
+        loc('#fr-signed').fill('2026-12-14')
+        loc('#fr-notice').fill('Remise fictive ABC')
+        loc('#fr-advance').select_option(value='deposit')
+        loc('[data-macro=free]').click()
+        assert 'gratuit' in loc('#fr-fee').input_value().lower()
+        dates = loc('#frDates').inner_text()
+        assert '22/12/2026' in dates and '28/12/2026' in dates, dates
+        loc('[data-act=frApply]').click()
+
+        # Le septième jour reste bloqué. La tentative rejetée ne doit rien enregistrer.
+        loc('#quoteCommands [data-act=transferQuote]').click()
+        loc('#saleKind').select_option(value='deposit')
+        loc('#saleDate').fill('2026-12-21')
+        loc('#depositAmount').fill('300')
+        confirm = loc('#modal [data-act=confirmSale]')
+        if confirm.is_enabled():
+            confirm.click()
+        assert loc('#modal #depositAmount').is_visible()
+        assert '22/12/2026' in loc('#salesError').inner_text()
+        loc('#saleDate').fill('2026-12-22')
+        ref = loc('#saleRef').input_value()
+        confirm.click()
+        with page.expect_download() as exported:
+            loc('#side [data-act=backup]').click()
+        archive = exported.value.path().read_bytes()
+        data = json.loads(archive)
+        assert data['format'] == 'BatiCraft/Dossier-5'
+        assert [(e['op'], e['date'], e['ref']) for e in data['events']] == [
+            ('deposit', '2026-12-22', ref),
+        ]
+        contract = data['docs'][0]['france']['contract']
+        assert contract['channel'] == 'away' and contract['signed'] == '2026-12-14'
+        assert contract['notice'] == 'Remise fictive ABC' and contract['advance'] == 'deposit'
+
+    # Le contrôle doit aussi s'appliquer au rejeu hors du profil initial, sans conflit local.
+    with browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024}) as fresh:
+        page = open_demo(fresh)
+        loc = page.locator
+        data['events'][0].update(date='2026-12-21', cashed='2026-12-21')
+        loc('#loadfile').set_input_files({
+            'name': 'antidate.json', 'mimeType': 'application/json', 'buffer': json.dumps(data).encode(),
+        })
+        loc('#toast').filter(has_text='Fichier invalide').wait_for()
+        assert not loc('#modal').is_visible()
+        loc('#loadfile').set_input_files({
+            'name': 'intact.json', 'mimeType': 'application/json', 'buffer': archive,
+        })
+        loc('#modal [data-act=restoreLedger]').click()
+        loc(f'#sales [data-act=invoiceRow][data-key="{ref}"]').click()
+        loc('#sales [data-act=sourceQuote]').click()
+        loc('[data-view=france]').click()
+        assert loc('#fr-signed').is_disabled()
+        assert loc('#fr-signed').input_value() == '2026-12-14'
+
+        # Une nouvelle proposition ne doit pas hériter des engagements de l'original.
+        loc('#side [data-act=copyQuote]').click()
+        loc('[data-view=france]').click()
+        assert loc('#fr-channel').input_value() == 'away'
+        assert loc('#fr-signed').is_enabled() and loc('#fr-signed').input_value() == ''
+        assert loc('#fr-notice').input_value() == ''
+        assert loc('#fr-advance').input_value() == 'unknown'
+
+
+def check_work_process(browser, errors, requests):
+    """Le parcours de signature reste indépendant du régime du contrat."""
+    with browser.new_context(offline=True, viewport={'width': 1440, 'height': 1024}) as ctx:
+        ctx.on('request', lambda r: requests.append(r.url) if r.url.startswith('http') else None)
+        page = ctx.new_page()
+        page.on('pageerror', lambda exc: errors.append(str(exc)))
+        page.set_default_timeout(5000)
+        page.clock.set_fixed_time(datetime(2026, 12, 10, 12, tzinfo=timezone.utc))
+        page.goto(URL)
+        loc = page.locator
+        loc('#summary .grand').wait_for()
+        page.clock.set_fixed_time(datetime(2026, 12, 22, 12, tzinfo=timezone.utc))
+
+        def preview_deposit():
+            loc('#quoteCommands [data-act=transferQuote]').click()
+            loc('#saleKind').select_option(value='deposit')
+            loc('#saleDate').fill('2026-12-22')
+            loc('#depositAmount').fill('300')
+            return loc('#salesError').inner_text().strip()
+
+        loc('[data-view=france]').click()
+        loc('[data-macro=email]').click()
+        assert loc('#fr-kind').input_value() == 'person'
+        assert loc('#fr-method').input_value() == 'email'
+        assert loc('#fr-channel').input_value() == 'unknown'
+        loc('#fr-work').select_option(value='repair')
+        loc('#fr-pricing').fill('Dépannage fictif à 60 € TTC par heure')
+        loc('[data-macro=portal]').click()
+        assert loc('#fr-method').input_value() == 'portal'
+        assert loc('#fr-channel').input_value() == 'unknown'
+        loc('#fr-work').select_option(value='energy')
+        assert not loc('#fr-pricing').is_visible()
+        loc('#fr-channel').select_option(value='online')
+        loc('#fr-signed').fill('2026-12-14')
+        loc('#fr-acceptRef').fill('Acceptation fictive X1')
+        loc('#fr-notice').fill('Remise fictive X2')
+        loc('#fr-webRef').fill('Contrôle fictif X3')
+        loc('#fr-aid').select_option(value='cee')
+        loc('#fr-trades').fill('Isolation fictive')
+        loc('#fr-qualifications').fill('Qualification fictive X4')
+        loc('#fr-impact').fill('Conditions fictives de la prime')
+        loc('#fr-annexRef').fill('Annexe fictive X5')
+        loc('#fr-partners').select_option(value='none')
+        loc('#fr-advance').select_option(value='deposit')
+
+        loc('#fr-offerDate').fill('2026-12-15')
+        warnings = [s for s in loc('#frLive li').all_text_contents()
+                    if 'CEE' in s and 'avant' in s.lower()]
+        assert warnings, loc('#frLive').inner_text()
+        loc('#fr-offerDate').fill('2026-12-13')
+        assert not set(warnings).intersection(loc('#frLive li').all_text_contents())
+        loc('[data-act=frApply]').click()
+        with page.expect_download() as exported:
+            loc('#side [data-act=backup]').click()
+        data = json.loads(exported.value.path().read_bytes())
+        assert data['format'] == 'BatiCraft/Dossier-6' and not data['events']
+        contract = data['docs'][0]['france']['contract']
+        assert contract['channel'] == 'online' and contract['work'] == 'energy'
+        assert not contract['pricing']
+        process = contract['process']
+        assert process['method'] == 'portal' and process['aid'] == 'cee'
+        assert process['offerDate'] == '2026-12-13'
+
+        page.reload()
+        loc('#summary .grand').wait_for()
+        error = preview_deposit()
+        assert not error, error
+        assert loc('#saleReview .billReview').is_visible()
+        loc('#modal [data-act=close]').first.click()
+        loc('[data-view=france]').click()
+        assert loc('#fr-offerDate').input_value() == '2026-12-13'
+        loc('#fr-work').select_option(value='newbuild')
+        dates = loc('#frDates').inner_text().lower()
+        assert 'construction' in dates and '28/12/2026' not in dates, dates
+        loc('[data-act=frApply]').click()
+        error = preview_deposit()
+        assert 'construction' in error.lower(), error
+        assert not loc('#saleReview .billReview').is_visible()
+        assert loc('#invoiceCount').text_content() == '0'
 
 
 if __name__ == '__main__':

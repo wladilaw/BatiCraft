@@ -77,6 +77,9 @@ const items = [
   ['MO-01', 'Main-d’œuvre qualifiée', 'h', '52'],
 ];
 const storageKey = 'baticraft.dossier.2';
+// Le mode reste fixe pendant toute la vie du document, même si le fragment change.
+const trialHash = '#essai-prive';
+const privateTrial = window.location.hash === trialHash;
 const clone = (obj) => JSON.parse(JSON.stringify(obj));
 const day = () => {
   let d = new Date();
@@ -233,29 +236,36 @@ function tell(t) {
 function storeDoc() {
   try {
     if (!persist) throw Error();
-    if (localStorage.getItem(storageKey) !== previousSave) {
+    if (!privateTrial && localStorage.getItem(storageKey) !== previousSave) {
       persist = false;
       tell('Des devis ont changé dans un autre onglet. Exportez vos modifications puis rechargez.');
       throw Error();
     }
     const next = Sales.serialize();
-    if (next !== previousSave) localStorage.setItem(storageKey, next);
+    if (!privateTrial && next !== previousSave) localStorage.setItem(storageKey, next);
     previousSave = next;
     storageOK = true;
   } catch {
     storageOK = false;
   }
   $('saved').className = storageOK ? '' : 'warn';
-  $('saved').innerHTML = storageOK ? icon('ok') + 'Enregistré en local' : 'Export requis';
+  $('saved').innerHTML = storageOK
+    ? privateTrial ? 'En mémoire' : icon('ok') + 'Enregistré en local'
+    : 'Export requis';
   $('saved').title = storageOK
-    ? 'Stockage de ce navigateur uniquement'
+    ? privateTrial ? $('trialNotice').textContent : 'Stockage de ce navigateur uniquement'
     : 'Stockage indisponible. Exportez votre devis.';
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
   return storageOK;
 }
-function remember() {
+function remember(recheck = true) {
   past.push(clone(doc));
+  if (recheck && doc.france?.contract?.signed) {
+    Consumer.reset(doc.france);
+    doc.france.reduced = '';
+    tell('Devis modifié. Revérifiez le contrat et les justificatifs dans Mentions France.');
+  }
   if (past.length > 25) past.shift();
   future = [];
   editing = false;
@@ -361,7 +371,8 @@ function commitHeader() {
     return false;
   }
   if (keys.some((k) => (doc[k] || '') !== patch[k])) {
-    remember();
+    remember(false);
+    France.updateHeader(doc, patch);
     Object.assign(doc, patch);
     render();
   } else storeDoc();
@@ -972,7 +983,8 @@ function info(newDoc) {
       return ($('formError').textContent = 'Cette référence existe déjà.');
     if (newDoc) useDoc({ ...x, ...data });
     else {
-      remember();
+      remember(false);
+      France.updateHeader(doc, data);
       Object.assign(doc, data);
       closePanel();
       render();
@@ -1188,7 +1200,7 @@ function preview() {
 }
 function save() {
   const blob = new Blob(
-    [JSON.stringify({ format: doc.france ? 'BatiCraft/2' : 'BatiCraft/1', doc })],
+    [JSON.stringify({ format: France.format(doc), doc })],
     {
       type: 'application/json',
     },
@@ -1317,7 +1329,7 @@ function act(k, el) {
     case 'tab':
       return changeView(el.dataset.view);
     case 'copyQuote':
-      return useDoc({ ...clone(doc), ref: nextRef(), date: day() });
+      return useDoc(France.copy(doc, nextRef(), day()));
     case 'findNext':
       return findLine();
     case 'validate': {
@@ -1601,7 +1613,11 @@ function act(k, el) {
     case 'help':
       show(
         'Travailler avec BatiCraft',
-        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Le bouton Dossier sauvegarde les devis et le journal complet. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p><p>Le navigateur tente une sauvegarde locale. Exportez régulièrement un fichier JSON pour conserver le devis. Les données restent sur votre appareil, en clair. Cette version est réservée aux essais sur données fictives.</p>',
+        '<p>Saisissez un code puis Entrée dans Référence. F4 ouvre la bibliothèque. Alt + P modifie le déboursé et le prix. Valider conduit au pied puis à l’aperçu. Le devis reste un brouillon. Dans Mentions France, indiquez le type de client, le régime de TVA et les informations du chantier pour préparer les contrôles. Transférer (F6) crée une facture de simulation, un acompte versé ou une situation. Le bouton Dossier sauvegarde les devis et le journal complet. Enregistrer exporte uniquement le devis actif. Enregistrer télécharge un JSON incluant les coûts internes. Le bouton à trois points donne accès aux options de chaque ligne et de chaque lot.</p><p><b>F9</b> ajoute une ligne après la sélection. <b>F10</b> la supprime. <b>Ctrl + N</b> change son inclusion au total. <b>Ctrl + E</b> change son impression. Certains navigateurs réservent ces raccourcis.</p><p><b>Quantités</b> jusqu’à trois décimales. <b>Prix et remises</b> jusqu’à deux. Utilisez une virgule ou un point. La TVA est arrondie par taux.</p>' +
+          (privateTrial
+            ? '<p><b>Essai privé.</b> BatiCraft travaille en mémoire dans cet onglet. Un rechargement ou une fermeture efface les modifications.</p>'
+            : '<p>Le navigateur tente une sauvegarde locale en clair. Pour tester une autre opération sans toucher à ce dossier, cliquez sur <b>Essai privé</b>. Un nouvel onglet démarre sur le devis de démonstration sans lire ni écrire le stockage local.</p>') +
+          '<p>Réservez les essais aux données fictives. Les fichiers exportés restent en clair sur votre appareil, même après la fermeture de l’onglet. Protégez ces copies.</p>',
       );
       return;
     default:
@@ -1768,12 +1784,12 @@ $('loadfile').onchange = async (e) => {
     if (
       file.size > 6000000 ||
       !valid(data.doc) ||
-      data.format !== (data.doc.france ? 'BatiCraft/2' : 'BatiCraft/1')
+      data.format !== France.format(data.doc)
     )
       throw Error();
-    if (docs.some((x) => x.ref === data.doc.ref)) data.doc.ref = nextRef();
-    useDoc(data.doc);
-    tell('Devis importé · ' + doc.ref);
+    const renamed = docs.some((x) => x.ref === data.doc.ref);
+    useDoc(renamed ? France.copy(data.doc, nextRef(), data.doc.date) : data.doc);
+    tell('Devis importé · ' + doc.ref + (renamed && doc.france ? ' · Copie à requalifier' : ''));
   } catch (error) {
     tell(
       'Fichier invalide. ' +
@@ -1820,6 +1836,16 @@ window.addEventListener('beforeprint', () => {
     : 'En-tête incomplet ou référence déjà utilisée.';
 });
 async function start() {
+  if (privateTrial) {
+    document.title = 'BatiCraft · Essai privé';
+    $('trialNotice').hidden = false;
+    $('openTrial').hidden = true;
+  } else {
+    $('openTrial').onclick = () => {
+      const url = new URL(trialHash, window.location.href);
+      window.open(url.href, '_blank', 'noopener,noreferrer');
+    };
+  }
   try {
     const loaded = await WebAssembly.instantiate(
       Uint8Array.from(atob(WASM), (c) => c.charCodeAt(0)),
@@ -1832,6 +1858,10 @@ async function start() {
     return;
   }
   Sales.load(docs);
+  if (privateTrial) {
+    render();
+    return;
+  }
   try {
     previousSave = localStorage.getItem(storageKey);
     const raw = previousSave ?? localStorage.getItem('baticraft.devis.1');

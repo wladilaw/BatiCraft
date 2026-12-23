@@ -11,7 +11,9 @@ const Sales = (() => {
   const standardFormat = 'BatiCraft/Dossier-2';
   const retainedFormat = 'BatiCraft/Dossier-3';
   const frenchFormat = 'BatiCraft/Dossier-4';
-  const formats = [standardFormat, retainedFormat, frenchFormat];
+  const contractFormat = 'BatiCraft/Dossier-5';
+  const acceptanceFormat = 'BatiCraft/Dossier-6';
+  const formats = [standardFormat, retainedFormat, frenchFormat, contractFormat, acceptanceFormat];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
     btn(act, label, pic, cls, 'data-key="' + esc(ref) + '"');
@@ -113,7 +115,15 @@ const Sales = (() => {
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
     check(
-      !rows.some((q) => q.france) || data.format === frenchFormat,
+      rows.some((q) => q.france?.contract?.process) === (data.format === acceptanceFormat),
+      'Les acceptations et aides nécessitent un dossier de version 6.',
+    );
+    check(
+      rows.some((q) => q.france?.contract) === [contractFormat, acceptanceFormat].includes(data.format),
+      'Ces contrats nécessitent un dossier de version 5.',
+    );
+    check(
+      !rows.some((q) => q.france) || [frenchFormat, contractFormat, acceptanceFormat].includes(data.format),
       'Ces mentions nécessitent un dossier de version 4.',
     );
     const parsed = replay(wasm, rows, log);
@@ -131,11 +141,15 @@ const Sales = (() => {
   }
   function serialize() {
     // Un lecteur antérieur doit refuser le dossier plutôt qu'ignorer l'échéance différée.
-    const format = docs.some((q) => q.france)
-      ? frenchFormat
-      : includesRetention(events)
-        ? retainedFormat
-        : standardFormat;
+    const format = docs.some((q) => q.france?.contract?.process)
+      ? acceptanceFormat
+      : docs.some((q) => q.france?.contract)
+        ? contractFormat
+        : docs.some((q) => q.france)
+          ? frenchFormat
+          : includesRetention(events)
+            ? retainedFormat
+            : standardFormat;
     return JSON.stringify({ format, docs, events });
   }
   function backup() {
@@ -153,6 +167,14 @@ const Sales = (() => {
       events.every((e, i) => JSON.stringify(e) === JSON.stringify(log[i])),
       'Ce dossier appartient à un autre historique. Ouvrez-le dans un profil de navigateur vide pour préserver les deux dossiers.',
     );
+    let unverified = 0;
+    for (const entry of log.slice(events.length)) {
+      const problem = receiptIssue(parsed, entry);
+      if (problem) {
+        check(events.length === 0, problem);
+        unverified++;
+      }
+    }
     const merged = rows.slice();
     for (const old of docs) {
       const conflict = rows.find((d) => d.ref === old.ref);
@@ -164,7 +186,7 @@ const Sales = (() => {
       check(!locked(old), 'Le devis verrouillé ' + old.ref + ' diffère de la sauvegarde.');
       let i = 1;
       while ([...merged, ...docs].some((q) => q.ref === 'COPIE-' + i)) i++;
-      merged.push({ ...old, ref: 'COPIE-' + i });
+      merged.push(France.copy(old, 'COPIE-' + i, old.date));
     }
     restore = { rows: merged, log, parsed: replay(wasm, merged, log) };
     show(
@@ -177,7 +199,12 @@ const Sales = (() => {
         parsed.receipts.size +
         ' règlements dans le fichier.</p><p>Les devis locaux différents seront conservés sous un autre numéro en cas de conflit. Après import, le dossier contiendra ' +
         merged.length +
-        ' devis.</p>',
+        ' devis. Les copies locales renumérotées doivent être vérifiées à nouveau.</p>' +
+        (unverified
+          ? '<p class="error">' +
+            unverified +
+            ' règlement(s) historique(s) sans validation du contrat ou du plafond des espèces. Vérifiez les justificatifs avant de poursuivre.</p>'
+          : ''),
       'restoreLedger',
       'Ouvrir le dossier',
     );
@@ -281,9 +308,25 @@ const Sales = (() => {
   function protect(k) {
     return locked() && !allowed.has(k);
   }
+  function receiptIssue(candidate, e) {
+    // Les anciennes écritures sans contrat restent lisibles. Exiger une qualification
+    // avant tout nouveau paiement, même sur une pièce issue d’un ancien dossier.
+    if (e.op === 'payment' || e.op === 'deposit') {
+      const record = candidate.receipts.get(e.ref);
+      if (record.cashIssue) return record.cashIssue;
+      for (const part of record.parts) {
+        const q = candidate.papers.get(part.invoice).quote;
+        const issue = Consumer.payment(wasm, q, e.date, e.op === 'deposit');
+        if (issue) return issue;
+      }
+    }
+    return '';
+  }
   function commit(e) {
     const nextEvents = [...events, e],
       candidate = replay(wasm, docs, nextEvents);
+    const problem = receiptIssue(candidate, e);
+    check(!problem, problem);
     const old = events;
     events = nextEvents;
     if (!storeDoc()) {
@@ -328,7 +371,16 @@ const Sales = (() => {
       .forEach((el) => el.classList.toggle('currentModule', el.dataset.act === key));
   }
   function dialog(title, content, act, label) {
-    show(title, content + '<p class="error" role="alert" id="salesError"></p>', act, label, true);
+    const warning = ['confirmPay', 'confirmSale', 'confirmBank'].includes(act)
+      ? '<small class="trialPayment">Simulation uniquement · Le journal local est modifiable. Aucun justificatif de conformité de caisse.</small>'
+      : '';
+    show(
+      title,
+      content + '<p class="error" role="alert" id="salesError"></p>' + warning,
+      act,
+      label,
+      true,
+    );
     modal.className = 'financeDialog';
     const cancel = modal.querySelector('.actions [data-act=close]');
     if (cancel) cancel.textContent = 'Quitter';
@@ -399,7 +451,15 @@ const Sales = (() => {
                   : '')
               : '') +
             France.saleFields(q) +
-            inp('firstDue', 'Première échéance', $('saleDate').value, 'date') +
+            inp(
+              'firstDue',
+              'Première échéance',
+              maxDate(
+                $('saleDate').value,
+                q.france?.contract ? Consumer.timeline(wasm, q.france).pay : '',
+              ),
+              'date',
+            ) +
             menu(
               'dueCount',
               'Échéances mensuelles',
@@ -446,7 +506,9 @@ const Sales = (() => {
       party: code('partyCode'),
       date: $('saleDate').value,
     };
-    if (op === 'deposit')
+    if (op === 'deposit') {
+      const problem = Consumer.payment(wasm, activeQuote, e.date, true);
+      check(!problem, problem);
       return {
         ...e,
         amount: minor('depositAmount'),
@@ -454,6 +516,7 @@ const Sales = (() => {
         memo: $('depositMemo').value,
         cashed: e.date,
       };
+    }
     if (op === 'progress') {
       e.bps = Number(scaled($('progress').value, 2));
       if ($('policy')) e.policy = $('policy').value;
@@ -486,8 +549,14 @@ const Sales = (() => {
     $('salesError').textContent = '';
     try {
       const e = saleEntry(),
-        inv = replay(wasm, docs, [...events, e]).papers.get(e.ref);
+        previewBook = replay(wasm, docs, [...events, e]),
+        inv = previewBook.papers.get(e.ref);
+      const cashIssue = previewBook.receipts.get(e.ref)?.cashIssue;
+      check(!cashIssue, cashIssue);
       $('saleReview').innerHTML =
+        (inv.quote.france?.kind === 'person' && !inv.quote.france.contract
+          ? '<p class="notice">Contrat absent. Le transfert fige le devis et empêchera tout nouveau règlement. Complétez Mentions France avant de continuer.</p>'
+          : '') +
         '<div class="billReview">' +
         line('Montant HT', inv.ht) +
         (France.exempt(inv.quote)
@@ -1160,7 +1229,14 @@ const Sales = (() => {
     for (const el of allocationFields()) {
       const d = book.dues.get(el.dataset.due),
         n = scaled(el.value || '0', 2);
-      const bad = n < 0n || n > d.balance;
+      const q = book.papers.get(d.invoice).quote;
+      const issue =
+        n > 0n &&
+        (Consumer.payment(wasm, q, $('payDate').value) ||
+          France.cashIssue(q, $('payMode').value, book.chains.get(q.ref).base.gross, amount));
+      if (issue && !$('salesError').textContent)
+        $('salesError').textContent = d.invoice + ' · ' + issue;
+      const bad = n < 0n || n > d.balance || !!issue;
       el.setAttribute('aria-invalid', String(bad));
       el.closest('tr').classList.toggle('allocated', n > 0n && !bad);
       el.closest('td').nextElementSibling.textContent = bad ? '—' : monetary(d.balance - n);
@@ -1206,6 +1282,7 @@ const Sales = (() => {
         '</p><p>' +
         esc(r.memo) +
         '</p>' +
+        (receiptIssue(book, r) ? '<p class="error">' + esc(receiptIssue(book, r)) + '</p>' : '') +
         grid(
           ['Facture', 'Échéance', 'Montant imputé'],
           r.parts.map((p) => [

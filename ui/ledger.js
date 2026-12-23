@@ -148,7 +148,17 @@ const SalesBook = (() => {
         'La date d’encaissement doit suivre ou égaler la date de règlement.',
       );
       check(note(e.memo), 'Référence du paiement trop longue.');
-      receipts.set(e.ref, { ...e, party, amount, parts, bank: '', voided: '' });
+      // Préserver les pièces historiques des versions 2 à 4. Une alerte sur un
+      // ancien règlement n'empêche pas la relecture du reste du journal.
+      let cashIssue = '';
+      if (e.mode === 'Espèces')
+        for (const part of parts) {
+          const q = e.op === 'deposit' ? quotes.get(e.quote) : papers.get(part.invoice).quote;
+          const problem = France.cashIssue(q, e.mode, chains.get(q.ref).base.gross, amount);
+          if (q.france?.contract) check(!problem, problem);
+          if (problem) cashIssue = problem;
+        }
+      receipts.set(e.ref, { ...e, party, amount, parts, cashIssue, bank: '', voided: '' });
     };
     for (const e of events) {
       check(
@@ -190,6 +200,8 @@ const SalesBook = (() => {
             typeof e.opposed === 'boolean' &&
             isDate(e.reception) &&
             e.reception <= e.date &&
+            (!target.quote.france?.contract ||
+              e.reception >= target.quote.france.contract.signed) &&
             e.date >= (d.last || d.issued) &&
             note(e.reason) &&
             e.reason.trim(),
@@ -237,6 +249,11 @@ const SalesBook = (() => {
             e.date >= (d.last || d.issued),
             'Date antérieure à la facture ou au dernier mouvement sur cette échéance.',
           );
+          const source = papers.get(d.invoice).quote;
+          if (source.france?.contract) {
+            const issue = Consumer.payment(w, source, e.date);
+            check(!issue, issue);
+          }
           d.last = e.date;
           check(
             w.allocation(n, d.balance) === n,
@@ -331,6 +348,8 @@ const SalesBook = (() => {
         France.validateSale(w, q, e),
         'Vérifiez la réalisation, le délai de paiement et la date de réception des travaux.',
       );
+      const contractIssue = Consumer.sale(w, q, e);
+      check(!contractIssue, contractIssue);
       if (q.france?.sellerId) {
         check(
           !sellerId || sellerId === q.france.sellerId,
