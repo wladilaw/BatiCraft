@@ -255,7 +255,29 @@ const Sales = (() => {
       'Les chantiers et le planning nécessitent un dossier de version 7.',
     );
   }
-  function init(data) {
+  // Le logo repris par tous les devis d’une entreprise n’occupe qu’une place sur
+  // l’appareil. L’export garde chaque devis complet, sans cette réserve commune.
+  function pack(data) {
+    const logos = new Map();
+    const rows = data.docs.map((q) => {
+      const logo = q.letterhead?.logo;
+      if (!logo) return q;
+      if (!logos.has(logo)) logos.set(logo, logos.size);
+      return { ...q, letterhead: { ...q.letterhead, logo: '@' + logos.get(logo) } };
+    });
+    return logos.size ? { ...data, docs: rows, logos: [...logos.keys()] } : data;
+  }
+  function unpack(data) {
+    if (!Array.isArray(data?.logos) || !Array.isArray(data.docs)) return data;
+    const { logos, ...rest } = data;
+    rest.docs = data.docs.map((q) => {
+      const n = /^@(\d{1,5})$/.exec(q?.letterhead?.logo)?.[1];
+      return n && logos[n] ? { ...q, letterhead: { ...q.letterhead, logo: logos[n] } } : q;
+    });
+    return rest;
+  }
+  function init(input) {
+    const data = unpack(input);
     checkFormat(data);
     const rows = Array.isArray(data) ? data : data.docs;
     check(Array.isArray(data) || formats.includes(data.format));
@@ -325,19 +347,18 @@ const Sales = (() => {
     operations = ops;
     return rows;
   }
-  function serialize() {
+  function snapshot() {
     // Un ancien lecteur ne doit jamais enregistrer un dossier en perdant son planning.
     const v9 = needsExtended(docs, events, supply?.log || []);
     if (supply?.log.length || v9)
-      return JSON.stringify({
+      return {
         format: v9 ? extendedFormat : supplyFormat,
         docs,
         events,
         ...operations,
         purchases: supply?.log || [],
-      });
-    if (operations.sites.length)
-      return JSON.stringify({ format: siteFormat, docs, events, ...operations });
+      };
+    if (operations.sites.length) return { format: siteFormat, docs, events, ...operations };
     const format = docs.some((q) => q.france?.contract?.process)
       ? acceptanceFormat
       : docs.some((q) => q.france?.contract)
@@ -347,8 +368,10 @@ const Sales = (() => {
           : includesRetention(events)
             ? retainedFormat
             : standardFormat;
-    return JSON.stringify({ format, docs, events });
+    return { format, docs, events };
   }
+  const serialize = () => JSON.stringify(snapshot());
+  const storage = () => JSON.stringify(pack(snapshot()));
   function backup() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([serialize()], { type: 'application/json' }));
@@ -2103,6 +2126,9 @@ const Sales = (() => {
     transfer,
     leave,
     serialize,
+    storage,
+    pack,
+    unpack,
     load,
     init,
     receiptIssue,

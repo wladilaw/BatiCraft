@@ -125,7 +125,7 @@ const Paperwork = (() => {
   function template() {
     check(!Sales.locked(), 'Dupliquez le devis pour modifier sa présentation.');
     show(
-      'Présentation des devis et factures',
+      'Papier à en-tête',
       Letterhead.form(doc) + '<div class="fields">' +
         field('paperHeading', 'Titre répété au-dessus des lignes', doc.printHeading || '', 'text', true) +
         '<label class="full">Commencer une nouvelle page avant<select id="pageStart"><option value="">Laisser le navigateur paginer</option>' +
@@ -168,8 +168,10 @@ const Paperwork = (() => {
             start = Number($('pageStart').value);
           remember();
           readLetterhead=null;
+          const everywhere = !!profile && !!$('lhAll')?.checked;
           if (profile) doc.letterhead=profile;
           else delete doc.letterhead;
+          const others = everywhere ? Letterhead.spread(doc, profile) : 0;
           if (heading) doc.printHeading = heading;
           else delete doc.printHeading;
           for (const [i, g] of doc.groups.entries())
@@ -178,6 +180,7 @@ const Paperwork = (() => {
           closePanel();
           render();
           preview();
+          if (others) tell('Papier à en-tête appliqué à ' + (others + 1) + ' devis.');
           break;
         }
         default:

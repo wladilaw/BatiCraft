@@ -842,8 +842,9 @@ const Hub = (() => {
       }
     }
   }
-  function restore(input, size) {
+  function restore(file, size) {
     pending = null;
+    const input = Sales.unpack(file);
     const single = Object.hasOwn(input, 'doc');
     if (single) {
       if (

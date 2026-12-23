@@ -323,6 +323,8 @@ const Service = (() => {
       groups: [group('Intervention · ' + target, lines)],
     };
     if (source.france) q.france = France.copy(source, ref, date).france;
+    if (source.letterhead?.business === p.business.trim()) q.letterhead = { ...source.letterhead };
+    if (source.clientAddress && source.client === p.client) q.clientAddress = source.clientAddress;
     check(
       valid(q) && lines.every((r) => costOf(r)),
       'Vérifiez les tarifs et les mentions du devis.',

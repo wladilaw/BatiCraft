@@ -323,6 +323,7 @@ import "./vat_control.mjs";
 import "./closing.mjs";
 import "./cutoff.mjs";
 import "./entetes.mjs";
+import "./papier.mjs";
 import "./acomptes_attente.mjs";
 import "./moins_facture.mjs";
 import "./variantes.mjs";
