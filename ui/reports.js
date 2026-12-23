@@ -29,21 +29,20 @@ const Reporting = (() => {
       const papers = sales.get(q.ref) || [];
       const billed = sum(papers, (p) => (p.kind === 'credit' ? -p.ht : p.ht));
       const principal = q.ref === site.ref;
-      groups
-        .get(id)
-        .lines.push({
-          q,
-          principal,
-          papers,
-          billed,
-          sold: principal ? BigInt(site.sold) : (v?.ht ?? null),
-          estimate: principal ? BigInt(site.budget) : (v?.cost ?? null),
-        });
+      groups.get(id).lines.push({
+        q,
+        principal,
+        papers,
+        billed,
+        sold: principal ? BigInt(site.sold) : (v?.ht ?? null),
+        estimate: principal ? BigInt(site.budget) : (v?.cost ?? null),
+      });
     }
     const clients = [...groups.values()].map((g) => ({ ...g, ...aggregate(g.lines) }));
     return { clients, ...aggregate(clients), cost };
   }
   function candidates(site, quotes, sites, links, valuation = Hub.quote) {
+    if (site.status !== 'active') return [];
     const main = quotes.find((q) => q.ref === site.ref);
     const reserved = new Set(sites.map((s) => s.ref));
     return quotes.filter(
@@ -294,6 +293,7 @@ const Reporting = (() => {
     }
     const selected = ref ? ops.sites.find((s) => s.ref === ref) : ops.sites[0];
     check(selected, 'Chantier introuvable.');
+    const editable = selected.status === 'active';
     const { cost } = Sites.summary(selected, ops.slots);
     const group = operation(selected, docs, supply.parties, ledger, cost);
     const lookup = new Map(docs.map((q) => [q.ref, q]));
@@ -306,13 +306,15 @@ const Reporting = (() => {
       '</select></label>' +
       action('siteOpen', 'Voir le chantier', selected.ref, 'helmet') +
       '</section>';
-    const attach = other.length
-      ? '<section class="hubCard rpControls"><label>Devis sans chantier du même émetteur<select id="rpQuote">' +
-        other.map((q) => option(q.ref, q.ref + ' · ' + q.client + ' · ' + q.title)).join('') +
-        '</select></label>' +
-        action('rpLink', 'Rattacher au chantier', '', 'plus', 'btn primary') +
-        '</section>'
-      : '<p class="rpNote">Aucun autre devis disponible du même émetteur. Chaque devis ne peut appartenir qu’à une seule opération.</p>';
+    const attach = !editable
+      ? '<p class="rpNote">Chantier terminé. Rouvrez-le depuis sa fiche pour modifier les devis rattachés ou leurs liens.</p>'
+      : other.length
+        ? '<section class="hubCard rpControls"><label>Devis sans chantier du même émetteur<select id="rpQuote">' +
+          other.map((q) => option(q.ref, q.ref + ' · ' + q.client + ' · ' + q.title)).join('') +
+          '</select></label>' +
+          action('rpLink', 'Rattacher au chantier', '', 'plus', 'btn primary') +
+          '</section>'
+        : '<p class="rpNote">Aucun autre devis disponible du même émetteur. Chaque devis ne peut appartenir qu’à une seule opération.</p>';
     const cards = group.clients
       .map((c) => {
         const details = c.lines.map((r) => [
@@ -321,7 +323,11 @@ const Reporting = (() => {
           monetary(r.estimate),
           monetary(r.billed),
           r.papers.map((p) => link('invoiceRow', p.ref)).join(' ') || '—',
-          r.principal ? 'Principal' : action('rpUnlink', 'Détacher', r.q.ref, '', 'hubLink'),
+          r.principal
+            ? 'Principal'
+            : editable
+              ? action('rpUnlink', 'Détacher', r.q.ref, '', 'hubLink')
+              : 'Rattaché',
         ]);
         return card(
           c.client + (c.code ? ' · ' + c.code : ' · sans code tiers'),
@@ -362,6 +368,10 @@ const Reporting = (() => {
   }
   function change(source, attach) {
     const site = $('rpSite').value;
+    check(
+      Sales.ops().sites.some((s) => s.ref === site && s.status === 'active'),
+      'Rouvrez le chantier pour modifier ses rattachements.',
+    );
     if (!attach) check(Sales.supply().parties.get(source) === site, 'Rattachement introuvable.');
     Sales.postSupply({
       op: 'siteLink',

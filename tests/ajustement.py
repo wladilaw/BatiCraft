@@ -37,7 +37,10 @@ def check_adjust(browser, url, errors, requests):
         loc('#adjustTarget').fill('120')
         assert loc('#adjustCoefficient').inner_text() == '1,20'
         loc('#adjustPost').fill('10')
-        assert loc('#adjustMode option[value=net]').is_disabled()
+        # Le locator Playwright renvoie l'état du select pour une option.
+        # Tester la pseudo-classe native et la saisie effective du montant.
+        assert loc('#adjustMode option[value=net]').evaluate("el => el.matches(':disabled')")
+        assert loc('#adjustTarget').is_disabled()
         assert loc('#adjustRestriction').is_visible()
         loc('#adjustMode').select_option(value='total')
         loc('#adjustTarget').fill('100')

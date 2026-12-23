@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { atelier } from './ops.mjs';
 const load = (name, encoding = 'utf8') =>
   readFile(new URL('../' + name, import.meta.url), encoding);
 const { instance } = await WebAssembly.instantiate(await load('target/bridge.wasm', null), {});
@@ -94,6 +95,58 @@ test('Un code tiers commun agrège deux devis, les homonymes seuls restent disti
   const data = Reporting.operation(site, docs, links, book, 0n);
   assert.equal(data.clients.length, 2);
   assert.equal(data.clients.find((c) => c.code === 'B').billed, 30000n);
+});
+test('CHA-005 · la clôture fige les rattachements et les devis secondaires', () => {
+  const t = atelier();
+  t.load(t.Hub.example('2026-03-05'));
+  const ref = 'EX-D104',
+    source = 'DV-2026-001';
+  const current = () => t.sales.ops().sites.find((s) => s.ref === ref);
+  const links = () => t.sales.supply().parties;
+  const sold = () =>
+    Reporting.operation(current(), t.data().docs, links(), t.sales.snapshot(), 0n).sold;
+  const status = (status) => {
+    const ops = t.sales.ops();
+    t.sales.saveOps({
+      ...ops,
+      sites: ops.sites.map((s) => (s.ref === ref ? { ...s, status } : s)),
+    });
+  };
+  const attach = link('LIEN-1', source, ref),
+    detach = link('LIEN-2', source, '');
+  assert.equal(current().status, 'done');
+  assert.equal(sold(), 2130000n);
+  assert.equal(
+    Reporting.candidates(current(), t.data().docs, t.sales.ops().sites, links()).length,
+    0,
+  );
+  assert.throws(() => t.sales.postSupply(attach), /Rouvrez/);
+  const attempted = t.data();
+  attempted.purchases.push(attach);
+  assert.throws(() => t.sales.inspectArchive(attempted), /Rouvrez/);
+  assert.equal(sold(), 2130000n);
+  status('active');
+  t.sales.postSupply(attach);
+  assert.equal(t.sales.locked({ ref: source }), false);
+  assert.equal(sold(), 2640820n);
+  status('done');
+  assert.equal(t.sales.locked({ ref: source }), true);
+  assert.throws(() => t.sales.postSupply(detach), /Rouvrez/);
+  const detached = t.data();
+  detached.purchases.push(detach);
+  assert.throws(() => t.sales.inspectArchive(detached), /Rouvrez/);
+  const repriced = t.data();
+  repriced.docs.find((q) => q.ref === source).groups[0].rows[0].price = '12000';
+  assert.throws(() => t.sales.inspectArchive(repriced), /verrouillé/);
+  assert.equal(sold(), 2640820n);
+  const copy = atelier();
+  copy.load(t.data());
+  assert.equal(copy.sales.locked({ ref: source }), true);
+  assert.equal(copy.sales.supply().parties.get(source), ref);
+  status('active');
+  t.sales.postSupply(detach);
+  assert.equal(t.sales.locked({ ref: source }), false);
+  assert.equal(sold(), 2130000n);
 });
 test('REG-006 · facture de fin janvier, règlement intégral en février, deux taux', () => {
   const ledger = replay(invoice(1, 'A'), payment('P1', '2026-02-02', '17500'));

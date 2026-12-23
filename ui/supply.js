@@ -127,7 +127,7 @@ const Supply = (() => {
       if (idx >= existing && site)
         check(
           places.get(site) === 'active',
-          'Rouvrez le chantier avant de modifier ses approvisionnements.',
+          'Rouvrez le chantier avant d’y enregistrer une modification.',
         );
     }
     for (const [i, e] of log.entries()) {
@@ -280,14 +280,12 @@ const Supply = (() => {
       }
       if (e.op === 'siteLink') {
         check(
-          quotes.has(e.source) && e.source !== e.site,
+          typeof e.site === 'string' && quotes.has(e.source) && e.source !== e.site,
           'Vérifiez le devis à rattacher au chantier.',
         );
         if (e.site) {
-          check(
-            places.has(e.site) && !parties.has(e.source),
-            'Chantier absent ou devis déjà rattaché.',
-          );
+          location(e.site, i, true);
+          check(!parties.has(e.source), 'Devis déjà rattaché.');
           const q = rows.find((q) => q.ref === e.source),
             target = rows.find((q) => q.ref === e.site);
           check(
@@ -296,7 +294,14 @@ const Supply = (() => {
           );
           parties.set(e.source, e.site);
           sources.add(e.source);
-        } else check(parties.delete(e.source), 'Ce devis est déjà indépendant.');
+        } else {
+          // Un détachement porte sur le chantier actuellement lié, même si
+          // la destination enregistrée dans le nouvel événement est vide.
+          const previous = parties.get(e.source);
+          check(previous, 'Ce devis est déjà indépendant.');
+          location(previous, i, true);
+          parties.delete(e.source);
+        }
         continue;
       }
       if (e.op === 'approval') {
@@ -309,7 +314,7 @@ const Supply = (() => {
             typeof e.code === 'string' &&
             /^[1-9][0-9]?$/.test(e.code) &&
             ['email', 'online'].includes(e.method) &&
-            label(e.proof, 140, 1) &&
+            label(e.proof, 220, 1) &&
             e.date >= q.date &&
             (!q.france?.contract?.signed || e.date === q.france.contract.signed) &&
             JSON.stringify(e.snapshot) === JSON.stringify(q),

@@ -231,8 +231,9 @@ const Fulfilment = (() => {
             r.invoice === p.source &&
             !credits.has(r.ref) &&
             r.date <= p.date &&
+            r.ht === p.ht &&
             r.gross === p.gross,
-          'L’avoir doit reprendre le montant TTC du retour, sa facture et une date compatible, une seule fois.',
+          'L’avoir doit reprendre le HT et le TTC du retour, sa facture et une date compatible, une seule fois.',
         );
         credits.add(r.ref);
       }
@@ -255,10 +256,15 @@ const Fulfilment = (() => {
     for (const order of state.orders.values())
       if (order.returns.length) {
         const invoice = ledger.papers.get(order.returns[0].invoice);
-        const reserved = sum(order.returns, (r) => (credits.has(r.ref) ? 0n : r.gross));
+        const pending = order.returns.filter((r) => !credits.has(r.ref));
+        const reserved = sum(pending, (r) => r.gross);
+        const ht = sum(pending, (r) => r.ht);
+        const room = ledger.creditRoom?.get(invoice?.ref);
         check(
-          invoice && invoice.credited + reserved <= invoice.due,
-          'Le retour et les avoirs dépassent le net facturé après acomptes. Vérifiez les retours en attente.',
+          invoice &&
+            invoice.credited + reserved <= invoice.due &&
+            (!room || (ht <= room.ht && reserved - ht <= room.vat)),
+          'Le retour et les avoirs dépassent le solde HT, TVA ou TTC après acomptes. Vérifiez les retours en attente.',
         );
       }
   }

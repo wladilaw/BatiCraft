@@ -215,6 +215,8 @@ const Sales = (() => {
       book,
       operations.slots,
     );
+    for (const e of changes) if (e.op === 'approval') Paperwork.verify(e);
+    if (candidate.approvals.size) Paperwork.dates(candidate, book);
     checkClosed(candidate);
     supply = candidate;
     if (!storeDoc()) {
@@ -273,7 +275,7 @@ const Sales = (() => {
         [frenchFormat, contractFormat, acceptanceFormat].includes(data.format),
       'Ces mentions nécessitent un dossier de version 4.',
     );
-    const parsed = replay(wasm, rows, log);
+    const parsed = replay(wasm, rows, log, hasSupply ? data.purchases : []);
     check(
       data.format !== standardFormat || !includesRetention(log),
       'Les retenues nécessitent un dossier de version 3.',
@@ -290,6 +292,8 @@ const Sales = (() => {
       parsed,
       ops.slots,
     );
+    for (const e of inventory.approvals.values()) Paperwork.verify(e);
+    if (inventory.approvals.size) Paperwork.dates(inventory, parsed);
     return { rows, log, parsed, ops, inventory };
   }
   function load(data) {
@@ -331,7 +335,7 @@ const Sales = (() => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
-  function mergeOps(incoming, rows, ledger) {
+  function mergeOps(incoming, rows, ledger, notes) {
     // Le planning est modifiable. Réunir deux versions différentes d’un même
     // chantier pourrait ressusciter des heures supprimées ou les compter deux fois.
     if (!operations.sites.length) return incoming;
@@ -339,12 +343,21 @@ const Sales = (() => {
     // Deux dossiers indépendants commencent souvent tous deux par PL-1.
     // Réserver d’abord tous les ID existants, y compris les ID importés libres.
     const owners = new Map(operations.slots.map((s) => [s.id, s.ref]));
+    const pinned = new Set(notes.map((n) => n.task));
     const reserved = new Set([...owners.keys(), ...incoming.slots.map((s) => s.id)]);
     const signature = ({ id, ...values }) => JSON.stringify(values, Object.keys(values).sort());
     const known = new Map(operations.slots.map((s) => [signature(s), s.id]));
     let n = 1;
     const importedSlots = incoming.slots.map((s) => {
       if (!owners.has(s.id) || owners.get(s.id) === s.ref) return s;
+      // L'identifiant figure dans le journal des notes. Le renommer rendrait
+      // les prochaines importations du même historique incompatibles.
+      check(
+        !pinned.has(s.id),
+        'Conflit de créneau ' +
+          s.id +
+          ' entre deux chantiers. Une note terrain y est rattachée. Ouvrez la sauvegarde dans un dossier vide pour conserver les deux versions.',
+      );
       // Lors d’une réimportation, ne retrouver un ID renommé que si tous
       // les champs métier, dont le chantier, la date et l’heure, concordent.
       if (existing.has(s.ref)) return { ...s, id: known.get(signature(s)) ?? s.id };
@@ -424,8 +437,8 @@ const Sales = (() => {
       while ([...merged, ...docs].some((q) => q.ref === 'COPIE-' + i)) i++;
       merged.push(France.copy(old, 'COPIE-' + i, old.date));
     }
-    const mergedBook = replay(wasm, merged, log);
-    const combined = mergeOps(ops, merged, mergedBook);
+    const mergedBook = replay(wasm, merged, log, inventory.log);
+    const combined = mergeOps(ops, merged, mergedBook, inventory.fieldNotes);
     // Les sites inconnus de ce dossier peuvent avoir été clôturés dans la sauvegarde.
     const knownClosed = new Set(
       operations.sites.filter((s) => s.status === 'done').map((s) => s.ref),
@@ -513,6 +526,9 @@ const Sales = (() => {
   function locked(q = doc) {
     return (
       supply?.approvals.has(q.ref) ||
+      operations.sites.some(
+        (site) => site.status === 'done' && site.ref === supply?.parties.get(q.ref),
+      ) ||
       supply?.deliveries?.sources.has(q.ref) ||
       book?.chains.has(q.ref) ||
       operations.sites.some((site) => site.ref === q.ref)
@@ -618,9 +634,10 @@ const Sales = (() => {
     return '';
   }
   function previewEvents(log) {
-    const candidate = replay(wasm, docs, log);
+    const candidate = replay(wasm, docs, log, supply?.log || []);
     validateIssuer(operations.sites, docs, candidate);
     if (supply?.deliveries) Fulfilment.validate(supply.deliveries, candidate);
+    if (supply?.approvals.size) Paperwork.dates(supply, candidate);
     return candidate;
   }
   function commit(e) {

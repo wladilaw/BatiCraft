@@ -79,7 +79,8 @@ const returned = event('RT-1', 'return', {
   invoice: 'FA-1',
   lines: [{ index: 1, qty: '2000' }],
 });
-const ledger = (...events) => SalesBook.replay(instance.exports, [quote], events);
+const ledger = (...events) =>
+  SalesBook.replay(instance.exports, [quote], events, [...shipments, returned]);
 const invoice = {
   ref: 'FA-1',
   op: 'invoice',
@@ -223,4 +224,77 @@ test('Arrondis des livraisons partielles · le dernier bon complète le cumul sa
   const docs = Supply.replay([start, ...shipments.slice(1)], [], [q]);
   const result = docs.deliveries.orders.get(q.ref);
   assert.equal(result.slips[0].gross + result.slips[1].gross, result.total.gross);
+});
+
+function fractionalReturn(count) {
+  const q = {
+    ...quote,
+    groups: [{ name: 'Isolation', rows: [text, { ...row, q: '3', price: '10,01' }] }],
+  };
+  const purchases = [
+    event('CC-1', 'order', { snapshot: F.basis(q).snapshot }),
+    ship('BL-1', '3000'),
+    ...Array.from({ length: count }, (_, i) =>
+      event('RT-' + (i + 1), 'return', {
+        ...returned.data,
+        lines: [{ index: 1, qty: '1000' }],
+      }),
+    ),
+  ];
+  const book = (...events) => SalesBook.replay(instance.exports, [q], events, purchases);
+  const review = (ledger) => Supply.replay(purchases, [], [q], undefined, ledger).deliveries;
+  return { book, review };
+}
+test('FAC-002 · le HT et la TVA de trois avoirs reprennent chaque bon au centime près', () => {
+  const { book, review } = fractionalReturn(3);
+  const credits = ['1202', '1201', '1201'].map((amount, i) => ({
+    ...credit,
+    ref: 'AV-' + (i + 1),
+    returnRef: 'RT-' + (i + 1),
+    amount,
+  }));
+  const posted = book(invoice, ...credits);
+  const returns = review(posted).returns;
+  const source = posted.papers.get(invoice.ref);
+  assert.equal(source.ht, 3003n);
+  assert.equal(source.vat, 601n);
+  assert.equal(source.credited, 3604n);
+  for (const e of credits) {
+    const p = posted.papers.get(e.ref);
+    const slip = returns.get(e.returnRef);
+    assert.equal(p.ht, 1001n);
+    assert.equal(p.ht, slip.ht);
+    assert.equal(p.gross, slip.gross);
+    assert.equal(p.vat, e === credits[0] ? 201n : 200n);
+    assert.equal(p.taxes.length, 1);
+    assert.deepEqual({ ...p.taxes[0] }, { rate: '20', ht: p.ht, vat: p.vat, ttc: p.gross });
+  }
+  assert.deepEqual({ ...posted.creditRoom.get(invoice.ref) }, { ht: 0n, vat: 0n });
+  assert.throws(() => SalesBook.replay(instance.exports, [quote], [invoice, credit]), /reprendre/);
+});
+test('FAC-002 · les avoirs manuels suivants se partagent exactement le reliquat HT et TVA', () => {
+  const { book, review } = fractionalReturn(1);
+  const linked = { ...credit, amount: '1202' };
+  const { returnRef, ...manual } = { ...credit, ref: 'AV-2', amount: '2402' };
+  const posted = book(
+    invoice,
+    linked,
+    { ...manual, amount: '1' },
+    { ...manual, ref: 'AV-3', amount: '2401' },
+  );
+  review(posted);
+  const a = posted.papers.get('AV-2'),
+    b = posted.papers.get('AV-3');
+  assert.equal(a.ht + b.ht, 2002n);
+  assert.equal(a.vat + b.vat, 400n);
+  assert.deepEqual({ ...posted.creditRoom.get(invoice.ref) }, { ht: 0n, vat: 0n });
+  // Un avoir manuel ou un acompte antérieur de 24,02 € a déjà absorbé
+  // 4,01 € de TVA. Il ne reste que 2,00 € pour un retour qui en exige 2,01 €.
+  for (const prior of [
+    [invoice, manual],
+    [{ ...deposit, amount: '2402' }, invoice],
+  ]) {
+    assert.throws(() => book(...prior, linked), /HT|TVA/);
+    assert.throws(() => review(book(...prior)), /HT|TVA/);
+  }
 });

@@ -3,6 +3,51 @@
 const Paperwork = (() => {
   const { check } = SalesBook;
   let pending = null;
+  // Le devis sera en lecture seule après l'accord. Les prérequis du contrat
+  // doivent donc être satisfaits avant d'enregistrer la déclaration.
+  function verify(e) {
+    const q = e.snapshot;
+    check(e.date <= day(), 'La date de l’accord ne peut pas être future.');
+    check(Hub.quote(q)?.ht > 0n, 'Complétez le devis avant de consigner un accord.');
+    const f = q.france;
+    if (f?.kind !== 'person') return;
+    // Vérifier la qualification au premier jour autorisé, sans assimiler
+    // l'accord à un encaissement ou exiger qu'un acompte soit prévu.
+    const c = f.contract;
+    const earliest = Consumer.timeline(wasm, f).pay || e.date;
+    const issue = Consumer.payment(wasm, q, earliest);
+    check(!issue, 'Complétez les mentions France avant de verrouiller ce devis. ' + issue);
+    const p = c.process;
+    if (!p) return;
+    check(
+      p.method === (e.method === 'online' ? 'portal' : 'email'),
+      'Le mode d’acceptation doit correspondre aux mentions France.',
+    );
+    check(
+      p.acceptRef === e.proof,
+      'La référence du justificatif doit correspondre à celle des mentions France.',
+    );
+  }
+  function dates(inventory, ledger) {
+    const { approvals, deliveries } = inventory;
+    for (const [ref, approval] of approvals) {
+      const order = deliveries?.orders.get(ref);
+      check(
+        !order || order.date >= approval.date,
+        'La commande client précède l’accord du devis ' + ref + '.',
+      );
+    }
+    for (const p of ledger.papers.values()) {
+      const approval = approvals.get(p.quote.ref);
+      if (!approval) continue;
+      check(
+        [p.date, p.france?.performed, p.france?.reception].every((d) => !d || d >= approval.date),
+        'La pièce, la réalisation et la réception doivent être datées au plus tôt le jour de l’accord du devis ' +
+          p.quote.ref +
+          '.',
+      );
+    }
+  }
   function openAgreement(q) {
     const signed = Sales.supply().approvals.get(q.ref);
     if (signed) {
@@ -44,7 +89,9 @@ const Paperwork = (() => {
         '<label>Mode de réception<select id="agreeMethod"><option value="email">Courriel</option><option value="online" ' +
         (c?.process?.method === 'portal' ? 'selected' : '') +
         '>Signature en ligne</option></select></label>' +
-        field('signedProof', 'Référence du justificatif', c?.process?.acceptRef || '') +
+        '<label>Référence du justificatif<input id="f-signedProof" maxlength="220" value="' +
+        esc(c?.process?.acceptRef || '') +
+        '"></label>' +
         '</div><p>Cette déclaration verrouille le devis. Conservez le justificatif original séparément. BatiCraft ne vérifie aucune signature et ne remplit pas les mentions du contrat à votre place.</p><p id="agreeError" class="error" role="alert"></p>',
       'agreeSave',
       'Marquer signé et verrouiller',
@@ -136,5 +183,5 @@ const Paperwork = (() => {
     }
     return true;
   }
-  return { handle };
+  return { handle, verify, dates };
 })();
