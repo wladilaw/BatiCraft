@@ -4,13 +4,16 @@
 .glWrap .cabTab { padding:12px 0 15px }
 #glPeriod { margin-bottom:9px;background:white;min-width:0 }
 .glSplit { display:grid;grid-template-columns:minmax(205px,22%) minmax(0,1fr);align-items:start;gap:18px }
-.glSplit .hubCard { min-width:0 }
-.glSplit h3 { font-weight:660;font-size:16px;letter-spacing:-.02em }
-.glPlan header { display:grid;padding:16px;gap:12px }
+.glSplit .hubCard { min-width:0;overflow:hidden }
+.glSplit h3 { margin:0;font-weight:660;font-size:16px;letter-spacing:-.02em }
+.glPlan .glAccountHead { display:grid;grid-template-columns:minmax(0,1fr);padding:16px;gap:12px }
 .glPlan h3 { display:flex;align-items:center;justify-content:space-between }
 .glPlan h3 span { border-radius:6px;background:#edf3f1;padding:2px 7px;font-size:13px }
 #glFind, #glFindLine, #glJournal { min-width:0;max-width:100%;margin:0 }
 #glFind { width:100% }
+#glFindLine { width:225px }
+#glJournal { width:180px }
+#glMovement .cabRow { padding-block:14px }
 #glAccounts { max-height:58vh;overflow:auto }
 #glAccounts button {
   display:flex;align-items:center;justify-content:space-between;gap:8px;
@@ -57,7 +60,7 @@
 #glFormError:empty,#glError:empty { display:none }
 @container hub (max-width:1050px) {
   .glSplit { grid-template-columns:minmax(0,1fr) }
-  .glPlan header { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 16px }
+  .glPlan .glAccountHead { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 16px }
   .glPlan h3 { gap:8px }
   #glFind { width:180px }
   #glAccounts { display:flex;overflow:auto;max-height:none;scroll-snap-type:x proximity }
@@ -84,3 +87,5 @@
 @container glmodal (max-width:480px) {
   .glPair { grid-template-columns:minmax(0,1fr) }
 }
+.glReview { display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:none;color:inherit;font-weight:650;font-size:13px;border:none;text-decoration:underline;text-underline-offset:3px }
+.glReview i { width:14px;height:14px }

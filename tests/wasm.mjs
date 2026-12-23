@@ -316,6 +316,7 @@ import "./general.mjs";
 import "./matching.mjs";
 import "./statements.mjs";
 import "./fec.mjs";
+import "./paiements_ttc.mjs";
 
 test("CHA-002 · coût du pointage arrondi par intervention sans heures décimales", () => {
   const { labour_cost } = instance.exports;

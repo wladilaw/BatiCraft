@@ -32,7 +32,7 @@ const Cabinet = (() => {
  function refresh(reset=true){
   if(reset)page=0;
   const f=$('cabFilter').value, g=$('cabFilter2')?.value, q=fold($('cabSearch').value.trim());
-  const includes=r=>fold([r.ref,r.party,r.name,r.ext,r.source,r.memo,r.account,r.label].join(' ')).includes(q);
+  const includes=r=>fold([r.ref,r.party,r.name,r.ext,r.source,r.memo,r.account,r.label,r.pieceRef].join(' ')).includes(q);
   const c=current;
   let html='';
   if(tab==='pieces'){
@@ -47,7 +47,9 @@ const Cabinet = (() => {
   }else if(tab==='entries'){
    const lines=c.lines.rows.filter(x=>(!f||x.journal===f)&&includes(x));
    html=table(['Pièce','Jnl','Compte','Tiers et libellé','TVA','Débit','Crédit'],lines.map(r=>[
-    '<b>'+esc(r.ref)+'</b>'+small(dateText(r.date)),esc(r.journal),esc(r.account),esc(r.name)+small(r.label),r.rate?esc(r.rate)+' %':'—',r.debit?money(r.debit):'—',r.credit?money(r.credit):'—'
+    '<b>'+esc(r.ref)+'</b>'+small(dateText(r.date)),esc(r.journal),esc(r.account),
+    esc(r.name)+small(r.label)+(r.pieceRef?small('Relevé '+r.pieceRef+' · '+dateText(r.pieceDate)):''),
+    r.rate?esc(r.rate)+' %':'—',r.debit?money(r.debit):'—',r.credit?money(r.credit):'—'
    ]))+'<div class="cabRow cabEnd"><span>Sélection · '+lines.length+' lignes</span><b>Débit '+money(add(lines,'debit'))+'</b><b>Crédit '+money(add(lines,'credit'))+'</b></div>';
   }else{
    const balances=c.aged.rows.filter(x=>(!f||x.kind===f)&&(!g||x.bucket===g)&&includes(x));
@@ -136,6 +138,76 @@ const Cabinet = (() => {
   Sales.postSupply({op:'cabProfile',ref:Supply.next('CAB'),date:day(),name:read('name'),folder:read('folder'),email:read('email'),accounts});
   open();tell('Réglages enregistrés pour ce dossier.');
  }
+ // GL-006 · Le suivi des achats reste en HT. Seul le relevé peut fournir le TTC du paiement.
+ function paymentFields(r){
+  const supply=Sales.supply(), payments=supply.log.filter(e=>e.op==='pay'&&e.bill===r.ref);
+  if(!payments.length)return '';
+  const rows=payments.map((pay,i)=>{
+   const proof=supply.cabinet.payments.get(pay.ref);
+   return '<div class="cabPayment" role="group" data-cab-pay="'+esc(pay.ref)+'" aria-labelledby="cabPayTitle-'+i+'">'+
+    '<div class="cabPayHead"><div id="cabPayTitle-'+i+'"><b>'+esc(pay.ref)+'</b> · '+dateText(pay.date)+' · <strong>'+money(BigInt(pay.amount))+' HT</strong></div>'+
+    '<span class="cabBadge'+(proof?' ready':'')+'" role="status">'+(proof?'Renseigné':'Sans justificatif')+'</span>'+
+    (proof?'<button type="button" class="cabPayClear">Retirer</button>':'')+'</div>'+
+    '<div class="cabFields"><label>TTC payé (€)<input name="gross" inputmode="decimal" maxlength="17" placeholder="Montant débité" value="'+(proof?Supply.eur(proof.gross):'')+'"></label>'+
+    '<label>Date du justificatif<input name="pieceDate" type="date" min="'+pay.date+'" max="'+day()+'" value="'+(proof?.pieceDate||'')+'"></label>'+
+    '<label>Référence bancaire<input name="piece" maxlength="80" placeholder="Ex. REL-12-01" value="'+esc(proof?.piece||'')+'"></label></div></div>';
+  });
+  return '<section id="cabPayments" aria-labelledby="cabPaymentsTitle">'+
+   '<div class="cabPayHead"><h3 id="cabPaymentsTitle">Règlements TTC</h3><span>Facultatif</span></div>'+
+   '<p>Après avoir renseigné la TVA de la facture, recopiez les montants réellement débités sur le relevé bancaire. Les montants HT d’origine restent inchangés.</p>'+
+   rows.join('')+'<p class="cabPayHelp">Videz les trois champs pour retirer un justificatif de règlement. Les versions précédentes restent dans l’historique.</p></section>';
+ }
+ function bindPayments(){
+  for(const row of $('cabPayments').querySelectorAll('[data-cab-pay]')){
+   const inputs=Array.from(row.querySelectorAll('input'));
+   const badge=row.querySelector('.cabBadge'), clear=row.querySelector('.cabPayClear');
+   const update=()=>{
+    const empty=inputs.every(el=>!el.value);
+    const changed=inputs.some(el=>el.value!==el.defaultValue);
+    const saved=clear&&!changed;
+    badge.className='cabBadge'+(saved?' ready':changed?' missing':'');
+    badge.textContent=saved?'Renseigné':!changed?'Sans justificatif':empty?'Retrait à enregistrer':'À enregistrer';
+    if(clear)clear.textContent=empty?'Rétablir':'Retirer';
+   };
+   row.oninput=update;
+   if(clear)clear.onclick=()=>{
+    const restore=inputs.every(el=>!el.value);
+    for(const input of inputs)input.value=restore?input.defaultValue:'';
+    update();
+   };
+  }
+ }
+ function paymentEvents(r,date){
+  if(r.side!=='buy'||!$('cabPayments'))return [];
+  const previous=Sales.supply().cabinet.payments, changes=[];
+  for(const row of $('cabPayments').querySelectorAll('[data-cab-pay]')){
+   const source=row.dataset.cabPay, old=previous.get(source);
+   const read=key=>row.querySelector('[name="'+key+'"]').value.trim();
+   const raw=read('gross'), piece=read('piece'), pieceDate=read('pieceDate');
+   const empty=!raw&&!piece&&!pieceDate;
+   check(!row.querySelector('[name="pieceDate"]').validity.badInput,source+' · Vérifiez la date du justificatif.');
+   check(empty||(raw&&piece&&pieceDate),source+' · Renseignez les trois champs du règlement ou laissez-les tous vides.');
+   const amount=empty?0n:scaled(raw,2);
+   check(empty||amount>0n,source+' · Saisissez un montant TTC positif en euros, au centime près.');
+   const gross=empty?'':String(amount);
+   if(old?old.gross===gross&&old.piece===piece&&old.pieceDate===pieceDate:empty)continue;
+   changes.push({source,gross,piece,pieceDate});
+  }
+  // Le rejeu contrôle la TVA après chaque événement. Libérer d’abord les anciennes
+  // répartitions modifiées évite un dépassement transitoire entre deux remplacements.
+  const removed=[], added=[], reserved=[];
+  for(const change of changes){
+   const {source,gross}=change;
+   if(previous.has(source)&&(!gross||changes.length>1))
+    removed.push({source,gross:'',piece:'',pieceDate:''});
+   if(gross)added.push(change);
+  }
+  return [...removed,...added].map(data=>{
+   const ref=Supply.next('RGT',reserved);
+   reserved.push(ref);
+   return {op:'cabPayment',ref,date,...data};
+  });
+ }
  function review(id){
   const r=current.items.find(r=>r.id===id);
   check(r,'Pièce introuvable.');
@@ -147,13 +219,14 @@ const Cabinet = (() => {
    '<div class="cabAmounts"><div><span>Montant HT</span><strong>'+money(r.ht)+'</strong></div>'+
    (buy?'<label>TVA facturée (€)<input id="cabTax" inputmode="decimal" maxlength="17" placeholder="À renseigner" value="'+(r.tax===null?'':Supply.eur(r.tax))+'"></label>':'<div><span>TVA facturée</span><strong>'+money(r.tax)+'</strong></div>')+
    '<div><span>Total TTC</span><strong id="cabGross">'+monetary(r.ttc)+'</strong></div></div>'+
-   (buy?'<p>Relevez le montant de TVA sur la facture, y compris si elle est nulle. Laissez vide si vous ne le connaissez pas. Le suivi des règlements fournisseurs reste en HT.</p>':'')+
+   (buy?'<p>Relevez la TVA sur la facture, y compris si elle est nulle. Laissez le champ vide si vous ne la connaissez pas.</p>'+paymentFields(r):'')+
    '<label>État de la pièce<select id="cabState">'+choices(Practice.states,r.state)+'</select></label>'+
    '<label>Commentaire pour le cabinet<input id="cabMemo" maxlength="360" placeholder="Question ou indication utile au traitement" value="'+esc(r.memo)+'"></label>'+
    '<label>Joindre un justificatif · PDF, PNG ou JPEG, 750 Ko maximum<input type="file" id="cabFile" accept=".pdf,.png,.jpeg,.jpg"></label>'+
    (r.file?'<div class="cabParty">'+action('cabProof','Télécharger · '+r.file.name,'','download')+'<label class="cabCheck"><input type="checkbox" id="cabDetach">Détacher du prochain envoi</label></div>':'')+
    '<p>Utilisez des pièces fictives. Les fichiers et les notes restent en clair dans l’historique des sauvegardes, même après remplacement ou détachement.</p>'+
    (r.stamp?'<p>Dernière revue le '+dateText(r.stamp)+'</p>':''),'cabSaveReview','Enregistrer la revue');
+  if($('cabPayments'))bindPayments();
   if(buy)$('cabTax').oninput=()=>{
    const s=$('cabTax').value.trim(),n=scaled(s,2);
    $('cabGross').textContent=!s?'—':n<0n||n>r.ht?'À vérifier':monetary(n+r.ht);
@@ -177,16 +250,22 @@ const Cabinet = (() => {
   trigger.disabled=true;
   try{
    check(!(r.file && !keep && proof),'Choisissez entre remplacer le justificatif et le détacher.');
+   const date=day(), payments=paymentEvents(r,date);
    const file=proof?await readProof(proof):keep?'keep':null;
    if(!modal.open||input!==$('cabFile')||r!==selected)return;
-   Sales.postSupply({op:'cabReview',ref:Supply.next('REV'),date:day(),side:r.side,source:r.ref,...values,file});
+   Sales.postSupply([{op:'cabReview',ref:Supply.next('REV'),date,side:r.side,source:r.ref,...values,file},...payments]);
    const filters=['cabFilter','cabFilter2','cabSearch'].map(id=>[id,$(id).value]);
    const oldPage=page,scroll=$('sales').scrollTop;
    open('pieces');page=oldPage;
    for(const [id,value] of filters)$(id).value=value;
    refresh(false);$('sales').scrollTop=scroll;
-   tell('Revue enregistrée. Aucun envoi effectué.');
-  }catch(e){if(input===$('cabFile'))fail(e);}
+   tell(payments.length?'Revue enregistrée. Règlements HT inchangés.':'Revue enregistrée. Aucun envoi effectué.');
+  }catch(e){
+   if(input===$('cabFile')){
+    fail(e);
+    $('cabDialogError')?.scrollIntoView({block:'center'});
+   }
+  }
   finally{trigger.disabled=false;}
  }
  function download(name,blob){

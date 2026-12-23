@@ -99,17 +99,14 @@ const General = (() => {
     check(isDate(from) && isDate(to) && from <= to,'Vérifiez les deux dates de la période.');
     const accounts = supply.cabinet.profile?.accounts || Postings.defaults;
     const names=new Map(Object.keys(accounts).map(k=>[accounts[k],Postings.labels[k]]));
-    const buyTax=new Map();
-    for (const review of supply.cabinet.reviews.values())
-      if (review.side==='buy' && review.tax!=='') buyTax.set(review.source,BigInt(review.tax));
-    const {rows:posted,issues}=Postings.prepare(book,supply,{from,to,accounts,buyTax});
+    const {rows:posted,issues}=Postings.prepare(book,supply,{from,to,accounts});
     const manual=supply.accounting || create();
     const matching=supply.matching || Matching.create();
     for (const [k,v] of manual.names) if (!names.has(k)) names.set(k,v);
     const lines=posted.map(r=>{
       const bill=r.journal==='AC'?supply.bills.get(r.ref):null;
-      return {...r,accountName:names.get(r.account),pieceRef:bill?.document||r.ref,
-        pieceDate:bill?.date||(r.journal==='VE'?r.date:''),source:''};
+      return {...r,accountName:names.get(r.account),pieceRef:r.pieceRef||bill?.document||r.ref,
+        pieceDate:r.pieceDate||bill?.date||(r.journal==='VE'?r.date:''),source:''};
     });
     const autoPieces=new Set(lines.flatMap(r=>[r.ref,r.pieceRef]).map(s=>s.toLocaleUpperCase('fr')));
     const reversed=ref=>{

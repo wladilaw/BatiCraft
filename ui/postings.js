@@ -63,7 +63,34 @@ const Postings = (() => {
     return '';
   }
 
-  function prepare(book, supply, { from, to, accounts = defaults, buyTax = new Map() }) {
+  // GL-006 · Cumul de tous les paiements attestés d'une même facture, même
+  // hors période. Une correction retire l'ancien montant avant d'ajouter le nouveau.
+  function adjustPayment(total, pay, previous, next) {
+    const ht = BigInt(pay.amount);
+    return {
+      ht: (total?.ht ?? 0n) - (previous ? ht : 0n) + (next ? ht : 0n),
+      gross: (total?.gross ?? 0n) - (previous ? BigInt(previous.gross) : 0n)
+        + (next ? BigInt(next.gross) : 0n),
+    };
+  }
+  function paymentIssue(total, bill, tax) {
+    const vat = total.gross - total.ht;
+    if (vat > tax)
+      return 'La TVA cumulée des règlements TTC dépasse la TVA de ' + bill.ref + '. Vérifiez les justificatifs.';
+    if (total.ht === BigInt(bill.amount) && vat !== tax)
+      return 'Les règlements attestés couvrent le solde HT mais leur total TTC diffère de la facture ' +
+        bill.ref + '. Vérifiez la TVA et les justificatifs.';
+    return '';
+  }
+
+  function reviewedTaxes(supply) {
+    const taxes = new Map();
+    for (const review of supply.cabinet?.reviews?.values() || []) {
+      if (review.side === 'buy' && review.tax !== '') taxes.set(review.source, BigInt(review.tax));
+    }
+    return taxes;
+  }
+  function prepare(book, supply, { from, to, accounts = defaults, buyTax = reviewedTaxes(supply) }) {
     validate(accounts);
     check(isDate(from) && isDate(to) && from <= to, 'Vérifiez les dates de la période.');
     for (const [ref, tax] of buyTax) {
@@ -78,7 +105,7 @@ const Postings = (() => {
     }
 
     // Une ligne positive est un débit. L’écriture entière est vérifiée avant ajout.
-    function post(journal, {ref, date}, party, name, label, legs) {
+    function post(journal, {ref, date}, party, name, label, legs, proof) {
       check(
         ref && party && name && isDate(date) && within(date) &&
         legs.every(([key, n]) => Object.hasOwn(accounts, key) && typeof n === 'bigint' && n >= -max && n <= max) &&
@@ -88,6 +115,7 @@ const Postings = (() => {
       const lines = legs.filter(([, n]) => n !== 0n).map(([key, n, rate = '']) => ({
         journal, date, ref, party, name, label, account: accounts[key], rate,
         debit: n > 0n ? n : 0n, credit: n < 0n ? -n : 0n,
+        ...(proof ? { pieceRef: proof.piece, pieceDate: proof.pieceDate } : {}),
       }));
       check(lines.length >= 2, 'Écriture sans montant pour ' + ref + '.');
       // Les règlements client et fournisseur ont deux espaces de numérotation.
@@ -186,23 +214,35 @@ const Postings = (() => {
         ['vendor', -(ht + tax)],
       ]);
     }
+    // Une révision de la TVA peut rendre les anciens justificatifs incohérents.
+    // Ne jamais recalculer les paiements enregistrés ni ajuster la dernière échéance.
+    const payments = supply.cabinet?.payments;
+    const totals = new Map();
+    if (payments?.size) for (const e of supply.log) {
+      if (e.op !== 'pay') continue;
+      const proof = payments.get(e.ref);
+      if (proof) totals.set(e.bill, adjustPayment(totals.get(e.bill), e, null, proof));
+    }
     for (const e of supply.log) {
       if (e.op !== 'pay' || !within(e.date)) continue;
       const b = supply.bills.get(e.bill);
       const {supplier, tax, reason} = purchase(b);
-      if (reason || tax !== 0n) {
-        omit('BQ', e.ref, reason || 'Règlement HT de ' + b.ref + '. Rapprocher le TTC avec le relevé bancaire.');
+      const proof = payments?.get(e.ref);
+      const issue = reason || (proof && paymentIssue(totals.get(e.bill), b, tax));
+      if (issue || (!proof && tax !== 0n)) {
+        omit('BQ', e.ref, issue || 'Règlement HT de ' + b.ref + '. Rapprocher le TTC avec le relevé bancaire.');
         continue;
       }
+      const value = BigInt(proof ? proof.gross : e.amount);
       post('BQ', e, b.vendor, supplier.name, 'Règlement fournisseur ' + b.document, [
-        ['vendor', BigInt(e.amount)],
-        ['bank', -BigInt(e.amount)],
-      ]);
+        ['vendor', value],
+        ['bank', -value],
+      ], proof);
     }
     const rows = [...entries.values()].flat().sort((a,b) =>
       a.date.localeCompare(b.date) || a.journal.localeCompare(b.journal) || a.ref.localeCompare(b.ref,'fr'),
     );
     return {rows,issues};
   }
-  return {defaults,labels,validate,prepare};
+  return {defaults,labels,validate,prepare,adjustPayment,paymentIssue};
 })();

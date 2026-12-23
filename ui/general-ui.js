@@ -65,14 +65,22 @@ const GeneralUI = (() => {
   }
   function issues() {
     if(!d.issues.length)return '';
+    const billByPay=new Map(Sales.supply().log.filter(e=>e.op==='pay').map(e=>[e.ref,e.bill]));
+    const linked=new Set();
+    function review(i) {
+      const bill=i.journal==='AC'?i.ref:i.journal==='BQ'?billByPay.get(i.ref):'';
+      if(!bill||linked.has(bill)||!Sales.supply().bills.has(bill))return '';
+      linked.add(bill);
+      return btn('cabBuy','Vérifier '+bill,'arrowLink','glReview','data-key="'+esc(bill)+'"');
+    }
     return '<details class="cabIssues" id="glIssues"><summary>'+d.issues.length+' point'+(d.issues.length>1?'s':'')+
       ' à examiner avant utilisation des soldes</summary><ul>'+d.issues.map(i=>'<li><b>'+
-      esc([i.journal,i.ref].filter(Boolean).join(' · '))+'</b> '+esc(i.reason)+'</li>').join('')+'</ul></details>';
+      esc([i.journal,i.ref].filter(Boolean).join(' · '))+'</b> '+esc(i.reason)+review(i)+'</li>').join('')+'</ul></details>';
   }
   function open(range=year(),view='ledger',account='') {
     const data=General.build(Sales.snapshot(),Sales.supply(),range);
     closePanel();
-    Sales.openArea('general','Comptabilité générale');
+    Sales.openArea('general','Comptabilité · '+tabs[view]);
     d=data;tab=view;
     selected=[account,d.accounts.client].find(code=>d.totals.some(g=>g.account===code))||d.totals[0]?.account||'';
     $('sales').innerHTML='<div class="hubWrap cabWrap glWrap"><div class="hubHeading"><div>'+
@@ -106,8 +114,8 @@ const GeneralUI = (() => {
       $('glReport').innerHTML='<p class="hubCard hubEmpty">Aucun mouvement sur cette période. Modifiez les dates ou saisissez une première écriture.</p>';
       return;
     }
-    $('glReport').innerHTML='<div class="glSplit"><section class="hubCard glPlan"><header><h3>Comptes <span>'+d.totals.length+
-      '</span></h3><input type="search" id="glFind" placeholder="N° ou intitulé" aria-label="Rechercher un compte"></header>'+
+    $('glReport').innerHTML='<div class="glSplit"><section class="hubCard glPlan"><div class="glAccountHead"><h3>Comptes <span>'+d.totals.length+
+      '</span></h3><input type="search" id="glFind" placeholder="N° ou intitulé" aria-label="Rechercher un compte"></div>'+
       '<div id="glAccounts"></div></section><section class="hubCard" id="glMovement"></section></div>';
     function list() {
       const q=fold($('glFind').value.trim());
@@ -180,7 +188,9 @@ const GeneralUI = (() => {
     const rows=d.rows.filter(x=>x.ref===r.ref&&x.journal===r.journal);
     const manual=['AN','OD'].includes(r.journal)?d.manual.records.get(r.ref):null;
     const correction=manual&&d.manual.reversed.get(r.ref);
-    const order=r.journal==='AC'&&Sales.supply().bills.get(r.ref)?.order;
+    const bill=r.journal==='AC'?r.ref:r.journal==='BQ'&&rows.some(x=>x.account===d.accounts.vendor)?
+      Sales.supply().log.find(e=>e.op==='pay'&&e.ref===r.ref)?.bill:'';
+    const order=Sales.supply().bills.get(bill)?.order;
     dialog(General.journals[r.journal]+' · '+r.ref,
       '<p><b>'+esc(r.label)+'</b> · '+dateText(r.date)+'</p><p>Pièce '+esc(r.pieceRef)+
       (r.pieceDate?' du '+dateText(r.pieceDate):' · date du justificatif inconnue')+'</p>'+
@@ -191,7 +201,8 @@ const GeneralUI = (() => {
       (manual?.source?'<p>Annule '+esc(manual.source)+'</p>':correction?
         '<p>Contrepassée par '+esc(correction)+' le '+dateText(d.manual.records.get(correction).date)+'</p>':
         manual?button('glCorrect','Contrepasser','undo'):r.journal==='VE'?button('glSource','Ouvrir la facture','file'):
-        order?btn('buyOpen','Voir la commande','cart','btn','data-key="'+esc(order)+'"'):''));
+        order?'<div class="hubTools">'+btn('cabBuy','Revoir la pièce','file','btn','data-key="'+esc(bill)+'"')+
+          btn('buyOpen','Voir la commande','cart','btn','data-key="'+esc(order)+'"')+'</div>':''));
     for(const b of modal.querySelectorAll('[data-leg]'))b.onclick=guard(()=>open(d,'ledger',b.dataset.leg));
     if($('glSource'))$('glSource').onclick=guard(()=>{closePanel();Sales.detail(r.ref);});
     if($('glCorrect'))$('glCorrect').onclick=guard(()=>reverse(manual));

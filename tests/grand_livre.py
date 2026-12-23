@@ -26,15 +26,27 @@ def check_general(browser, url, errors, requests):
             for width in (960, 390, 320, 1440):
                 page.set_viewport_size({'width': width, 'height': 1024})
                 assert loc('#sales').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), width
+                if loc('#glAccounts').count():
+                    assert loc('#glFind').evaluate(
+                        "el => el.getBoundingClientRect().bottom <= document.getElementById('glAccounts').getBoundingClientRect().top"
+                    ), width
 
         page.goto(url)
         ledger()
         assert '411000' in value('#glAccountName')
         assert '24550,35€D' == value('#glBalance'), value('#glBalance')
         assert loc('#glRows [data-line]').count() == 20
+        fit()
         page.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'atelier.png', full_page=True)
         loc('#glIssues summary').click()
         assert 'FA-001' in loc('#glIssues').inner_text()
+        loc('#glIssues [data-act=cabBuy][data-key=FA-001]').click()
+        loc('#cabTax').wait_for()
+        loc('#modal [data-act=close]').first.click()
+        loc('#sales [data-act=cabTab][data-key=entries]').click()
+        loc('#sales [data-act=generalMonth]').click()
+        assert '01/12/2026' in loc('#glPeriod').inner_text()
+        loc('#side [data-act=general]').click()
         loc('#glJournal').select_option('VE')
         assert loc('#glRows [data-line]').count() == 10
         loc('#glFindLine').fill('EX-F104')
