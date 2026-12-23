@@ -38,6 +38,8 @@ Dans **Comptabilité → Dossier cabinet**, ouvrir la facture fournisseur **FA-0
 
 Dans **Comptabilité → Grand livre**, consulter un compte, filtrer ses mouvements et ouvrir une écriture pour retrouver sa contrepartie. La balance générale, le lettrage des tiers, le bilan et le résultat provisoires partagent la période choisie. Le précontrôle FEC expose les données manquantes. La numérotation définitive et la date de validation restent vides dans le brouillon. [Essayer le parcours comptable](docs/grand-livre.md).
 
+Dans **Comptabilité → Fin d’exercice**, choisir le mois de début, examiner les immobilisations, rapprocher les stocks, contrôler la TVA et préparer les régularisations. Télécharger le dossier de revue avant de proposer les à-nouveaux. [Faire un essai sur deux exercices](docs/exercice.md).
+
 ### Préparer un devis
 
 1. Ouvrir **Devis en cours** puis essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.

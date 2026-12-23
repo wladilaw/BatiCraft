@@ -84,7 +84,8 @@ const GeneralUI = (() => {
     selected=[account,d.accounts.client].find(code=>d.totals.some(g=>g.account===code))||d.totals[0]?.account||'';
     $('sales').innerHTML='<div class="hubWrap cabWrap glWrap"><div class="hubHeading"><div>'+
       '<h2>Comptabilité générale</h2><p>'+esc(d.company)+' · Simulation sans validation définitive</p></div>'+
-      '<div class="hubTools">'+button('glArchive','Exporter les comptes','download')+
+      '<div class="hubTools">'+btn('clFromBook','Fin d’exercice','calendar','btn','data-key="'+d.from+'"')+
+      button('glArchive','Exporter les comptes','download')+
       button('glNew','Nouvelle écriture','plus','btn primary')+'</div></div>'+
       '<div class="cabBar"><div id="glTabs" class="cabTabs" role="group" aria-label="Comptabilité générale">'+
       Object.entries(tabs).map(([v,t])=>'<button type="button" class="cabTab" data-gl="'+v+'" aria-pressed="'+(v===tab)+'">'+t+'</button>').join('')+
@@ -333,5 +334,5 @@ const GeneralUI = (() => {
     guard(()=>open(k==='generalMonth'?Practice.period(el.dataset.key):year()))();
     return true;
   }
-  return {handle};
+  return {handle, open};
 })();

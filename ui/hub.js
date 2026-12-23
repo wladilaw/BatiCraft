@@ -579,7 +579,12 @@ const Hub = (() => {
           more('sites', 'Tous les chantiers'),
         ) +
         card('Échéances clients', deadlines(data.dues), more('deadlines', 'Voir tout')) +
-        '</div>',
+        '</div>' +
+        '<section class="hubCard clShortcuts"><div><h3>Comptabilité</h3>' +
+        '<small>Préparer les écritures et les contrôles du cabinet</small></div><div class="hubTools">' +
+        btn('cabinet','Dossier cabinet','folder','btn')+btn('general','Grand livre','book','btn')+
+        btn('clModule','Contrôle TVA','chart','btn','data-key="vat"')+
+        btn('closing','Fin d’exercice','calendar','btn')+'</div></section>',
     );
     $('hubRange').onchange = (e) => {
       period = +e.target.value;
@@ -742,6 +747,12 @@ const Hub = (() => {
         inv.quote.client,
         inv.party,
       ]);
+    for (const [view,title] of [['assets','Immobilisations et amortissements'],['vat','Contrôle de TVA'],
+      ['stock','Inventaire annuel'],['cutoff','Charges constatées d’avance'],['carry','À-nouveaux'],
+      ['review','Fin d’exercice et revue de clôture']])
+      entries.push(['clModule',view,'Comptabilité',title,'']);
+    entries.push(['general','','Comptabilité','Grand livre, lettrage et bilan','']);
+    entries.push(['cabinet','','Comptabilité','Dossier cabinet et pièces','']);
     show(
       'Rechercher dans le dossier',
       '<input type="search" id="hubSearch" aria-label="Rechercher dans le dossier" placeholder="Client, chantier, lieu ou référence"><div id="hubMatches"></div>',

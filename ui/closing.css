@@ -1,0 +1,101 @@
+.clWrap .hubTools, .clWrap .hubHeading > div, .clWrap .cabTab { min-width:0;max-width:100% }
+.clWrap .cabBar { align-items:center }
+.clWrap .cabBar > .clBadge { margin-bottom:10px }
+.clPicker,.clDate,.clLink,.clRank,.clBox h3,.clProgress,.clSelect,.clTotals { display:flex;align-items:center;gap:8px }
+.clPicker { gap:0;max-width:100%;border:1px solid #b4c7c4;border-radius:8px;background:#fff;padding-inline:3px }
+.clPicker .mini { flex-shrink:0 }
+#clPrev i { transform:rotate(180deg) }
+.clDate { min-height:36px;font-size:13px;font-weight:600;background:white;color:#17463c;border:none;padding:6px;min-width:0;white-space:normal }
+.clDate i { color:#087352 }
+.clLink { min-height:32px;text-align:left;padding:0;gap:4px;background:none;border:0;color:#04684d;font-size:13px;font-weight:620;white-space:normal }
+.clLink:hover,.clDate:hover { text-decoration:underline;text-underline-offset:3px }
+.clLink i { width:15px;height:15px }
+.clEnd { justify-content:end }
+.clBadge { border-radius:6px;padding:5px 10px;color:#415973;background:#e6edf6;font-size:12px;font-weight:650 }
+.clBadge.warn,.clRank.old { color:#844708;background:#fff1d2 }
+.clBadge.good,.clRank.good,.clLine .clMark.done { color:#046a4a;background:#ddf6e8 }
+.clSelect { justify-content:end;font-size:13px;font-weight:620 }
+.clSelect select { width:auto;margin:0 }
+#clFormError:empty,#clScope:empty,#clError:empty { display:none }
+#clFormError,#clError { color:#a53824 }
+.clDialog .cabForm textarea { width:100%;resize:vertical;min-height:84px;border-radius:6px;border:1px solid #9cacaf;padding:10px;font:inherit;font-weight:450 }
+.clDialog .hubScroll { max-height:56vh;overflow:auto }
+.clDialog .hubScroll table { min-width:480px }
+#clContent,.clAside { display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-content:start }
+.clOverview { display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr));align-items:stretch;overflow:hidden }
+.clOverview > div { padding:19px 21px;display:flex;justify-content:center;flex-direction:column;gap:5px;color:#465e64;font-size:13px }
+.clOverview > div + div { border-left:1px solid var(--hub-stroke) }
+.clOverview > .clProgress { flex-direction:row;align-items:center;justify-content:start;gap:16px;background:#123d38;color:#fff }
+.clRing { width:76px;aspect-ratio:1;display:grid;place-items:center;flex:none;border-radius:50%;background:conic-gradient(#84e5ae var(--pct),#39615b var(--pct)) }
+.clRing b { display:grid;place-items:center;background:#123d38;width:calc(100% - 12px);aspect-ratio:1;border-radius:50%;font-weight:620;font-size:17px }
+.clOverview strong,.clTotals strong { display:block;color:#182f33;line-height:1.28;letter-spacing:-.03em;font-size:clamp(20px,2.1cqi,28px);font-weight:670;font-variant-numeric:tabular-nums }
+.clOverview .clProgress strong { font-size:16px;color:#fff;letter-spacing:-.01em }
+.clOverview small,.clChecks small { display:block;color:#576d73;font-size:12px;line-height:1.45 }
+.clProgress small { margin-top:5px;color:#c5e1d8 }
+.clSplit { display:grid;grid-template-columns:minmax(0,2.15fr) minmax(270px,1fr);gap:18px;align-items:start }
+.clChecks .cabRow { padding:18px 22px }
+.clChecks .cabRow span { font-size:13px;color:#536c68 }
+.clLine { display:grid;grid-template-columns:34px minmax(0,1fr) minmax(94px,auto) 90px;align-items:center;gap:16px;padding:16px 21px;border-top:1px solid #e6ebeb;font-size:14px }
+.clLine b { font-size:14px;font-weight:630;line-height:1.55 }
+.clLine small { margin-top:3px }
+.clLine .clNote { color:#345851;font-style:italic }
+.clLine .clMark { padding-inline:9px;min-height:32px;font-size:12px }
+.clRank { color:#466260;background:#eff4f4;height:34px;justify-content:center;font-size:13px;font-weight:660;border-radius:9px }
+.clRank i { width:19px;height:19px }
+.clBox { padding:20px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);font-size:13px;color:#496066 }
+.clBox p,.clFooter { margin:0;line-height:1.5 }
+.clBox h3 { margin:0;font-size:16px;font-weight:655;color:#183636;letter-spacing:-.02em }
+.clBox h3 i { color:#0a7755 }
+.clBox .btn { width:100% }
+.clBox .btn:disabled,.clLine .btn:disabled { opacity:.63;cursor:default }
+.clWarnings { list-style:none;display:grid;gap:10px;padding:0;margin:0;font-size:13px;line-height:1.5 }
+.clWarnings li { position:relative;padding-left:14px }
+.clWarnings li:before { content:"";position:absolute;left:0;top:.52em;width:6px;height:6px;border-radius:50%;background:#c17a22 }
+.clNotice,#clForm .clNotice { margin:0;padding:14px 18px;font-size:13px;line-height:1.5;color:#754613;background:#fff5e3;border-radius:8px;border:1px solid #f1d4a9 }
+.clHistory summary { padding:17px 20px;font-size:14px;font-weight:610;cursor:pointer }
+.clHistory { overflow:hidden }
+.clFooter { font-size:12px;color:#52686b }
+.clTotals { flex-wrap:wrap;gap:20px;padding:17px 20px;background:#edf7f2;font-size:13px;color:#40605a }
+.clTotals div { flex:1 1 125px }
+.clTotals strong { font-size:21px;margin-top:3px }
+#clContent > .hubCard > .clWarnings { padding:15px 20px;color:#704717;background:#fff8eb }
+.clMoney { font-variant-numeric:tabular-nums }
+.clGrid .clLink { min-height:24px }
+.clShortcuts { display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:18px 20px;justify-content:space-between;font-size:13px }
+.clShortcuts h3 { margin:0;font-size:16px;letter-spacing:-.02em }
+.clShortcuts small { display:block;color:var(--muted);font-size:12px;margin-top:4px }
+.clShortcuts .btn { white-space:normal }
+@container hub (max-width:1060px) {
+  .clSplit { grid-template-columns:minmax(0,1fr) }
+  .clAside { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .clOverview > div { padding:16px }
+  .clOverview .clProgress { gap:10px }
+  .clRing { width:62px }
+}
+@container hub (max-width:870px) {
+  .clOverview { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .clOverview > div:nth-child(n+3) { border-top:1px solid var(--hub-stroke) }
+  .clOverview > div:nth-child(3) { border-left:none }
+  .clWrap .cabBar { align-items:start }
+  .clWrap .cabBar > .clBadge { margin-bottom:0 }
+  .clLine { gap:12px;padding:14px 16px }
+}
+@container hub (max-width:600px) {
+  .clAside { grid-template-columns:minmax(0,1fr) }
+  .clLine { grid-template-columns:30px minmax(0,1fr) 88px;gap:8px 10px }
+  .clLine > div:nth-child(2) { grid-column:2/4 }
+  .clLine .clLink { grid-column:2 }
+  .clOverview > div { padding:13px }
+  .clOverview > .clProgress { flex-direction:column;align-items:start }
+  .clProgress small { display:none }
+  .clOverview .clProgress strong { font-size:13px }
+  .clOverview strong { font-size:18px }
+  .clPicker { justify-content:space-between;width:100% }
+  .clDate { font-size:12px }
+  .clDate i { display:none }
+  .clSelect { flex-wrap:wrap;justify-content:start }
+  .clChecks .cabRow { padding:15px }
+  .clBox { padding:15px }
+  .clLine .clLink i { display:none }
+  .clFooter { font-size:12px }
+}

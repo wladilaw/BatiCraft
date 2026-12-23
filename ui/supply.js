@@ -64,6 +64,11 @@ const Supply = (() => {
     );
   };
   const types = {
+    assetNew: 'data',
+    assetRetire: 'data',
+    clReview: 'data',
+    clFinish: 'data',
+    clReopen: 'data',
     glEntry: 'data',
     glReverse: 'data',
     glMatch: 'data',
@@ -125,6 +130,8 @@ const Supply = (() => {
       progress = typeof Progress === 'undefined' ? null : Progress.create(),
       maintenance = typeof Service === 'undefined' ? null : Service.create(),
       contacts = new Map(),
+      assets = typeof Assets === 'undefined' ? null : Assets.create(),
+      closing = typeof Closing === 'undefined' ? null : Closing.create(),
       accounting = typeof General === 'undefined' ? null : General.create(),
       matching = typeof Matching === 'undefined' ? null : Matching.create(),
       cabinet = { profile: null, reviews: new Map(), payments: new Map() },
@@ -260,9 +267,20 @@ const Supply = (() => {
     const supplierDeliveries = new Map();
     for (const [i, e] of log.entries()) {
       if (e.op === 'void') continue;
+      if (e.op === 'assetNew' || e.op === 'assetRetire') {
+        check(assets && accounting, 'Registre des immobilisations indisponible.');
+        Assets.apply(assets, e, accounting);
+        continue;
+      }
+      if (['clReview','clFinish','clReopen'].includes(e.op)) {
+        check(closing, 'Suivi de clôture indisponible.');
+        Closing.apply(closing, e);
+        continue;
+      }
       if (e.op === 'glEntry' || e.op === 'glReverse') {
         check(accounting, 'Module de comptabilité générale indisponible.');
         General.apply(accounting, e);
+        if (assets && e.op === 'glEntry') Assets.checkPosting(assets, accounting, e);
         continue;
       }
       if (e.op === 'glMatch' || e.op === 'glUnmatch') {
@@ -605,6 +623,7 @@ const Supply = (() => {
         }
     for (const ref of parties.keys())
       check(!places.has(ref), 'Détachez ce devis avant de créer son chantier.');
+    if (accounting && typeof Cutoff !== 'undefined') Cutoff.checkPairs(log, accounting);
     if (deliveries && ledger) Fulfilment.validate(deliveries, ledger);
     for (const state of [maintenance, deliveries, progress])
       if (state) for (const ref of state.sources) sources.add(ref);
@@ -612,6 +631,8 @@ const Supply = (() => {
       log,
       cabinet,
       accounting,
+      assets,
+      closing,
       matching,
       vendors,
       items,
