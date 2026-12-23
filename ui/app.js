@@ -201,7 +201,7 @@ function valid(d) {
     /^\d{4}-\d\d-\d\d$/.test(d.date) &&
     Number.isFinite(Date.parse(d.date)) &&
     new Date(d.date).toISOString().slice(0, 10) === d.date &&
-    ['terms', 'validity'].every((k) => d[k] === undefined || text(d[k])) &&
+    ['terms', 'validity', 'clientAddress'].every((k) => d[k] === undefined || text(d[k])) &&
     France.valid(d.france) &&
     (!Object.hasOwn(d,'letterhead') || Letterhead.valid(d.letterhead, d.business)) &&
     (!Object.hasOwn(d, 'printHeading') || text(d.printHeading)) &&
@@ -268,7 +268,7 @@ function storeDoc() {
       tell('Des devis ont changé dans un autre onglet. Exportez vos modifications puis rechargez.');
       throw Error();
     }
-    const next = Sales.serialize();
+    const next = Sales.storage();
     if (!privateTrial && next !== previousSave) localStorage.setItem(storageKey, next);
     previousSave = next;
     storageOK = true;
@@ -383,6 +383,7 @@ function headerForm() {
     field('issued', 'Date du devis', doc.date, 'date', false, 'required') +
     field('subject', 'Intitulé du chantier', doc.title, 'text', true, 'required') +
     field('customer', 'Client', doc.client) +
+    field('postal', 'Adresse du client', doc.clientAddress || '') +
     field('address', 'Lieu des travaux', doc.site) +
     field('firm', 'Entreprise', doc.business) +
     field('validity', 'Durée de validité', doc.validity || '') +
@@ -398,6 +399,13 @@ function changedHeader(q, patch) {
   if (q.business !== patch.business) delete next.letterhead;
   return next;
 }
+// Le papier suit l’entreprise : repris s’il existe déjà, jamais prêté à une autre.
+function adoptPaper(q, business) {
+  if (q.business === business) return;
+  const paper = Letterhead.company(business);
+  if (paper) q.letterhead = paper;
+  else delete q.letterhead;
+}
 function commitHeader() {
   if (view === 'france' && !Sales.locked()) return France.apply();
   if (view !== 'head' || Sales.locked()) return true;
@@ -406,12 +414,13 @@ function commitHeader() {
     'issued',
     'subject',
     'customer',
+    'postal',
     'address',
     'firm',
     'validity',
     'terms',
   ].map((k) => $('f-' + k).value.trim());
-  const keys = ['ref', 'date', 'title', 'client', 'site', 'business', 'validity', 'terms'];
+  const keys = ['ref', 'date', 'title', 'client', 'clientAddress', 'site', 'business', 'validity', 'terms'];
   const patch = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
   if (linkedChange(patch)) {
     $('headerror').textContent = linkedMessage;
@@ -423,9 +432,10 @@ function commitHeader() {
   }
   if (keys.some((k) => (doc[k] || '') !== patch[k])) {
     remember(false);
-    if (doc.business !== patch.business) delete doc.letterhead;
+    adoptPaper(doc, patch.business);
     France.updateHeader(doc, patch);
     Object.assign(doc, patch);
+    if (!doc.clientAddress) delete doc.clientAddress;
     render();
   } else storeDoc();
   return true;
@@ -1007,6 +1017,8 @@ function show(title, body, action = '', label = '', wide = false) {
         '</div>'
       : '');
   modal.showModal();
+  // Un dialogue remplacé garde sinon le défilement du précédent.
+  modal.scrollTop = 0;
 }
 function field(key, label, val = '', type = 'text', full = false, extra = '') {
   return (
@@ -1053,6 +1065,7 @@ function info(newDoc) {
       field('ref', 'Référence', x.ref, 'text', false, 'required') +
       field('date', 'Date', x.date, 'date', false, 'required') +
       field('client', 'Client', x.client) +
+      field('clientAddress', 'Adresse du client', x.clientAddress || '') +
       field('site', 'Lieu des travaux', x.site) +
       field('business', 'Votre entreprise', x.business, 'text', true) +
       '<p id="formError" class="full error"></p></form>',
@@ -1062,21 +1075,24 @@ function info(newDoc) {
   $('form').onsubmit = (e) => {
     e.preventDefault();
     let data = {};
-    for (const name of ['title', 'ref', 'date', 'client', 'site', 'business'])
+    for (const name of ['title', 'ref', 'date', 'client', 'clientAddress', 'site', 'business'])
       data[name] = $('f-' + name).value.trim();
+    if (newDoc && !data.clientAddress) delete data.clientAddress;
     if (!data.title || !data.ref || !valid(changedHeader(x, data)))
       return ($('formError').textContent = 'Vérifiez le titre, la référence et la date.');
     if (fresh) return Hub.start({ ...x, ...data });
     if (!newDoc && linkedChange(data)) return ($('formError').textContent = linkedMessage);
     if (docs.some((d) => d.ref === data.ref && (newDoc || d !== doc)))
       return ($('formError').textContent = 'Cette référence existe déjà.');
-    if (newDoc && x.business === data.business && doc.letterhead) x.letterhead = clone(doc.letterhead);
+    const paper = newDoc ? Letterhead.company(data.business) : null;
+    if (paper) x.letterhead = paper;
     if (newDoc) useDoc({ ...x, ...data });
     else {
       remember(false);
-      if (doc.business !== data.business) delete doc.letterhead;
+      adoptPaper(doc, data.business);
       France.updateHeader(doc, data);
       Object.assign(doc, data);
+      if (!doc.clientAddress) delete doc.clientAddress;
       closePanel();
       render();
     }
@@ -1263,7 +1279,10 @@ function printError() {
 function preview() {
   const error = printError();
   if (error) return tell(error);
-  show('Aperçu du devis', sheet(), 'print', 'Imprimer / PDF', true);
+  // Inviter à régler le papier une seule fois. Ce bandeau reste hors de l’impression.
+  const invite = doc.letterhead || Sales.locked() ? '' : '<div class="lh-invite"><span>Ajoutez votre logo, vos couleurs et vos coordonnées.</span>' +
+    btn('template', 'Créer mon papier à en-tête', 'edit', 'btn primary') + '</div>';
+  show('Aperçu du devis', invite + sheet(), 'print', 'Imprimer / PDF', true);
 }
 function save() {
   const blob = new Blob([JSON.stringify({ format: France.format(doc), doc })], {
@@ -1907,8 +1926,21 @@ $('loadimage').onchange = async (e) => {
     tell('Choisissez une image PNG ou JPEG de 650 Ko maximum.');
   }
 };
+// Le navigateur propose le titre de la fenêtre comme nom du PDF. Prendre celui de la pièce.
+let windowTitle = '';
 window.addEventListener('beforeprint', () => {
   if (!wasm) return;
+  fillPaper();
+  const file = $('paper').querySelector('[data-file]')?.dataset.file;
+  if (!file) return;
+  windowTitle ||= document.title;
+  document.title = file;
+});
+window.addEventListener('afterprint', () => {
+  if (windowTitle) document.title = windowTitle;
+  windowTitle = '';
+});
+function fillPaper() {
   const labels = CatalogUI.printContent();
   if (labels) {
     $('paper').innerHTML = labels;
@@ -1923,7 +1955,7 @@ window.addEventListener('beforeprint', () => {
   $('paper').innerHTML = commitHeader()
     ? esc(printError()) || sheet()
     : 'En-tête incomplet ou référence déjà utilisée.';
-});
+}
 async function start() {
   if (privateTrial) {
     document.title = 'BatiCraft · Essai privé';
