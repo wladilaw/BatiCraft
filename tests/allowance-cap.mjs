@@ -31,6 +31,21 @@ const deduction = (amount,rate='20') => ({amount:String(amount),rate,reason:'Ran
 const replay = (q,events=[]) => B.replay(w,[q],events);
 const prepare = (q,events) => A.prepare(w,replay(q,events),q);
 
+test('MV-002 · un TTC voisin doit laisser un centime par échéance ou solder exactement', () => {
+  const q = quote();
+  const events = [advance(108000),{...first,policy:'proportional',depositBasis:'gross'}];
+  const plan = prepare(q,events);
+  const target = A.fromTTC(plan,'20',7197n);
+  assert.equal(target,5997n);
+  assert.equal(A.preview(plan,'20',target).regular,4n);
+  const proposed = A.cap(plan,'20',0,12,target);
+  assert.equal(proposed,5990n);
+  const inv = replay(q,[...events,{...first,ref:'S2',bps:10000,count:12,policy:'proportional',
+    deduction:deduction(proposed)}]).papers.get('S2');
+  assert.equal(inv.gross-inv.deposit,12n);
+  assert.equal(A.cap(plan,'20',0,12),6000n);
+});
+
 test('MV-002 · déduire seulement le reliquat des acomptes, y compris si le net à payer devient nul', () => {
   const q = quote(), policy = 'proportional';
   const events = [advance(108000),{...first,policy,depositBasis:'gross'}];

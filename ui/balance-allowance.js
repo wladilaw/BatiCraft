@@ -59,9 +59,9 @@ const BalanceAllowance = (() => {
     const t=bucket(plan,rate);
     return lastCent(t.left,d => discount(t,d) <= target);
   }
-  function cap(plan,rate,bp=0,count=1) {
+  function cap(plan,rate,bp=0,count=1,ceiling=plan.ht) {
     check(Number.isInteger(count) && count>0 && count<=12, 'Vérifiez le nombre d’échéances.');
-    const limit = min(plan.ht-1n,bucket(plan,rate).left);
+    const limit = min(ceiling,min(plan.ht-1n,bucket(plan,rate).left));
     if (limit<=0n) return 0n;
     const find = minimum => lastCent(limit,d => {
       const {regular,held}=preview(plan,rate,d,bp);

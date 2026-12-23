@@ -84,3 +84,13 @@ test('MV-001 · arrondir les demi-centimes et ne pas recopier une ligne masquée
   assert.throws(()=>V.allowance(base,percent('1')),/centime/);
   assert.throws(()=>V.allowance(base,{...removal('1'),post:'0-0'}));
 });
+
+test('MV-001 · rappel des moins-values, sans attribuer un motif libre à un poste',()=>{
+  const q={groups:[{name:'Clôture',rows:[line('Mur','100'),line('Mur','100')]}]};
+  const x=V.allowance(V.allowanceBasis(q),removal('1'));
+  q.deductions=[{...x,reason:'Retrait personnalisé'}];
+  const next=V.allowanceBasis(q);
+  assert.deepEqual(Array.from(next.posts,p=>p.available),[5000n,5000n]);
+  assert.deepEqual(next.previous,q.deductions);
+  assert.equal(V.allowanceBasis(q,0).previous.length,0);
+});

@@ -159,9 +159,9 @@ const Variants=(()=>{
     const current=totals(q);
     return '<span>Après modification</span><strong>'+monetary(current.ht)+' HT</strong><strong>'+monetary(current.gross)+' TTC</strong>';
   }
-  function listen(calc){
+  function listen(calc,ready=()=>true){
     const refresh=()=>{
-      try{$('varCalc').innerHTML=calc();$('varSave').disabled=false;}
+      try{$('varCalc').innerHTML=calc();$('varSave').disabled=!ready();}
       catch(err){$('varCalc').textContent=err.message;$('varSave').disabled=true;}
     };
     $('varForm').oninput=refresh;
@@ -196,7 +196,7 @@ const Variants=(()=>{
       // L’ancien taux peut avoir disparu après un changement de régime.
       try{before=totals(q);}catch{before=null;}
     }
-    return {rates,posts,before,free};
+    return {rates,posts,before,free,previous:base.deductions};
   }
   function allowance(basis,input){
     const {mode,rate}=input,limit=basis.rates.get(rate);
@@ -252,6 +252,11 @@ const Variants=(()=>{
       entry('varPercent','Pourcentage à déduire (%)','',decimal+' placeholder="Ex. 10"')+
       entry('varPostQty','Quantité à retirer','',decimal)+'</div>'+
       '<p class="varHelp" id="varHelp"></p>'+
+      '<div id="varPrior" hidden><strong>Risque de double déduction</strong>'+
+      '<p>Les montants ci-dessous sont répartis sur tous les postes au même taux. '+
+      'Les quantités déjà retirées ne sont pas suivies par poste.</p>'+
+      '<ul id="varPriorList"></ul><label><input id="varChecked" type="checkbox" required disabled>'+
+      'J’ai vérifié que cette quantité n’a pas déjà été déduite.</label></div>'+
       entry('varReason','Motif imprimé sur le devis',old?.reason||'','maxlength="140" placeholder="Ex. Fourniture prise en charge par le client"')+
       hint('');
     dialog(old?'Modifier la moins-value':'Moins-value sur le devis',content,
@@ -262,6 +267,8 @@ const Variants=(()=>{
       });
     const mode=$('varMode'),rate=$('varRate'),post=$('varPost'),qty=$('varPostQty'),reason=$('varReason');
     const amount=$('varAmount'),percent=$('varPercent');
+    const prior=$('varPrior'),verified=$('varChecked');
+    const ready=()=>prior.hidden||verified.checked;
     let custom=!!old;
     reason.oninput=()=>{custom=true;};
     function configure(){
@@ -276,15 +283,22 @@ const Variants=(()=>{
         rate.value=p.tax;
         qty.value=r.q;
         help=r.q+' '+r.unit+' à '+monetary(scaled(r.price,2))+' HT par '+r.unit+
-          (scaled(r.disc,2)?' · Remise de '+r.disc+' %':'')+' · Net disponible '+monetary(p.available)+
+          (scaled(r.disc,2)?' · Remise de '+r.disc+' %':'')+' · Base nette répartie '+monetary(p.available)+
           ' HT. La quantité du poste reste inchangée.';
       }else if(mode.value==='percent'){
         help='Le pourcentage s’applique au reste HT au taux choisi, après remises et autres moins-values.';
       }
+      // Les libellés restent libres. Ne déduire aucune identité de poste du motif.
+      const previous=fromPost?basis.previous.filter(x=>x.rate===rate.value):[];
+      prior.hidden=verified.disabled=!previous.length;
+      verified.checked=false;
+      $('varPriorList').innerHTML=previous.map(x=>'<li>'+esc(x.reason)+' · <b>'+
+        monetary(-BigInt(x.amount))+' HT</b></li>').join('');
       $('varHelp').textContent=help+' Le montant enregistré reste fixe si le devis change.';
       if(!custom)reason.value='';
     }
     function candidate(previewOnly=false){
+      check(previewOnly||ready(),'Vérifiez les déductions précédentes avant de valider.');
       const item=allowance(basis,{mode:mode.value,rate:rate.value,amount:amount.value,
         percent:percent.value,post:post.value,qty:qty.value});
       if(!custom)reason.value=item.reason;
@@ -294,6 +308,7 @@ const Variants=(()=>{
       if(old)deductions[i]=item;else deductions.push(item);
       return {...doc,deductions};
     }
+    qty.oninput=()=>{verified.checked=false;};
     mode.oninput=post.oninput=configure;
     configure();
     listen(()=>{
@@ -303,7 +318,7 @@ const Variants=(()=>{
       }
       const q=candidate(true),item=q.deductions[old?i:q.deductions.length-1];
       return '<b>Moins-value · '+monetary(-BigInt(item.amount))+' HT</b>'+allowancePreview(basis,totals(q));
-    });
+    },ready);
     (old?reason:amount).focus();
   }
   function choice(a,b,i){

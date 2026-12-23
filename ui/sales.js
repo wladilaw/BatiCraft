@@ -988,7 +988,8 @@ const Sales = (() => {
     maxButton.disabled = true;
     $('mvCap').textContent = '';
     try {
-      const max = BalanceAllowance.cap(plan,rate,bp,+$('dueCount').value);
+      const count = +$('dueCount').value;
+      const max = BalanceAllowance.cap(plan,rate,bp,count);
       $('mvCap').textContent = 'Maximum au solde · ' + monetary(max) + ' HT' +
         (plan.deposit ? ' · Acomptes à déduire ' + monetary(plan.deposit) : '') +
         (bp ? ' · Retenue prise en compte' : '');
@@ -998,8 +999,11 @@ const Sales = (() => {
       if (mode === 'ttc' && max) {
         const target = scaled($('mvAmount').value,2);
         if (target > 0n) {
-          const nearest = BalanceAllowance.fromTTC(plan,rate,target);
-          if (nearest && nearest <= max) {
+          // Une réduction inférieure au maximum peut laisser moins d’un
+          // centime par échéance, même si le maximum solde tout.
+          const ht = BalanceAllowance.fromTTC(plan,rate,target);
+          const nearest = ht && ht <= max && BalanceAllowance.cap(plan,rate,bp,count,ht);
+          if (nearest) {
             const actual = BalanceAllowance.preview(plan,rate,nearest,bp).discountTTC;
             if (actual < target) {
               near.textContent = 'Retenir ' + monetary(actual) + ' TTC (' + monetary(nearest) + ' HT)';

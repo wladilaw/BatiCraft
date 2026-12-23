@@ -60,3 +60,8 @@
   #varForm .varCalc:has(.varImpact) {padding:10px;font-size:12px}
   .varImpact :is(th,td){padding-left:4px}
 }
+#varPrior {border-left:3px solid #a2540d;padding:12px 14px;background:#fff2df;color:#6b390f;font-size:13px;border-radius:4px}
+#varPrior ul {margin:8px 0;padding-left:18px;max-height:105px;overflow:auto;overflow-wrap:anywhere}
+#varPrior li b {white-space:nowrap}
+#varForm #varPrior label {grid-template-columns:17px minmax(0,1fr);align-items:start;gap:8px;cursor:pointer}
+#varForm #varChecked {width:17px;height:17px;accent-color:var(--accent);margin:1px 0 0}

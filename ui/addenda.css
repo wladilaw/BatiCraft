@@ -51,3 +51,4 @@
   .adCalcRow { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .adCalcRow label:first-child { grid-column:1/-1 }
 }
+#adCalculator #adSourceInfo.adWarning { color:#7e361c; font-weight:600 }

@@ -64,3 +64,21 @@ test('FAC-013 · arrondi du réalisé puis calcul de la fraction sur le reste au
     assert.throws(() => helper.proposal(p,bad,150n));
   assert.throws(() => helper.proposal(p,'100',149n));
 });
+
+test('FAC-013 · conserver un centime global pour solder le marché, sans le réserver par taux', () => {
+  const q = quote([{...row,disc:'0'}]);
+  const chain = book.replay(w,[q],[stage]).chains.get(q.ref);
+  const p = helper.sources(chain.base,chain)[0];
+  const limit = book.reductionLimit(w,q,chain,'20');
+  const remaining = added => helper.remainingMarket(q,chain.base,chain,added,-1);
+  assert.equal(remaining([]),60000n);
+  const reported = helper.proposal(p,'100',limit,remaining([]));
+  assert.equal(reported.price,'599,99');
+  assert.equal(reported.adjusted,true);
+  const change = {...extra,ref:'MV1',reduction:true,q:'1',tax:'20',price:reported.price};
+  const end = {...stage,ref:'S2',lineBps:[10000,10000],bps:10000,extras:[change]};
+  assert.equal(book.replay(w,[q],[stage,end]).papers.get('S2').ht,1n);
+  assert.equal(helper.proposal(p,'100',limit,remaining([extra])).price,'600,00');
+  assert.equal(remaining([change]),1n);
+  assert.throws(() => helper.proposal({...p,remaining:1n},'100',1n,1n), /0,01/);
+});

@@ -43,15 +43,22 @@ def check_quote_allowances(browser, url, errors, requests):
         loc('#varPost').select_option(source)
         assert loc('#varRate').is_disabled()
         assert '−432,00€' in compact('#varCalc')
+        assert '−238,00€' in compact('#varPriorList')
+        assert loc('#varSave').is_disabled()
+        loc('#varChecked').check()
+        assert loc('#varSave').is_enabled()
         loc('#varPostQty').fill('10,001')
         assert loc('#varSave').is_disabled()
         loc('#varPostQty').fill('2')
+        assert not loc('#varChecked').is_checked()
+        assert loc('#varSave').is_disabled()
         assert 'Couvertines en béton' in loc('#varReason').input_value()
         loc('#varReason').fill('Pose partielle à la demande du client')
         loc('#varPostQty').fill('2,5')
         assert '−108,00€' in compact('#varCalc')
         assert '−21,60€' in compact('#varCalc')
         assert '2440,80€' in compact('#varCalc')
+        loc('#varChecked').check()
         for width in (390, 320, 1440):
             page.set_viewport_size({'width': width, 'height': 1050})
             assert loc('#varForm').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
@@ -68,3 +75,14 @@ def check_quote_allowances(browser, url, errors, requests):
             'reason': 'Pose partielle à la demande du client', 'rate': '20', 'amount': '10800'
         }
         assert page.evaluate('doc.groups.at(-1).rows[1].q') == '10'
+        loc('[data-view=variants]').click()
+        click('varDeduct', '#varDeductions .varHead')
+        loc('#varMode').select_option('post')
+        loc('#varPost').select_option(source)
+        assert loc('#varPriorList li').count() == 2
+        assert 'Pose partielle' in loc('#varPriorList').inner_text()
+        assert loc('#varSave').is_disabled()
+        loc('#varChecked').check()
+        loc('#varPost').select_option(index=0)
+        assert not loc('#varChecked').is_checked()
+        assert loc('#varSave').is_disabled()

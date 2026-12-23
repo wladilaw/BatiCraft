@@ -61,6 +61,16 @@ Cet exercice fictif utilise deux taux de TVA pour tester les calculs. Leur choix
 
 Le devis accepte 50 postes d’avenant, compléments et réductions confondus, chacun avec une référence distincte. Un avenant n’est enregistré qu’à la validation d’une situation avec un montant de période positif. Le projet imprimé ne consigne aucun accord. Conserver la preuve séparément. Les données de l’accord sont en clair dans la sauvegarde complète. Un complément seul utilise **Dossier-11**. Une réduction ou un marché multi-devis nécessite **Dossier-12**.
 
+### Calculer une moins-value sur le devis
+
+Pour un mur de 20 m² à 95 € et 10 mètres de couvertines à 48 € HT, la base à 20 % de TVA est de 2 380 € HT. Laisser les options non retenues hors total.
+
+1. Dans **Options et moins-values**, ajouter une moins-value de 10 % du reste HT à ce taux. Vérifier la déduction de 238 € HT.
+2. Choisir ensuite **Quantité d’un poste** et retirer 2,5 mètres de couvertines. Après répartition des 238 € sur les deux postes, les 10 mètres représentent 432 € HT. Le retrait d’un quart vaut 108 € HT.
+3. Vérifier les motifs et les montants déjà déduits à ce taux avant de confirmer l’absence de doublon. Le nouveau total doit être de 2 034 € HT, soit 2 440,80 € TTC.
+
+Chaque déduction est enregistrée en montant HT fixe, même après un calcul par quantité ou en pourcentage. Elle ne modifie ni le métré ni le prix initial. Après un changement de quantité, de prix ou d’option, contrôler les montants enregistrés. Pour corriger une déduction, la retirer avant de la recalculer.
+
 ### Déduire une moins-value pendant les travaux
 
 Sur un autre devis, le mur vaut 1 000 € HT au taux fictif de 20 %. Une première situation à 40 % vaut 480 € TTC. Le client renonce au dernier rang de parpaings.
@@ -70,9 +80,24 @@ Sur un autre devis, le mur vaut 1 000 € HT au taux fictif de 20 %. Une premiè
 3. Vérifier la période avant de valider. Les travaux supplémentaires réalisés depuis la dernière situation valent 300 € HT. La déduction ramène le montant à 200 € HT, soit 240 € TTC. Les 600 € HT cumulés représentent désormais 66,67 % du marché révisé de 900 € HT.
 4. Mettre les postes à 100 % pour le solde. Les trois montants TTC de 480 €, 240 € et 360 € totalisent 1 080 €. La référence interne de l’accord reste absente de l’impression client.
 
+Pour calculer le montant depuis un poste, choisir **Calculer depuis un poste**, vérifier la base nette restant à facturer, puis **Part à retirer (%)** et **Reporter le montant**. Par exemple, retirer 25 % des 600 € HT restants donne 150 € HT. Si ce poste constitue tout le reste du marché, le retrait maximal proposé est de 599,99 € HT. Le journal de simulation exige une situation positive. Si l’accord porte sur les 600 € entiers, ne pas valider un montant différent de l’accord.
+
+Le report crée un forfait distinct. Le poste d’origine conserve son cumul. Vérifier les cumuls ensemble et contrôler les autres retraits au même taux avant de signer. Un avenant enregistré ne conserve pas de lien automatique avec le poste utilisé pour le calcul.
+
 La réduction est un poste distinct dont le cumul augmente. Son plafond correspond au HT encore facturable au même taux avant les nouveaux compléments. Les réductions déjà engagées, même partiellement imputées, consomment ce plafond. Chaque situation doit rester positive et chaque taux doit garder une base de période et un reste non négatifs. Pour une simple déduction sur la facture finale, utiliser **Déduire une moins-value sur cette facture**. Éviter de saisir la même réduction aux deux endroits.
 
 Les acomptes déjà déduits restent sur les pièces précédentes. Si le reliquat des acomptes dépasse le TTC restant, le transfert est bloqué. Par exemple, sur 1 200 € TTC avec un acompte de 1 080 € au prorata, la première situation à 40 % en déduit 432 €. Après une réduction de 120 € TTC, il reste 648 € d’acompte pour 600 € de travaux. Le prototype ne réaffecte pas les 48 € à la première situation et ne crée aucun avoir automatique.
+
+### Vérifier le plafond au solde
+
+Reprendre l’exemple avec acompte ci-dessus **avant** de saisir l’avenant. Dans la dernière situation à 100 %, cocher **Déduire une moins-value sur cette facture**. Choisir le taux du poste et préciser le motif. La déduction porte exclusivement sur cette facture.
+
+- Avec 600 € HT de travaux restants à 20 % et 648 € TTC d’acompte encore disponibles, saisir 5 % du reste HT retire 30 € HT. Il reste 36 € à payer sur cette pièce.
+- Sans retenue, **Utiliser le maximum** propose 60 € HT, soit 72 € TTC. L’acompte couvre alors les 648 € TTC de la pièce. Une éventuelle créance sur la situation précédente reste indépendante.
+- Avec 5 % de retenue et deux échéances, le maximum passe à 31,56 € HT. La retenue vaut 34,11 € et les deux échéances valent un centime chacune.
+- En mode TTC, si aucun montant HT au centime ne produit le TTC demandé, contrôler la proposition inférieure avant de la choisir. Le logiciel tient compte de l’arrondi de TVA cumulé et du nombre d’échéances. Il ne valide pas la proposition à votre place.
+
+Le plafond suppose un solde à 100 %. Il est recalculé par taux et ne vaut pas accord du client. Vérifier le montant et le calendrier avant de valider. Un excédent d’acompte doit être traité séparément. La simulation ne modifie aucune pièce antérieure.
 
 ### Regrouper les devis du mur et du dallage
 
