@@ -912,32 +912,125 @@ const Sales = (() => {
     const cancel = modal.querySelector('.actions [data-act=close]');
     if (cancel) cancel.textContent = 'Quitter';
   }
+  let allowance;
   function invoiceDeduction(q, revised) {
-    const chain = book.chains.get(q.ref);
-    const amounts = new Map();
+    allowance = null;
     try {
-      const base = revised || chain?.base || SalesBook.quotation(wasm, q);
-      for (const t of base.taxes) amounts.set(t.rate, t.ht);
-      if (chain?.progress)
-        for (const p of book.papers.values())
-          if (p.quote.ref === q.ref && p.kind === 'progress')
-            for (const t of p.taxes) amounts.set(t.rate, amounts.get(t.rate) - t.ht);
+      allowance = BalanceAllowance.prepare(wasm, book, q, revised, Versions.correction(q)?.invoice.deposit);
     } catch {
       // La prévisualisation précise les lignes du devis à rectifier.
       return '';
     }
-    const rates = [...amounts].filter(([, n]) => n > 0n).map(([rate, n]) =>
-      [rate, France.vatLabel(q, rate) + ' · ' + monetary(n) + ' HT']);
+    const rates = [...allowance.rates].filter(([, t]) => t.left > 0n).map(([rate,t]) =>
+      [rate, France.vatLabel(q, rate) + ' · ' + monetary(t.left) + ' HT']);
     if (!rates.length) return '';
+    const modes = [['ht','Montant HT'],['percent','% du reste HT']];
+    if (!France.exempt(q)) modes.push(['ttc','Montant TTC']);
     return (
+      '<p id="mvExcess" class="error" role="alert" hidden></p>' +
       '<label class="mvToggle"><input id="mvApply" type="checkbox" aria-controls="mvFields">' +
       'Déduire une moins-value sur cette facture</label>' +
       '<div id="mvFields" hidden><div class="saleFields">' +
       inp('mvReason', 'Motif de la déduction', '', 'text', 'placeholder="Ex. Prestation non réalisée"') +
-      money('mvAmount', 'Montant HT à déduire (€)') +
       menu('mvRate', 'TVA et base restante', rates) +
-      '</div><p>Saisissez un montant positif. Le devis reste inchangé. Pour les situations, la déduction s’applique au solde à 100 %.</p></div>'
+      menu('mvMode', 'Calcul de la déduction', modes, 'ht') +
+      '<label><span id="mvLabel">Montant HT à déduire (€)</span>' +
+      '<input id="mvAmount" inputmode="decimal" maxlength="17" autocomplete="off"></label>' +
+      '</div><div class="mvHelp"><span id="mvCap"></span>' +
+      '<button class="btn" type="button" id="mvUseMax">Utiliser le maximum</button></div>' +
+      '<div id="mvCompare" aria-live="polite"></div>' +
+      '<button class="btn" type="button" id="mvNear" hidden></button>' +
+      '<p>La déduction reste sur cette facture. Pour une situation intermédiaire, choisissez « Ajouter un avenant » puis « Moins-value ».</p></div>'
     );
+  }
+  function deductionAmount() {
+    const rate = $('mvRate').value, mode = $('mvMode').value;
+    const value = scaled($('mvAmount').value,2);
+    check(value > 0n, 'Indiquez une déduction positive avec deux décimales au maximum.');
+    const t = allowance.rates.get(rate);
+    check(t?.left > 0n, 'Choisissez le taux de TVA de la prestation déduite.');
+    if (mode === 'percent') {
+      check(value <= 10000n, 'Le taux de déduction ne peut pas dépasser 100 %.');
+      const amount = (t.left * value + 5000n) / 10000n;
+      check(amount, 'Cette part représente moins d’un demi-centime HT.');
+      return amount;
+    }
+    if (mode === 'ttc') {
+      const amount = BalanceAllowance.fromTTC(allowance,rate,value);
+      check(BalanceAllowance.preview(allowance,rate,amount).discountTTC === value,
+        'Ce montant TTC ne correspond pas à une déduction HT au centime à ce taux. Ajustez le montant.');
+      return amount;
+    }
+    return value;
+  }
+  function reviewDeduction() {
+    if (!allowance || !$('mvApply') || $('saleKind').value === 'deposit') return;
+    const plan = allowance;
+    const excess = plan.deposit - plan.gross;
+    $('mvExcess').hidden = excess <= 0n;
+    $('mvExcess').textContent = excess > 0n ?
+      'Après avenant, il reste ' + monetary(plan.deposit) + ' d’acomptes à déduire pour ' +
+      monetary(plan.gross) + ' TTC de travaux. Excédent de ' + monetary(excess) +
+      '. Vérifiez les imputations avant de poursuivre. Aucun remboursement automatique.' : '';
+    if (!$('mvApply').checked) return;
+    const mode = $('mvMode').value, rate = $('mvRate').value;
+    const bp = Number(scaled($('retentionRate').value.trim() || '0',2));
+    const box = $('mvCompare'), maxButton = $('mvUseMax'), near = $('mvNear');
+    const use = amount => {
+      $('mvMode').value = 'ht';
+      $('mvAmount').value = decimal(amount);
+      updateSale();
+    };
+    $('mvLabel').textContent = mode === 'percent' ? 'Part du reste HT (%)' :
+      mode === 'ttc' ? 'Montant TTC à déduire (€)' : 'Montant HT à déduire (€)';
+    box.replaceChildren();
+    near.hidden = true;
+    maxButton.disabled = true;
+    $('mvCap').textContent = '';
+    try {
+      const max = BalanceAllowance.cap(plan,rate,bp,+$('dueCount').value);
+      $('mvCap').textContent = 'Maximum au solde · ' + monetary(max) + ' HT' +
+        (plan.deposit ? ' · Acomptes à déduire ' + monetary(plan.deposit) : '') +
+        (bp ? ' · Retenue prise en compte' : '');
+      maxButton.disabled = !max;
+      maxButton.onclick = () => use(max);
+      if (!$('mvAmount').value.trim()) return;
+      if (mode === 'ttc' && max) {
+        const target = scaled($('mvAmount').value,2);
+        if (target > 0n) {
+          const nearest = BalanceAllowance.fromTTC(plan,rate,target);
+          if (nearest && nearest <= max) {
+            const actual = BalanceAllowance.preview(plan,rate,nearest,bp).discountTTC;
+            if (actual < target) {
+              near.textContent = 'Retenir ' + monetary(actual) + ' TTC (' + monetary(nearest) + ' HT)';
+              near.hidden = false;
+              near.onclick = () => use(nearest);
+            }
+          }
+        }
+      }
+      const d = deductionAmount();
+      const p = BalanceAllowance.preview(plan,rate,d,bp);
+      box.innerHTML = '<div class="mvFigures">' +
+        line('Solde avant déduction TTC',plan.gross) +
+        line('Moins-value HT',-d,'mvMinus') +
+        line('Réduction TTC',-p.discountTTC,'mvMinus') +
+        line('Solde après déduction TTC',p.gross) + '</div>';
+      if (p.deposit > p.gross) {
+        const msg = document.createElement('p');
+        msg.className = 'error';
+        msg.textContent = 'Les acomptes à imputer dépassent le solde de ' + monetary(p.deposit-p.gross) +
+          '. Vérifiez le montant avant validation.';
+        box.append(msg);
+      } else if (p.regular < 0n) {
+        const msg = document.createElement('p');
+        msg.className = 'error';
+        msg.textContent = 'La retenue dépasse le net après acomptes de ' + monetary(-p.regular) + '.';
+        box.append(msg);
+      }
+    } catch (error) {
+      box.textContent = error.message;
+    }
   }
   function deductionBreakdown(inv) {
     if (!inv.deduction) return '';
@@ -1033,7 +1126,7 @@ const Sales = (() => {
     // le motif et le taux choisis, sans réaffecter une déduction en silence.
     function refreshDeduction(base) {
       const old = $('mvApply')?.checked && {
-        reason: $('mvReason').value, amount: $('mvAmount').value, rate: $('mvRate').value,
+        reason: $('mvReason').value, amount: $('mvAmount').value, rate: $('mvRate').value, mode: $('mvMode').value,
       };
       $('saleDeduction').innerHTML = invoiceDeduction(q, base);
       $('saleDeduction').hidden = !$('mvApply');
@@ -1042,6 +1135,7 @@ const Sales = (() => {
         $('mvFields').hidden = false;
         $('mvReason').value = old.reason;
         $('mvAmount').value = old.amount;
+        $('mvMode').value = old.mode;
         $('mvRate').value = old.rate;
       }
     }
@@ -1117,6 +1211,7 @@ const Sales = (() => {
     $('saleKind').onchange = draw;
     modal.querySelector('.content').oninput = (e) => {
       if (e.target.id === 'saleKind') return;
+      if (e.target.id === 'mvMode') $('mvAmount').value = '';
       if (e.target.id === 'mvApply') $('mvFields').hidden = !e.target.checked;
       if (e.target.id === 'retentionDate') e.target.dataset.manual = '1';
       if (e.target.id === 'saleDate') suggestRelease();
@@ -1156,7 +1251,7 @@ const Sales = (() => {
     if ($('mvApply')?.checked) {
       e.deduction = {
         reason: $('mvReason').value.trim(),
-        amount: minor('mvAmount'),
+        amount: String(deductionAmount()),
         rate: $('mvRate').value,
       };
     }
@@ -1194,6 +1289,7 @@ const Sales = (() => {
     $('saleReview').innerHTML = '';
     $('salesError').textContent = '';
     try {
+      reviewDeduction();
       const e = saleEntry(),
         previewBook = previewEvents([...events, ...Versions.batch(activeQuote, e)]),
         inv = previewBook.papers.get(e.ref);

@@ -66,12 +66,54 @@ const Addenda = (() => {
         : '');
   }
 
+  // Une aide de saisie n'altère ni l'avancement ni le poste d'origine.
+  // Réserver les reports effectués dans la situation en préparation sans
+  // ajouter de champ au dossier ni déduire un lien d'un simple libellé.
+  const sourceOf = new WeakMap();
+  function sources(base, chain, added = [], index = -1) {
+    const reserved = new Map(), list = [];
+    for (const [i, x] of added.entries()) {
+      if (i === index || !sourceOf.has(x)) continue;
+      const id = sourceOf.get(x);
+      reserved.set(id, (reserved.get(id) || 0n) - estimate(x).ht);
+    }
+    let position = 0;
+    for (const row of base.rows) {
+      if (row.note || row.deduction) continue;
+      const id = position++;
+      if (row.reduction) continue;
+      const before = chain?.lineBps?.[id] ?? chain?.progress ?? 0;
+      const net = row.net - (row.share || 0n);
+      // Arrondir le cumul avant soustraction, comme dans la situation.
+      const billed = (net * BigInt(before) + 5000n) / 10000n;
+      const held = reserved.get(id) || 0n;
+      const remaining = net - billed - held;
+      if (remaining > 0n)
+        list.push({ id, name: row.name, group: row.group, tax: row.tax, net, billed, held, remaining });
+    }
+    return list;
+  }
+  function proposal(source, percent, limit) {
+    check(source, 'Choisissez un poste du marché.');
+    const fraction = scaled(percent, 2);
+    check(fraction > 0n && fraction <= 10000n, 'Indiquez une part entre 0,01 % et 100 %.');
+    const amount = (source.remaining * fraction + 5000n) / 10000n;
+    check(amount > 0n, 'Cette part vaut moins d’un centime après arrondi.');
+    check(amount <= limit, 'Le retrait dépasse le plafond HT à ce taux. Diminuez la part à retirer.');
+    const name = 'Retrait · ' + source.name;
+    return {
+      name: name.length > 220 ? name.slice(0, 218).trimEnd() + '…' : name,
+      price: Supply.eur(amount), q: '1', unit: 'forfait', tax: source.tax,
+    };
+  }
+
   function edit({ q, chain, added, index, rate, done, cancel }) {
     const box = $('adEditor'), date = $('saleDate').value;
     const existing = chain?.extras || [];
     const old = added[index], study = Sales.supply()?.progress?.studies.get(q.ref);
     const candidates = (study?.pending || study?.prior)?.extras || [];
     const base = chain?.base || SalesBook.quotation(wasm, q);
+    const posts = sources(base, chain, added, index);
     const rates = France.exempt(q) ? ['0'] : vat.filter(t => t !== '0' || base.taxes.some(x => x.rate === t));
     const x = old || {
       ref: nextRef([...existing, ...added]), name: '', q: '1', unit: 'forfait',
@@ -89,6 +131,13 @@ const Addenda = (() => {
       '<div id="adHint" hidden><strong id="adAvailable" aria-live="polite"></strong>' +
       '<p>Indiquez une quantité et un prix positifs. À 100 %, toute la moins-value est déduite sur cette situation. ' +
       'Pour l’étaler, réduisez le cumul déduit. La situation doit rester positive et chaque base de TVA au moins nulle.</p></div>' +
+      '<div id="adCalculator" hidden><div class="adCalcRow">' +
+      '<label>Calculer depuis un poste<select id="adSource">' +
+      option('', 'Saisie libre', '') + posts.map(p => option(String(p.id),
+        [p.group, p.name, monetary(p.remaining) + ' HT restants', France.vatLabel(q, p.tax)].filter(Boolean).join(' · '), '')).join('') +
+      '</select></label>' + input('Fraction', 'Part à retirer (%)', '100', 6, numeric) +
+      button('Use', 'Reporter le montant') + '</div>' +
+      '<p id="adSourceInfo" role="status"></p><p id="adReported" hidden></p></div>' +
       '<div class="adGrid">' +
       input('Ref', 'Référence unique', x.ref, 32) +
       input('Name', 'Désignation des travaux', x.name, 220, 'placeholder="Ex. Prolongement du mur"') +
@@ -128,11 +177,58 @@ const Addenda = (() => {
       if (item.reduction) check(-estimate(item).ht <= available(item.tax),
         'La moins-value dépasse le montant restant à facturer à ce taux de TVA.');
     }
+    let sourceId = sourceOf.get(old);
+    function previewSource() {
+      const choice = posts.find(p => String(p.id) === value('Source'));
+      const info = $('adSourceInfo');
+      $('adFraction').disabled = !choice;
+      $('adUse').disabled = true;
+      if (!choice) {
+        info.textContent = posts.length
+          ? 'Le calcul utilise les cumuls de la dernière situation validée.'
+          : 'Aucun poste du marché ne présente de reste HT.';
+        return;
+      }
+      const limit = available(choice.tax);
+      const unlinked = existing.some(y => y.reduction && y.tax === choice.tax) ||
+        added.some((y, i) => i !== index && y.reduction && y.tax === choice.tax && !sourceOf.has(y));
+      let label = 'Net HT ' + monetary(choice.net) + ' · Facturé ' + monetary(choice.billed) +
+        (choice.held ? ' · Déjà reporté ' + monetary(choice.held) : '') +
+        ' · Reste ' + monetary(choice.remaining) + ' · Plafond ' + monetary(limit) + '. ';
+      if (unlinked) label += 'D’autres retraits existent à ce taux. Vérifiez que le poste n’a pas déjà été déduit. ';
+      try {
+        const proposed = proposal(choice, value('Fraction'), limit);
+        info.textContent = label + 'Retrait proposé de ' + monetary(scaled(proposed.price, 2)) + ' HT.';
+        $('adUse').disabled = false;
+        return { choice, proposed };
+      } catch (e) { info.textContent = label + e.message; }
+    }
+    $('adUse').onclick = () => {
+      const result = previewSource();
+      if (!result || value('Kind') !== 'reduction') return;
+      const { choice, proposed } = result;
+      $('adName').value = proposed.name;
+      $('adQty').value = proposed.q;
+      $('adUnit').value = proposed.unit;
+      $('adPrice').value = proposed.price;
+      $('adTax').value = proposed.tax;
+      $('adProof').value = $('adApproved').value = '';
+      sourceId = choice.id;
+      const full = scaled(proposed.price, 2) === choice.remaining;
+      $('adReported').hidden = false;
+      $('adReported').textContent = 'Montant fixe reporté. Aucun lien au poste ne sera enregistré. ' +
+        (full ? 'Pour un retrait complet, vérifiez ensemble les cumuls du poste et de la moins-value. ' +
+          'À 100 % sur les deux lignes, prévoyez aussi des travaux facturables sur la période.' :
+          'Vérifiez les cumuls de travaux et la part de la moins-value à déduire sur cette période.');
+      render();
+    };
     function render() {
       error('');
       const item = read(), minus = !!item.reduction;
       box.classList.toggle('adMinus', minus);
       $('adHint').hidden = !minus;
+      $('adCalculator').hidden = !minus;
+      if (minus) previewSource();
       $('adRateLabel').textContent = minus ? 'Cumul déduit (%)' : 'Cumul réalisé (%)';
       $('adName').placeholder = minus ? 'Ex. Suppression du portillon' : 'Ex. Prolongement du mur';
       if ($('adStudy')) $('adStudy').closest('label').hidden = minus;
@@ -160,7 +256,13 @@ const Addenda = (() => {
       $('adProof').value = $('adApproved').value = '';
       render();
     };
-    box.oninput = render;
+    box.oninput = e => {
+      if (['adKind','adTax','adUnit','adPrice','adQty','adStudy'].includes(e.target.id)) {
+        sourceId = undefined;
+        $('adReported').hidden = true;
+      }
+      render();
+    };
     if ($('adStudy')) $('adStudy').onchange = () => {
       const source = candidates[value('Study')];
       $('adName').value = source?.name || '';
@@ -193,11 +295,12 @@ const Addenda = (() => {
         checkLimit(item);
         next[index] = item;
         const market = SalesBook.amend(wasm, q, chain, next, $('saleDate').value);
+        if (item.reduction && sourceId != null) sourceOf.set(item, sourceId);
         done(next, market, Number(bps));
       } catch (e) { error(e.message); }
     };
     render();
     $('adName').focus();
   }
-  return { edit, recap, sheet };
+  return { edit, recap, sheet, sources, proposal };
 })();

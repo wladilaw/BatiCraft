@@ -43,3 +43,11 @@
   #adEditor { padding:10px }
   .adBar { align-items:stretch }
 }
+#adCalculator { margin:0 0 12px; padding:10px 12px; border:1px solid #c5dcd5; background:#fff; border-radius:5px }
+.adCalcRow { display:grid; grid-template-columns:minmax(0,1fr) 120px auto; align-items:end; gap:8px }
+#adCalculator p { margin:6px 0 0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+#adCalculator #adReported { color:#15563e; font-weight:550 }
+@media (max-width:680px) {
+  .adCalcRow { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .adCalcRow label:first-child { grid-column:1/-1 }
+}

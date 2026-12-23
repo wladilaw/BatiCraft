@@ -115,10 +115,21 @@
 }
 #mvApply { width: 16px; height: 16px; margin: 0; accent-color: #087352 }
 #mvFields p { font-size: 12px; color: #465e64; margin: 0; line-height: 1.5 }
-#mvFields .saleFields { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, 1.35fr) }
+#mvFields .saleFields { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.3fr) repeat(2, minmax(0, 1fr)) }
+#mvFields .mvHelp { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin:4px 0 10px }
+#mvCap { font-size:12px; color:#145544; font-weight:600 }
+#mvCompare { font-size:12px; color:#754315 }
+#mvCompare .error, #saleDeduction #mvExcess { color:#983a26; margin:6px 0 }
+#mvFields .mvFigures { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 22px; background:white;
+  padding:10px; border:1px solid #dfeae6; border-radius:6px; color:#233b43; margin-bottom:8px }
+#mvFields .pair { flex-wrap:wrap; gap:4px }
+#mvNear { height:auto; white-space:normal; margin-bottom:8px }
 @media (max-width: 760px) {
   #mvFields .saleFields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) }
-  #mvFields label:first-child { grid-column: 1/-1 }
+  #mvFields .mvFigures { grid-template-columns: 1fr }
+}
+@media (max-width: 470px) {
+  #mvFields .saleFields { grid-template-columns: 1fr }
 }
 .mvMinus { color: #075b3c; min-width: 0; overflow-wrap: anywhere }
 .mvMinus b { white-space: nowrap }

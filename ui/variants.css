@@ -48,3 +48,15 @@
   .varPage .btn {white-space:normal}
 }
 @media(max-width:480px){.varCols {grid-template-columns:1fr}#variants {padding:10px}}
+/* MV-001 · Aide à la saisie et comparaison avant validation. */
+.varHelp {color:#48635e;font-size:13px}
+#varForm .varCalc:has(.varImpact) {display:block;overflow-x:auto}
+.varImpact {border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;margin-top:7px}
+.varImpact :is(th,td) {padding:5px 0 5px 8px;text-align:right;white-space:nowrap;color:inherit;background:none}
+.varImpact th:first-child {text-align:left;padding-left:0;white-space:normal}
+.varImpact tbody th {font-weight:500}
+.varImpact tbody tr:last-child :is(th,td) {border-top:1px solid #aacfc0;font-weight:700}
+@media(max-width:480px){
+  #varForm .varCalc:has(.varImpact) {padding:10px;font-size:12px}
+  .varImpact :is(th,td){padding-left:4px}
+}
