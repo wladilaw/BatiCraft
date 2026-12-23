@@ -42,7 +42,7 @@ def check_purchases(browser, url, errors, requests):
         assert '327,60€' in compact('#buyDetail')
         assert 'BL-201' in loc('#buyDetail').inner_text()
         fit()
-        page.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'atelier.png')
+        page.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'achats.png')
         click('buyPrepare', '#buyDetail')
         with page.expect_download() as downloaded:
             click('buyJson')

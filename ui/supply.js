@@ -64,6 +64,8 @@ const Supply = (() => {
     );
   };
   const types = {
+    cabProfile: 'name email folder accounts',
+    cabReview: 'side source state memo tax file',
     siteLink: 'source site',
     approval: 'source code method proof snapshot',
     field: 'source task content photo audience',
@@ -118,6 +120,7 @@ const Supply = (() => {
       progress = typeof Progress === 'undefined' ? null : Progress.create(),
       maintenance = typeof Service === 'undefined' ? null : Service.create(),
       contacts = new Map(),
+      cabinet = { profile: null, reviews: new Map() },
       sources = new Set();
     function location(site, idx, required = false) {
       check(
@@ -248,6 +251,11 @@ const Supply = (() => {
     const supplierDeliveries = new Map();
     for (const [i, e] of log.entries()) {
       if (e.op === 'void') continue;
+      if (e.op === 'cabReview' || e.op === 'cabProfile') {
+        check(typeof Practice !== 'undefined', 'Module comptable absent.');
+        Practice.apply(cabinet, e, ledger, bills);
+        continue;
+      }
       if (e.op === 'delivery') {
         check(deliveries, 'Module de livraison indisponible.');
         Fulfilment.apply(deliveries, e, rows, ledger, i >= existing && !restoring);
@@ -582,6 +590,7 @@ const Supply = (() => {
       if (state) for (const ref of state.sources) sources.add(ref);
     return {
       log,
+      cabinet,
       vendors,
       items,
       orders,

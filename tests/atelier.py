@@ -27,6 +27,8 @@ from presentation import check_paperwork
 from ajustement import check_adjust
 from etats import check_reports
 from terrain import check_field
+from cabinet import check_cabinet
+from rapprochement import check_reconcile
 
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
@@ -58,7 +60,7 @@ def check_dashboard(browser, errors, requests):
         assert loc('#side [aria-current=page]').count() == 1
         assert '126500,00€' in ''.join(loc('.hubMetrics').inner_text().split())
         assert not page.evaluate('localStorage.length')
-        page.screenshot(path=TARGET / 'atelier.png', full_page=True)
+        page.screenshot(path=TARGET / 'tableau-de-bord.png', full_page=True)
         for width in (1024, 720, 390, 320, 1440):
             page.set_viewport_size({'width': width, 'height': 1000})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
@@ -105,7 +107,7 @@ def check(browser):
     requests = []
     # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
     failures = []
-    for scenario in (check_journals, check_measures, check_einvoice, check_folders,
+    for scenario in (check_cabinet, check_reconcile, check_journals, check_measures, check_einvoice, check_folders,
                      check_service, check_sections, check_progress, check_delivery,
                      check_paperwork, check_adjust, check_reports, check_field):
         try:

@@ -219,9 +219,14 @@ const Sales = (() => {
     if (candidate.approvals.size) Paperwork.dates(candidate, book);
     checkClosed(candidate);
     supply = candidate;
+    if (changes.some((e) => e.op === 'cabReview' && e.file?.data) &&
+        new Blob([serialize()]).size > 30000000) {
+      supply = previous;
+      throw Error('Avec ce justificatif, la sauvegarde dépasserait 30 Mo. Choisissez un fichier plus léger.');
+    }
     if (!storeDoc()) {
       supply = previous;
-      throw Error('Aucun achat enregistré. Vérifiez le stockage disponible et les autres onglets.');
+      throw Error('Aucune opération enregistrée. Vérifiez le stockage disponible et les autres onglets.');
     }
     if (locked()) {
       past = [];
@@ -673,6 +678,7 @@ const Sales = (() => {
         'service',
         'customers',
         'analysis',
+        'cabinet',
         'purchases',
         'stock',
         'supplies',
@@ -1389,6 +1395,7 @@ const Sales = (() => {
       action('invoices', 'Liste des factures', '', 'btn', 'folder') +
       action('sourceQuote', 'Devis ' + q.ref, ref) +
       action('frCheck', 'Contrôle France', ref) +
+      action('cabSale', 'Comptabilité', ref, 'btn', 'book') +
       (['invoice', 'progress'].includes(inv.kind)
         ? action('einvoice', 'Dépôt simulé', ref, 'btn', 'upload')
         : '') +
