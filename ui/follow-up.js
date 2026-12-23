@@ -78,13 +78,21 @@ const FollowUp = (() => {
     const recent = rows.findLast((e) => e.data.action !== 'note')?.data.action;
     let state = 'Brouillon',
       group = 'draft';
-    if (c?.final) {
+    const correction = q.corrects && book.papers.get(q.corrects.invoice);
+    const tracked = q.tracking?.last || q.tracking?.sent || '';
+    if (book.successors?.has(q.ref)) {
+      state = 'Remplacé';
+      group = 'old';
+    } else if (correction && !correction.canceled) {
+      state = 'Correction en cours';
+      group = 'ongoing';
+    } else if (c?.final) {
       state = 'Facturé';
       group = 'billed';
     } else if (c?.progress) {
       state = 'Situation ' + String(c.progress / 100).replace('.', ',') + ' %';
       group = 'ongoing';
-    } else if (c?.advances.some((a) => !a.voided)) {
+    } else if (book.advancesOf?.(q.ref).length || c?.advances.some((a) => !a.voided)) {
       state = 'Acompte reçu';
       group = 'ongoing';
     } else if (supply.approvals.has(q.ref)) {
@@ -93,21 +101,26 @@ const FollowUp = (() => {
     } else if (supply.deliveries?.sources.has(q.ref)) {
       state = 'En commande';
       group = 'ongoing';
-    } else if (declined(rows)) {
+    } else if (q.tracking?.refused || declined(rows)) {
       state = 'Refusé';
       group = 'declined';
+    } else if (tracked && (!last || tracked > last.date || !recent)) {
+      state = q.tracking.count ? 'Relancé' : 'Envoyé';
+      group = 'waiting';
     } else if (recent && recent !== 'reopen') {
       state = recent === 'sent' ? 'Envoyé' : recent === 'remind' ? 'Relancé' : 'En discussion';
       group = 'waiting';
     }
     const active = ['draft', 'waiting'].includes(group);
-    const next = active ? last?.data.next || '' : '';
+    // Une date choisie dans Échanges prime sur le rappel automatique du dernier envoi.
+    const suggested = tracked && (!last || tracked > last.date) ? addDays(tracked, 10) : '';
+    const next = active ? suggested || last?.data.next || '' : '';
     return { state, group, active, next, ready: !!next && next <= today, rows };
   }
   function invoiceState(inv, book = Sales.snapshot(), supply = Sales.supply(), today = day(), creditParties) {
-    const open = ['invoice', 'progress'].includes(inv.kind) && inv.balance > 0n;
+    const open = !inv.canceled && ['invoice', 'progress'].includes(inv.kind) && inv.balance > 0n;
     const rows = history('invoice', inv.ref, supply);
-    const overdue = inv.dues.filter((d) => d.balance > 0n && !d.pending && d.date < today);
+    const overdue = !open ? [] : inv.dues.filter((d) => d.balance > 0n && !d.pending && d.date < today);
     const amount = sum(overdue, (d) => d.balance);
     const credit =
       open &&
@@ -120,7 +133,7 @@ const FollowUp = (() => {
     const active = open && !hold && !credit;
     const next = open && !hold ? rows.at(-1)?.data.next || '' : '';
     const ready = active && (next ? next <= today : amount > 0n);
-    const state = !open
+    const state = inv.canceled ? 'Annulée' : !open
       ? inv.kind === 'credit'
         ? 'Avoir'
         : inv.kind === 'reversal'
@@ -143,12 +156,13 @@ const FollowUp = (() => {
     const x = rows.at(-1).data;
     if (kind === 'invoice') {
       const inv = Sales.snapshot().papers.get(ref);
-      if (!inv?.balance) return '';
+      if (!inv?.balance || inv.canceled) return '';
       if (paused(rows)) return '<small class="fuHint">Relances suspendues</small>';
     }
     return x.next ? '<small class="fuHint">Rappel le ' + dateText(x.next) + '</small>' : '';
   }
   function draft(q, inv, s, mode) {
+    check(!inv?.canceled && !inv?.voided && s.group !== 'old', 'Cette pièce est annulée ou remplacée.');
     const ref = inv?.ref || q.ref;
     const name = inv ? inv.label : 'Devis';
     const greeting = 'Bonjour,\n\n',
@@ -253,6 +267,8 @@ const FollowUp = (() => {
     const list = choices[kind].filter((k) => {
       if (k === 'note') return true;
       if (!available) return false;
+      if (!inv && q.tracking?.refused) return false;
+      if (!inv && k === 'decline' && q.tracking?.sent) return false;
       if (held) return k === 'reopen' || k === 'resume';
       if (['reopen', 'resume'].includes(k)) return false;
       return k !== 'remind' || canRemind;
@@ -265,7 +281,7 @@ const FollowUp = (() => {
     const pieces = inv ? [] : [...book.papers.values()].filter((i) => i.quote.ref === ref);
     const links = inv
       ? button('followQuote', 'Devis ' + q.ref, q.ref)
-      : pieces.map((i) => button('followInvoice', i.ref, i.ref)).join('');
+      : button('quoteFollow', 'Statut du devis', q.ref) + pieces.map((i) => button('followInvoice', i.ref, i.ref)).join('');
     show(
       'Suivi · ' + (inv?.label || 'Devis') + ' ' + ref,
       '<div class="fuWrap"><div class="fuClient"><div><b>' +
@@ -395,7 +411,7 @@ const FollowUp = (() => {
       if (inv.kind === 'credit' && inv.balance > 0n) credits.add(inv.party);
     for (const q of docs) {
       const s = quoteState(q, book, supply, today);
-      if (!s.rows.length) continue;
+      if (!s.rows.length && !q.tracking?.sent && !q.tracking?.refused) continue;
       lines.push({ ...s, kind: 'quote', ref: q.ref, q, amount: null, when: s.next });
     }
     for (const inv of book.papers.values()) {

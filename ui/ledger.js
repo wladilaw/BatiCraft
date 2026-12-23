@@ -265,8 +265,35 @@ const SalesBook = (() => {
     }
     return state.returns;
   }
+  // FAC-018. Relier chaque reprise à la dernière facture portant ce numéro. La
+  // facture reprise n’est plus rejouée : son devis a pu changer depuis.
+  function findWithdrawn(events) {
+    const found = new Map();
+    events.forEach((e, i) => {
+      if (e?.op !== 'withdraw') return;
+      let at = i - 1;
+      while (at >= 0 && (events[at]?.ref !== e.source || found.has(at))) at--;
+      check(
+        ['invoice', 'progress'].includes(events[at]?.op),
+        'La facture à reprendre est introuvable dans le journal.',
+      );
+      found.set(at, i);
+    });
+    return found;
+  }
   function replay(w, docs, events, purchases = []) {
     check(Array.isArray(events) && events.length <= 10000, 'Journal illisible ou trop volumineux.');
+    const withdrawn = findWithdrawn(events),
+      dropped = [],
+      onHold = new Map(),
+      versions = new Map(),
+      successors = new Map(),
+      carried = new Map();
+    // Première version d’un devis remplacé, à laquelle restent liés chantier et suivi.
+    const root = (ref) => {
+      while (versions.has(ref)) ref = versions.get(ref).source;
+      return ref;
+    };
     const quotes = new Map(docs.map((q) => [q.ref, q])),
       papers = new Map(),
       receipts = new Map(),
@@ -303,7 +330,7 @@ const SalesBook = (() => {
         }
       receipts.set(e.ref, { ...e, party, amount, parts, cashIssue, bank: '', voided: '' });
     };
-    for (const e of events) {
+    for (const [index, e] of events.entries()) {
       check(
         e && typeof e === 'object' && !Array.isArray(e) && code(e.ref) && !refs.has(e.ref),
         'Référence absente, invalide ou déjà utilisée.',
@@ -341,6 +368,80 @@ const SalesBook = (() => {
         );
       }
       refs.add(e.ref);
+      if (withdrawn.has(index)) {
+        // Deux situations peuvent être reprises successivement, de la dernière
+        // à la première. Le rejeu les rencontre d’abord en ordre d’émission.
+        const stack = onHold.get(e.quote) || [];
+        const prior = events[stack.at(-1)];
+        check(!prior || (prior.op === 'progress' && e.op === 'progress' &&
+          prior.bps < e.bps && prior.date <= e.date),
+          'Reprenez d’abord la dernière facture de ce devis.');
+        stack.push(index);
+        onHold.set(e.quote, stack);
+        continue;
+      }
+      if (e.op === 'withdraw') {
+        const stack = onHold.get(e.quote);
+        const at = stack?.at(-1),
+          src = events[at];
+        check(
+          withdrawn.get(at) === index && e.issued === src.date && e.date >= src.date,
+          'La facture reprise ne correspond pas à ce devis ou à cette date.',
+        );
+        check(note(e.reason) && e.reason.trim(), 'Précisez le motif de la correction.');
+        check(typeof e.client === 'string' && e.client.length <= 140, 'Client de la facture reprise invalide.');
+        dropped.push({ ...e, amount: cents(e.gross) });
+        stack.pop();
+        if (!stack.length) onHold.delete(e.quote);
+        // Le numéro n’a pas quitté l’entreprise. Il resservira si aucune pièce ne l’a suivi.
+        const followed = events.some(
+          (x, i) => i > at && i < index && (withdrawn.get(i) ?? Infinity) > index && Object.hasOwn(labels, x.op),
+        );
+        if (!followed) refs.delete(e.source);
+        continue;
+      }
+      if (e.op === 'dispatch') {
+        // ENV-001. Trace d’un envoi ou d’une relance. Une facture partie ne se reprend plus.
+        const paper = papers.get(e.source);
+        const last = paper?.sent?.at(-1)?.date || paper?.date;
+        check(
+          paper && !paper.voided && !paper.canceled && e.date >= last && note(e.to),
+          'Envoi à rattacher à une pièce existante, à sa date ou après.',
+        );
+        (paper.sent ??= []).push({ ref: e.ref, date: e.date, to: e.to });
+        continue;
+      }
+      if (e.op === 'version') {
+        const old = chains.get(e.source);
+        check(
+          quotes.has(e.source) && quotes.has(e.quote) && root(e.source) !== root(e.quote),
+          'Version de devis introuvable.',
+        );
+        check(
+          !chains.has(e.quote) && !versions.has(e.quote) && !successors.has(e.quote) &&
+            !successors.has(e.source) && !onHold.has(e.source),
+          'Ce devis est déjà facturé ou remplacé.',
+        );
+        check(
+          !old || (!old.final && !old.progress && e.date >= old.last),
+          'Ce devis est déjà facturé. Corrigez d’abord sa facture.',
+        );
+        const previous = versions.get(e.source);
+        check(!previous || e.date >= previous.date, 'Cette version précède la version précédente du devis.');
+        versions.set(e.quote, { ref: e.ref, source: e.source, date: e.date });
+        successors.set(e.source, e.quote);
+        // L’acompte encaissé change de devis avec sa ventilation d’origine.
+        const kept = carried.get(e.source);
+        const advances = old ? old.advances.filter((a) => !a.voided) : kept?.advances || [];
+        if (old) {
+          old.advances = old.advances.filter((a) => a.voided);
+          old.last = e.date;
+        }
+        carried.delete(e.source);
+        if (advances.length)
+          carried.set(e.quote, { party: (old || kept).party, advances, last: e.date });
+        continue;
+      }
       if (e.op === 'reception') {
         const target = papers.get(e.source);
         const d = target?.dues.find((d) => d.retained);
@@ -488,6 +589,11 @@ const SalesBook = (() => {
         'Vérifiez le code tiers et le type de pièce.',
       );
       const q = quotes.get(e.quote);
+      check(!onHold.has(e.quote), 'Reprenez d’abord la dernière facture de ce devis.');
+      check(
+        e.op === 'credit' || !successors.has(e.quote),
+        'Ce devis est remplacé par ' + successors.get(e.quote) + '.',
+      );
       check(
         q && isDate(q.date) && q.date <= e.date,
         'La pièce doit être datée au plus tôt le jour du devis.',
@@ -512,16 +618,24 @@ const SalesBook = (() => {
       company = q.business.trim();
       let chain = chains.get(q.ref);
       if (!chain) {
+        const kept = carried.get(q.ref);
+        check(
+          !kept || kept.party === e.party,
+          'L’acompte repris appartient à un autre tiers. Gardez le même client.',
+        );
         chain = {
           quote: q,
           party: e.party,
           base: quotation(w, q),
-          advances: [],
+          advances: kept?.advances || [],
           progress: 0,
-          last: q.date,
+          // Même sans acompte, une facture de remplacement ne peut pas
+          // précéder l’avoir et le changement de version qui la rendent possible.
+          last: versions.get(q.ref)?.date > q.date ? versions.get(q.ref).date : q.date,
           final: false,
         };
         chains.set(q.ref, chain);
+        carried.delete(q.ref);
       }
       check(chain.party === e.party, 'Le code tiers doit rester identique sur le même devis.');
       const owner = accounts.get(e.party);
@@ -585,12 +699,27 @@ const SalesBook = (() => {
           inv.returnRef = e.returnRef;
           linked.add(q.ref);
         }
-        inv.taxes = splitTaxes(
-          w,
-          src.taxes,
-          src.deposit + src.credited,
-          src.deposit + src.credited + n,
-        );
+        if (Object.hasOwn(e, 'full')) {
+          // FAC-019. Annulation complète d’une facture directe. L’acompte déduit
+          // redevient disponible et le devis retrouve son état d’avant facture.
+          check(
+            e.full === true && src.kind === 'invoice' && !src.credited && !inv.returnRef &&
+              n === src.due && e.date >= chain.last,
+            'Seule une facture directe sans avoir peut être annulée en totalité.',
+          );
+          inv.full = true;
+          inv.taxes = src.taxes;
+          inv.deposit = src.deposit;
+          inv.advances = src.advances;
+          src.canceled = inv.ref;
+          Object.assign(chain, { final: false, progress: 0, last: e.date });
+        } else
+          inv.taxes = splitTaxes(
+            w,
+            src.taxes,
+            src.deposit + src.credited,
+            src.deposit + src.credited + n,
+          );
         src.credited += n;
       } else {
         check(
@@ -615,7 +744,6 @@ const SalesBook = (() => {
           check(
             !chain.progress &&
               src?.kind === 'deposit' &&
-              src.quote === q &&
               !src.voided &&
               !r.bank &&
               active.at(-1) === src,
@@ -649,6 +777,16 @@ const SalesBook = (() => {
             inv.percent = String(to / 100).replace('.', ',');
             inv.previous = String(chain.progress / 100).replace('.', ',');
           } else check(!chain.progress, 'Poursuivez la chaîne de situations jusqu’à 100 %.');
+          if (Object.hasOwn(e, 'replaces')) {
+            const old = papers.get(e.replaces);
+            check(
+              e.op === 'invoice' && old?.canceled && !old.replacedBy &&
+                root(old.quote.ref) === root(q.ref),
+              'La facture remplacée doit être annulée et venir de ce devis ou de sa version précédente.',
+            );
+            inv.replaces = { ref: old.ref, date: old.date, credit: old.canceled };
+            old.replacedBy = inv.ref;
+          }
           if (Object.hasOwn(e, 'deduction')) {
             const amount = checkDeduction(e.deduction);
             inv.deduction = { ...e.deduction, amount };
@@ -764,6 +902,10 @@ const SalesBook = (() => {
     for (const inv of papers.values()) {
       if (inv.kind !== 'credit') continue;
       const room = creditRoom.get(inv.source);
+      if (inv.full) {
+        if (room) room.ht = room.vat = 0n;
+        continue;
+      }
       if (inv.returnRef) {
         const slip = returns.get(inv.returnRef);
         check(
@@ -798,6 +940,19 @@ const SalesBook = (() => {
       if (inv.returnRef)
         residuals.set(inv.source, { rate: inv.taxes[0].rate, ...room, ttc: room.ht + room.vat });
     }
+    check(!onHold.size, 'Une facture reprise n’a pas retrouvé son devis.');
+    // Acomptes encore disponibles, et devis qui les porte aujourd’hui.
+    const advancesOf = (ref) => {
+      const chain = chains.get(ref);
+      return chain?.final || chain?.progress
+        ? []
+        : (chain || carried.get(ref))?.advances.filter((a) => !a.voided) || [];
+    };
+    const holder = (paper) => {
+      let ref = paper.quote.ref;
+      while (successors.has(ref)) ref = successors.get(ref);
+      return ref;
+    };
     for (const inv of papers.values())
       if (inv.dues.length) {
         inv.paid = sum(inv.dues, (d) => d.amount - d.balance);
@@ -818,6 +973,13 @@ const SalesBook = (() => {
       remittances,
       company,
       creditRoom,
+      dropped,
+      versions,
+      successors,
+      carried,
+      root,
+      advancesOf,
+      holder,
     };
   }
   return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, allocate, quotation };

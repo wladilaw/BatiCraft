@@ -355,8 +355,14 @@ const Sites = (() => {
     const labour = sum(shifts, labourCost);
     const supplies = Sales.supply().costs.get(site.ref) || [];
     const book = Sales.snapshot();
-    const chain = book.chains.get(site.ref);
-    const papers = [...book.papers.values()].filter((i) => i.quote.ref === site.ref).reverse();
+    // Un devis remplacé laisse sa place : on facture toujours sa dernière version.
+    let latest = q;
+    while (book.successors?.has(latest.ref))
+      latest = docs.find((d) => d.ref === book.successors.get(latest.ref));
+    const chain = book.chains.get(latest.ref);
+    const papers = [...book.papers.values()]
+      .filter((i) => book.root(i.quote.ref) === site.ref)
+      .reverse();
     const running = site.status === 'active';
     const extra = cost > budget ? ' siteOver' : '';
     $('sales').innerHTML =
@@ -470,7 +476,7 @@ const Sites = (() => {
           : chain?.progress
             ? 'Situation suivante'
             : 'Transférer le devis',
-        docs.indexOf(q),
+        docs.indexOf(latest),
         'file',
       ) +
       '</div>' +

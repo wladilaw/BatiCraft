@@ -190,6 +190,12 @@ const demo = () => ({
     group('Revêtement de sol', [line(7, '32'), line(8, '22', '0', true)]),
   ],
 });
+// Coordonnées du client, facultatives. Seule l’adresse est imprimée.
+const clientKeys = ['clientAddress', 'clientEmail', 'clientPhone'];
+const validMail = (s) => !s || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
+function dropEmpty(q) {
+  for (const k of clientKeys) if (!q[k]) delete q[k];
+}
 function valid(d) {
   const text = (x, n = 140) => typeof x === 'string' && x.length <= n;
   return (
@@ -201,8 +207,16 @@ function valid(d) {
     /^\d{4}-\d\d-\d\d$/.test(d.date) &&
     Number.isFinite(Date.parse(d.date)) &&
     new Date(d.date).toISOString().slice(0, 10) === d.date &&
-    ['terms', 'validity', 'clientAddress'].every((k) => d[k] === undefined || text(d[k])) &&
+    ['terms', 'validity', 'clientAddress', 'clientEmail', 'clientPhone'].every(
+      (k) => d[k] === undefined || text(d[k]),
+    ) &&
+    (typeof Quotes === 'undefined' || Quotes.valid(d.tracking)) &&
     France.valid(d.france) &&
+    (!Object.hasOwn(d, 'corrects') ||
+      (d.corrects &&
+        text(d.corrects.invoice, 32) &&
+        text(d.corrects.reason) &&
+        Object.keys(d.corrects).length === 2)) &&
     (!Object.hasOwn(d,'letterhead') || Letterhead.valid(d.letterhead, d.business)) &&
     (!Object.hasOwn(d, 'printHeading') || text(d.printHeading)) &&
     text(d.notes, 1600) &&
@@ -302,7 +316,12 @@ function remember(recheck = true) {
   editing = false;
 }
 function linkedChange(patch) {
-  if (patch.ref !== doc.ref && Sales.supply().advanceRefs?.has(doc.ref)) return true;
+  const book = Sales.snapshot();
+  if (patch.ref !== doc.ref && (Sales.supply().advanceRefs?.has(doc.ref) ||
+      book.versions.has(doc.ref) || book.successors.has(doc.ref) || doc.corrects)) return true;
+  if (book.advancesOf(doc.ref).length &&
+      ['client', 'business', 'clientAddress'].some(k => (patch[k] || '') !== (doc[k] || '')))
+    return true;
   if (Sales.supply().touches?.has('quote:' + doc.ref) &&
       ['date', 'ref', 'client', 'business', 'clientAddress'].some(k => (patch[k] || '') !== (doc[k] || '')))
     return true;
@@ -387,11 +406,14 @@ function headerForm() {
     field('subject', 'Intitulé du chantier', doc.title, 'text', true, 'required') +
     field('customer', 'Client', doc.client) +
     field('postal', 'Adresse du client', doc.clientAddress || '') +
+    field('mail', 'E-mail du client', doc.clientEmail || '', 'email') +
+    field('tel', 'Téléphone du client', doc.clientPhone || '', 'tel') +
     field('address', 'Lieu des travaux', doc.site) +
     field('firm', 'Entreprise', doc.business) +
     field('validity', 'Durée de validité', doc.validity || '') +
     field('terms', 'Conditions de règlement', doc.terms || '', 'text', true) +
     '</div><div class="topline"><button class="btn primary" type="submit">Appliquer et ouvrir les lignes</button><span class="error" id="headerror"></span></div></form>';
+  Quotes.assist({ client: 'f-customer', address: 'f-postal', email: 'f-mail', phone: 'f-tel' });
   $('headerForm').onsubmit = (e) => {
     e.preventDefault();
     if (commitHeader()) changeView('lines');
@@ -418,15 +440,21 @@ function commitHeader() {
     'subject',
     'customer',
     'postal',
+    'mail',
+    'tel',
     'address',
     'firm',
     'validity',
     'terms',
   ].map((k) => $('f-' + k).value.trim());
-  const keys = ['ref', 'date', 'title', 'client', 'clientAddress', 'site', 'business', 'validity', 'terms'];
+  const keys = ['ref', 'date', 'title', 'client', ...clientKeys, 'site', 'business', 'validity', 'terms'];
   const patch = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
   if (linkedChange(patch)) {
     $('headerror').textContent = linkedMessage;
+    return false;
+  }
+  if (!validMail(patch.clientEmail)) {
+    $('headerror').textContent = 'Vérifiez l’adresse e-mail du client.';
     return false;
   }
   if (!valid(changedHeader(doc, patch)) || docs.some((d) => d !== doc && d.ref === patch.ref)) {
@@ -438,7 +466,7 @@ function commitHeader() {
     adoptPaper(doc, patch.business);
     France.updateHeader(doc, patch);
     Object.assign(doc, patch);
-    if (!doc.clientAddress) delete doc.clientAddress;
+    dropEmpty(doc);
     render();
   } else storeDoc();
   return true;
@@ -647,34 +675,23 @@ function markSelection() {
     .querySelector('.line[data-a="' + active[0] + '"][data-b="' + active[1] + '"]')
     ?.classList.add('selected');
 }
-function calculate() {
+// Chiffrage complet d’un devis, sans toucher à l’écran. L’impression d’un autre
+// devis que celui affiché emprunte exactement le même calcul.
+function priced(quote) {
   wasm.reset();
   let issue = '',
     anyOptions = false,
     priceRows = [];
-  doc.groups.forEach((g, a) => {
+  quote.groups.forEach((g, a) => {
     priceRows[a] = [];
     g.rows.forEach((r, b) => {
       const q = scaled(r.q, 3),
         p = scaled(r.price, 2),
         disc = scaled(r.disc, 2),
-        tax = scaled(France.tax(doc, r), 2),
+        tax = scaled(France.tax(quote, r), 2),
         opt = g.option || r.option;
       anyOptions ||= opt;
       const net = wasm.add(q, p, disc, tax, Number(opt));
-      const el = $('amount' + a + '-' + b);
-      if (el) {
-        el.textContent = net < 0n ? '—' : amt(net);
-        for (const [k, v] of Object.entries({
-          q: q <= 0n,
-          price: p < 0n,
-          disc: disc < 0n || disc > 10000n,
-        })) {
-          el.parentElement
-            .querySelector('[data-field=' + k + ']')
-            .setAttribute('aria-invalid', String(v));
-        }
-      }
       if (net < 0n) {
         issue ||=
           'Ligne 1.' +
@@ -688,7 +705,7 @@ function calculate() {
     });
   });
   let deducted = 0n;
-  for (const x of doc.deductions || []) {
+  for (const x of quote.deductions || []) {
     const n = BigInt(x.amount);
     if (wasm.deduct(n, scaled(x.rate, 2)) !== 0n)
       issue ||= 'La moins-value « '+x.reason+' » dépasse le HT retenu au même taux. Ouvrez Options et moins-values pour la corriger.';
@@ -703,19 +720,40 @@ function calculate() {
     ? '<p class="error">' + esc(issue) + '</p>'
     : (deducted ? pair('Avant déductions HT', totals[0][0]+deducted) + pair('Moins-values HT', -deducted, 'varMinus') : '') +
       pair('Total HT', totals[0][0]) +
-      (France.exempt(doc)
-        ? '<span>' + esc(France.vatLabel(doc, '')) + '</span>'
+      (France.exempt(quote)
+        ? '<span>' + esc(France.vatLabel(quote, '')) + '</span>'
         : pair('TVA', totals[0][1])) +
-      pair(France.exempt(doc) ? 'Total à payer' : 'Total TTC', totals[0][2], 'grand') +
+      pair(France.exempt(quote) ? 'Total à payer' : 'Total TTC', totals[0][2], 'grand') +
       (anyOptions
         ? pair(
-            France.exempt(doc) ? 'Options hors total' : 'Options hors total TTC',
+            France.exempt(quote) ? 'Options hors total' : 'Options hors total TTC',
             totals[1][2],
             'extra',
           )
         : '');
-  $('summary').innerHTML = html;
-  lastResult = { issue, html, priceRows, totals, deducted };
+  return { issue, html, priceRows, totals, deducted };
+}
+function calculate() {
+  lastResult = priced(doc);
+  doc.groups.forEach((g, a) =>
+    g.rows.forEach((r, b) => {
+      const el = $('amount' + a + '-' + b);
+      if (!el) return;
+      const net = lastResult.priceRows[a][b],
+        disc = scaled(r.disc, 2);
+      el.textContent = net < 0n ? '—' : amt(net);
+      for (const [k, v] of Object.entries({
+        q: scaled(r.q, 3) <= 0n,
+        price: scaled(r.price, 2) < 0n,
+        disc: disc < 0n || disc > 10000n,
+      })) {
+        el.parentElement
+          .querySelector('[data-field=' + k + ']')
+          .setAttribute('aria-invalid', String(v));
+      }
+    }),
+  );
+  $('summary').innerHTML = lastResult.html;
   Variants.inline(doc);
   summaryCosts();
 }
@@ -1069,6 +1107,8 @@ function info(newDoc) {
       field('date', 'Date', x.date, 'date', false, 'required') +
       field('client', 'Client', x.client) +
       field('clientAddress', 'Adresse du client', x.clientAddress || '') +
+      field('clientEmail', 'E-mail du client', x.clientEmail || '', 'email') +
+      field('clientPhone', 'Téléphone du client', x.clientPhone || '', 'tel') +
       field('site', 'Lieu des travaux', x.site) +
       field('business', 'Votre entreprise', x.business, 'text', true) +
       '<p id="formError" class="full error"></p></form>',
@@ -1078,9 +1118,11 @@ function info(newDoc) {
   $('form').onsubmit = (e) => {
     e.preventDefault();
     let data = {};
-    for (const name of ['title', 'ref', 'date', 'client', 'clientAddress', 'site', 'business'])
+    for (const name of ['title', 'ref', 'date', 'client', ...clientKeys, 'site', 'business'])
       data[name] = $('f-' + name).value.trim();
-    if (newDoc && !data.clientAddress) delete data.clientAddress;
+    if (!validMail(data.clientEmail))
+      return ($('formError').textContent = 'Vérifiez l’adresse e-mail du client.');
+    if (newDoc) dropEmpty(data);
     if (!data.title || !data.ref || !valid(changedHeader(x, data)))
       return ($('formError').textContent = 'Vérifiez le titre, la référence et la date.');
     if (fresh) return Hub.start({ ...x, ...data });
@@ -1095,11 +1137,12 @@ function info(newDoc) {
       adoptPaper(doc, data.business);
       France.updateHeader(doc, data);
       Object.assign(doc, data);
-      if (!doc.clientAddress) delete doc.clientAddress;
+      dropEmpty(doc);
       closePanel();
       render();
     }
   };
+  Quotes.assist({ client: 'f-client', address: 'f-clientAddress', email: 'f-clientEmail', phone: 'f-clientPhone' });
   $('f-title').focus();
 }
 function add(r, a = active[0], pos, focus = 'name') {
@@ -1299,9 +1342,6 @@ function save() {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
-function list() {
-  Workspaces.quotes();
-}
 // Modifier en place pour conserver le focus et ne pas perdre le prochain clic.
 function refreshLine(a, b) {
   const g = doc.groups[a],
@@ -1377,6 +1417,7 @@ function act(k, el) {
   if (
     FollowUp.handle(k, el) ||
     Revision.handle(k, el) ||
+    Quotes.handle(k, el) ||
     Advances.handle(k, el) ||
     ClosingUI.handle(k, el) ||
     GeneralUI.handle(k, el) ||
@@ -1402,10 +1443,10 @@ function act(k, el) {
     CatalogUI.handle(k, el)
   )
     return;
-  if (Sales.handle(k, el)) return;
+  if (Versions.handle(k, el) || Sales.handle(k, el)) return;
   if (k === 'varPreview') return preview();
   if (k === 'varLine') return Variants.handle(k, el);
-  if (Sales.protect(k)) return tell('Ce devis est verrouillé. Dupliquez-le pour le modifier.');
+  if (Sales.protect(k)) return tell('Ce devis est verrouillé. Le bandeau au-dessus des lignes permet de le modifier.');
   if (Reuse.handle(k, el) || Variants.handle(k, el)) return;
   switch (k) {
     case 'frApply':
@@ -1514,8 +1555,6 @@ function act(k, el) {
     case 'nav':
       toggleMenu(!$('side').classList.contains('open'));
       return;
-    case 'documents':
-      return list();
     case 'new':
       return info(true);
     case 'info':
@@ -1952,7 +1991,16 @@ window.addEventListener('afterprint', () => {
   if (windowTitle) document.title = windowTitle;
   windowTitle = '';
 });
+let pendingPrint = null;
+function sheetOf(quote) {
+  const result = priced(quote);
+  return result.issue ? esc(result.issue) : Letterhead.sheet(quote, result);
+}
 function fillPaper() {
+  if (pendingPrint) {
+    $('paper').innerHTML = pendingPrint();
+    return;
+  }
   const labels = CatalogUI.printContent();
   if (labels) {
     $('paper').innerHTML = labels;

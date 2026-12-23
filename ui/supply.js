@@ -400,7 +400,8 @@ const Supply = (() => {
           'Vérifiez la pièce de vente, sa date et les coordonnées de facturation.',
         );
         if (e.state === 'filed') {
-          const c = contacts.get(inv.quote.ref);
+          const c =
+            contacts.get(inv.quote.ref) || contacts.get(ledger.root?.(inv.quote.ref));
           check(
             !first && !e.reason && c && c.billing === e.billing && c.delivery === e.delivery,
             'Dépôt déjà simulé ou adresses différentes de la fiche du devis.',

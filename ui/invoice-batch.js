@@ -1,12 +1,14 @@
 'use strict';
 // FAC-001 / REG-001 / REG-004. Vue de lecture du journal, jamais de total importé.
 const InvoiceBatch = (() => {
-  const debt = (i) => i.kind === 'invoice' || i.kind === 'progress';
+  const canceled = (i) => !!(i.canceled || i.voided || i.replacedBy);
+  const debt = (i) => !canceled(i) && (i.kind === 'invoice' || i.kind === 'progress');
+  const sales = (i) => debt(i) ? i.gross : i.kind === 'credit' && !i.full ? -i.gross : 0n;
   const sign = (i) => i.kind === 'credit' || i.kind === 'reversal' ? -1n : 1n;
   const late = (d, today) => d.balance > 0n && !d.pending && d.date < today;
-  const due = (i) => i.dues.reduce((date, d) =>
+  const due = (i) => !debt(i) ? '' : i.dues.reduce((date, d) =>
     d.balance > 0n && !d.pending && (!date || d.date < date) ? d.date : date, '');
-  const overdue = (i, today) => i.dues.reduce((n, d) => n + (late(d, today) ? d.balance : 0n), 0n);
+  const overdue = (i, today) => !debt(i) ? 0n : i.dues.reduce((n, d) => n + (late(d, today) ? d.balance : 0n), 0n);
   const canPay = (list, today) => list.length > 0 && list.every((i) =>
     i.party === list[0].party && debt(i) && France.contactKey(i.quote) === France.contactKey(list[0].quote) &&
     i.dues.some((d) => d.balance > 0n && !d.pending && (!d.retained || d.date <= today)));
@@ -14,8 +16,9 @@ const InvoiceBatch = (() => {
   function select(rows, {state, from, until, sort}, today) {
     const list = rows.filter((i) => (!from || i.date >= from) && (!until || i.date <= until) && (
       state === 'all' || i.kind === state ||
-      (state === 'late' && i.dues.some((d) => late(d, today))) ||
-      (state === 'retained' && i.dues.some((d) => d.retained && d.balance)) ||
+      (state === 'canceled' && canceled(i)) ||
+      (state === 'late' && debt(i) && i.dues.some((d) => late(d, today))) ||
+      (state === 'retained' && debt(i) && i.dues.some((d) => d.retained && d.balance)) ||
       (state === 'paid' && debt(i) && !i.balance) ||
       (state === 'unpaid' && debt(i) && i.balance > 0n) ||
       (state === 'partial' && debt(i) && i.paid > 0n && i.balance > 0n)
@@ -30,11 +33,13 @@ const InvoiceBatch = (() => {
     return list.sort(order[sort] || order.recent);
   }
   function totals(list, today) {
-    const result = {gross: 0n, deposits: 0n, credits: 0n, balance: 0n, late: 0n};
+    const result = {gross: 0n, deposits: 0n, liveDeposits: 0n, credits: 0n, balance: 0n, late: 0n};
     for (const i of list) {
       // Ne pas compter deux fois les acomptes dans les ventes.
-      if (debt(i) || i.kind === 'credit') result.gross += sign(i) * i.gross;
-      else result.deposits += sign(i) * i.gross;
+      // L’ancienne facture et son avoir total se neutralisent, même filtrés séparément.
+      result.gross += sales(i);
+      if (i.kind === 'deposit' || i.kind === 'reversal') result.deposits += sign(i) * i.gross;
+      if (i.kind === 'deposit' && !canceled(i)) result.liveDeposits += i.gross;
       if (i.kind === 'credit') result.credits += i.balance;
       if (debt(i)) {
         result.balance += i.balance;
@@ -58,13 +63,14 @@ const InvoiceBatch = (() => {
     const rows = [
       ['Pièce', 'Date', 'Type', 'Devis', 'Tiers', 'Client', 'Chantier', 'Lieu', 'Pièce liée',
         'HT signé', 'TVA signée', 'TTC signé', 'Ventes TTC hors acomptes', 'Acomptes déduits',
-        'Avoir disponible', 'Reste dû', 'Dont en retard', 'Échéance ouverte', 'Annulée par'],
+        'Avoir disponible', 'Reste dû', 'Dont en retard', 'Échéance ouverte', 'Annulée par', 'Remplace', 'Remplacée par', 'Dernier envoi', 'Acompte actif'],
       ...list.map((i) => [
         i.ref, i.date, i.label, i.quote.ref, i.party, i.quote.client, i.quote.title, i.quote.site,
         i.source, sign(i) * i.ht, sign(i) * i.vat, sign(i) * i.gross,
-        debt(i) || i.kind === 'credit' ? sign(i) * i.gross : 0n, i.deposit,
+        sales(i), debt(i) ? i.deposit : 0n,
         i.kind === 'credit' ? i.balance : 0n, debt(i) ? i.balance : 0n, overdue(i, today),
-        due(i), i.voided,
+        due(i), i.voided || i.canceled, i.replaces?.ref, i.replacedBy, i.sent?.at(-1)?.date,
+        i.kind === 'deposit' && !canceled(i) ? i.gross : 0n,
       ]),
     ];
     return '\uFEFF' + rows.map(row => row.map(cell).join(';')).join('\r\n') + '\r\n';
@@ -92,7 +98,7 @@ const InvoiceBatch = (() => {
   const follow = (ref) => btn('followInvoice', 'Suivi', '', 'saleLink',
     'data-key="' + esc(ref) + '" title="Courrier, relance et historique"');
   function row(i, link, status, checked) {
-    const hint = typeof FollowUp === 'undefined' ? '' : FollowUp.hint('invoice', i.ref);
+    const hint = canceled(i) || typeof FollowUp === 'undefined' ? '' : FollowUp.hint('invoice', i.ref);
     const date = due(i);
     const quick = canPay([i], day()) ? link(i.ref, 'settle', 'Régler') : '';
     return [
@@ -102,10 +108,13 @@ const InvoiceBatch = (() => {
       esc(i.quote.client) + '<small>' + link(i.ref, 'sourceQuote', i.quote.ref) + ' · ' +
         esc(i.quote.site || i.quote.title) + '</small>',
       esc(i.label) + (i.percent ? ' · ' + esc(i.percent) + ' %' : '') +
-        (i.source ? '<small>' + esc(i.source) + '</small>' : ''),
+        (i.source ? '<small>' + esc(i.source) + '</small>' : '') +
+        (i.replaces ? '<small>Remplace ' + esc(i.replaces.ref) + '</small>' : '') +
+        (i.replacedBy ? '<small>Voir ' + esc(i.replacedBy) + '</small>' : ''),
       monetary(sign(i) * i.gross) + (i.deposit ? '<small>Ac. déduit ' + monetary(i.deposit) + '</small>' : ''),
       debt(i) ? monetary(i.balance) : i.kind === 'credit' ? '—<small>Crédit ' + monetary(i.balance) + '</small>' : '—',
-      status(i) + (date ? '<small>' + dateText(date) + '</small>' : '') + hint,
+      status(i) + (date ? '<small>' + dateText(date) + '</small>' : '') + hint +
+        (i.sent?.length ? '<small>Envoyée le ' + dateText(i.sent.at(-1).date) + '</small>' : ''),
       '<div class="ibActions">' + quick + follow(i.ref) + '</div>',
     ];
   }
@@ -131,7 +140,7 @@ const InvoiceBatch = (() => {
       const amount = (label, value) => '<span>' + label + ' <b>' + monetary(value) + '</b></span>';
       $('saleTotals').innerHTML = '<small>' + (n ? 'Sélection' : 'Liste filtrée') + '</small>' +
         amount('Ventes TTC hors acomptes', t.gross) +
-        (t.deposits ? amount('Acomptes nets', t.deposits) : '') +
+        (t.liveDeposits ? amount('Acomptes actifs', t.liveDeposits) : '') +
         amount('Avoirs disponibles', t.credits) + amount('Reste à encaisser', t.balance) +
         amount('Dont en retard', t.late);
     }
@@ -150,7 +159,7 @@ const InvoiceBatch = (() => {
     $('ibPreview').onclick = () => {
       const list = selection();
       if (!list.length) return;
-      const count = new Set(list.map(i => i.party)).size;
+      const count = new Set(list.map(i => JSON.stringify([i.party, France.contactKey(i.quote)]))).size;
       const alert = count > 1 ?
         '<p class="notice">Ce lot contient les pièces de ' + count +
         ' clients. Réservez ce PDF à un usage interne.</p>' : '';

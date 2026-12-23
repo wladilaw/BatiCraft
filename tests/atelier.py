@@ -46,6 +46,8 @@ from variantes import check_variants
 from moins_facture import check_invoice_deduction
 from acomptes_attente import check_advances
 from papier import check_paper
+from corrections import check_corrections
+from suivi import check_follow
 
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
@@ -125,7 +127,7 @@ def check(browser):
     # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
     failures = []
     for scenario in (check_follow_up, check_invoice_batch, check_revision, check_reuse,
-                     check_letterhead, check_paper, check_invoice_deduction, check_advances,
+                     check_letterhead, check_paper, check_corrections, check_follow, check_invoice_deduction, check_advances,
                      check_closing, check_variants, check_assets, check_vat_control,
                      check_general, check_matching, check_statements, check_fec, check_ttc,
                      check_cabinet, check_reconcile, check_journals, check_measures, check_einvoice, check_folders,

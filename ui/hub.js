@@ -96,8 +96,9 @@ const Hub = (() => {
     return { invoices, payments, dues };
   }
   const total = (a, k) => sum(a, (x) => x[k]);
-  function financial(ref, flows = activity()) {
-    const pick = (rows) => rows.filter((x) => x.q.ref === ref);
+  // Les pièces d’une nouvelle version comptent avec le devis d’origine et son chantier.
+  function financial(ref, flows = activity(), root = Sales.snapshot()?.root || ((r) => r)) {
+    const pick = (rows) => rows.filter((x) => root(x.q.ref) === ref);
     return {
       billed: total(pick(flows.invoices), 'ht'),
       paid: total(pick(flows.payments), 'ttc'),

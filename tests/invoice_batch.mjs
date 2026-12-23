@@ -85,3 +85,28 @@ test('REG-001 · bloquer un règlement groupé de deux homonymes aux adresses di
   assert.equal(B.canPay([{...i,quote:{...q,clientAddress:'1 rue du Test'}},
     {...i,ref:'FA2',quote:{...q,ref:'DV2',clientAddress:'2 rue du Test'}}],today),false);
 });
+
+test('FAC-019 · une facture remplacée et son avoir total ne gonflent aucune vente filtrée', () => {
+  const docs = [q,{...q,ref:'DEV2'}];
+  const events = [
+    advance,invoice,payment,{...credit,amount:'10000',full:true},
+    {op:'version',ref:'VD1',date,source:q.ref,quote:'DEV2'},
+    {...invoice,quote:'DEV2',ref:'FA2',replaces:invoice.ref},
+  ];
+  const book = S.replay(instance.exports,docs,events);
+  const old = book.papers.get('FA1'), next = book.papers.get('FA2'), av = book.papers.get('AV1');
+  assert.equal(old.replacedBy,'FA2');
+  assert.equal(book.holder(book.papers.get('AC1')),'DEV2');
+  assert.equal(B.totals([old],today).gross,0n);
+  assert.equal(B.totals([av],today).gross,0n);
+  assert.equal(B.totals([old],today).balance,0n);
+  assert.equal(B.canPay([old],today),false);
+  assert.equal(B.totals([old,av,next],today).balance,next.balance);
+  assert.equal(B.totals([old,av,next],today).gross,next.gross);
+  assert.equal(B.select([old,next],{state:'late'},today).length,1);
+  assert.equal(B.select([old,next],{state:'canceled'},today)[0].ref,old.ref);
+  assert.ok(B.csv([old],today).includes('"AV1";"";"FA2"'));
+  const annul = replay([advance,{...common,ref:'AN1',op:'reversal',source:'AC1',reason:'Erreur'}]);
+  assert.equal(B.totals([annul[0]],today).liveDeposits,0n);
+  assert.equal(B.totals([annul[1]],today).liveDeposits,0n);
+});

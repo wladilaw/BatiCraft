@@ -35,14 +35,13 @@ def check_follow_up(browser, url, errors, requests):
             assert loc('.fuWrap').evaluate('el => el.scrollWidth <= el.clientWidth + 1'), width
         close()
         run('documents', '#side')
-        loc('#qState').select_option(value='ready')
+        loc('#quoteState').select_option(value='ready')
         assert loc('#results tbody tr').count() == 1
         assert 'Envoyé' in loc('#results').inner_text()
         with page.expect_download() as exported:
             loc('#qCSV').click()
         csv = exported.value.path().read_text(encoding='utf-8-sig')
         assert '5619,02' in csv and 'Interne' not in csv
-        close()
         page.reload()
         loc('#hubChart').wait_for()
         run('followLedger', '#side')

@@ -17,6 +17,8 @@ const Workspaces = (() => {
     client: 'Client',
     title: 'Chantier',
     site: 'Lieu',
+    ht: 'Total HT',
+    ttc: 'Total TTC',
     state: 'État',
   };
   const names = Object.keys(columns);
@@ -158,14 +160,22 @@ const Workspaces = (() => {
       'Appliquer',
     );
   }
-  function filter(rows, p, search, status) {
-    const q = FollowUp.normalize(search.trim());
+  function filter(rows, p, search, status, value = () => null) {
+    const normalize = typeof FollowUp === 'undefined'
+      ? (x) => x.toLocaleLowerCase('fr').normalize('NFD').replace(/\p{M}/gu, '')
+      : FollowUp.normalize;
+    const q = normalize(search.trim());
     const visible = rows
       .map((d, i) => ({ d, i, state: status(d) }))
       .filter(({ d, state }) =>
-        FollowUp.normalize([d.ref, d.title, d.client, d.site, state].join(' ')).includes(q),
+        normalize([d.ref, d.title, d.client, d.site, state].join(' ')).includes(q),
       );
-    const field = (x) => (p.sort === 'state' ? x.state : x.d[p.sort]);
+    const field = (x) =>
+      p.sort === 'state'
+        ? x.state
+        : ['ht', 'ttc'].includes(p.sort)
+          ? String(value(x.d)?.[p.sort] ?? -1n)
+          : x.d[p.sort];
     return visible.sort(
       (a, b) =>
         (p.descending ? -1 : 1) *
@@ -188,109 +198,6 @@ const Workspaces = (() => {
       ]),
     ];
     return '\uFEFF' + rows.map((row) => row.map(InvoiceBatch.cell).join(';')).join('\r\n') + '\r\n';
-  }
-  function quotes() {
-    const p = load();
-    show(
-      'Devis clients',
-      '<div class="workFilters"><input type="search" id="filterDoc" maxlength="140" placeholder="Numéro, chantier ou client" aria-label="Filtrer les devis" value="' +
-        esc(p.query) +
-        '">' +
-        '<select id="qState" aria-label="État des devis"><option value="all">Tous les états</option><option value="draft">Brouillons</option><option value="waiting">En attente du client</option><option value="ready">À relancer</option><option value="accepted">Acceptés</option><option value="ongoing">En cours de réalisation</option><option value="billed">Facturés</option><option value="declined">Refusés</option></select>' +
-        btn('viewEdit', 'Ma vue · ' + p.profile, 'menu', 'btn') +
-        '<button class="btn" type="button" id="qCSV" title="Exporter les devis filtrés">' +
-        icon('download') +
-        'CSV</button></div>' +
-        '<div class="fuFilters"><label>Du <input type="date" id="qFrom"></label><label>au <input type="date" id="qUntil"></label>' +
-        '<select id="qSort" aria-label="Ordre de la liste"><option value="profile">Tri du profil</option><option value="ttc">TTC décroissant</option><option value="date">Plus récents</option><option value="reminder">Prochain rappel</option></select>' +
-        '<span class="spacer"></span><span id="qAmount" aria-live="polite"></span></div><div id="results"></div>',
-      'new',
-      'Nouveau devis',
-      true,
-    );
-    modal.className = 'qDirectory';
-    const details = new Map(docs.map((d) => [d, { ...FollowUp.quoteState(d), price: Hub.quote(d) }]));
-    let found = [];
-    const update = () => {
-      const state = $('qState').value,
-        from = $('qFrom').value,
-        until = $('qUntil').value;
-      const invalid = from && until && from > until;
-      found = filter(docs, p, $('filterDoc').value, (d) => details.get(d).state)
-        .map((row) => ({ ...row, ...details.get(row.d) }))
-        .filter(
-          (x) =>
-            (state === 'all' || state === x.group || (state === 'ready' && x.ready)) &&
-            (!from || x.d.date >= from) &&
-            (!until || x.d.date <= until),
-        );
-      const sort = $('qSort').value;
-      if (sort === 'ttc') found.sort((a, b) => Number((b.price?.ttc ?? -1n) - (a.price?.ttc ?? -1n)));
-      if (sort === 'date') found.sort((a, b) => b.d.date.localeCompare(a.d.date));
-      if (sort === 'reminder') found.sort((a, b) => (a.next || 'z').localeCompare(b.next || 'z'));
-      const incomplete = found.filter((x) => !x.price).length;
-      $('qCSV').disabled = !found.length;
-      $('qAmount').textContent =
-        found.length +
-        ' devis · ' +
-        monetary(SalesBook.sum(found, (x) => x.price?.ttc || 0n)) +
-        ' TTC cumulés' +
-        (incomplete ? ' · ' + incomplete + ' à compléter' : '');
-      $('results').innerHTML = found.length
-        ? grid(
-            [...p.columns.map((k) => columns[k]), 'HT / TTC', 'Actions'],
-            found.map(({ d, i, state, group, price, next, ready }) => {
-              const attr = 'data-key="' + esc(d.ref) + '"';
-              return [
-                ...p.columns.map((k) =>
-                  k === 'ref'
-                    ? btn('switch', d.ref, '', '', 'data-idx="' + i + '"') +
-                      (next
-                        ? '<small class="fuHint ' +
-                          (ready ? 'fuDue' : '') +
-                          '">Rappel ' +
-                          dateText(next) +
-                          '</small>'
-                        : '')
-                    : k === 'date'
-                      ? dateText(d.date)
-                      : k === 'state'
-                        ? '<span class="fuTag fu-' + group + '">' + esc(state) + '</span>'
-                        : esc(d[k]),
-                ),
-                price
-                  ? '<span class="qPrice">' + monetary(price.ht) + '<b>' + monetary(price.ttc) + '</b></span>'
-                  : 'À compléter',
-                '<div class="qActs">' +
-                  btn('followQuote', 'Suivi', '', '', attr) +
-                  btn(
-                    'transferIndex',
-                    Sales.snapshot().chains.get(d.ref)?.final ? 'Facture' : 'Transférer',
-                    '',
-                    '',
-                    'data-key="' + i + '"',
-                  ) +
-                  btn('reviseQuote', 'Nouvel indice', '', '', attr) +
-                  btn('compareQuote', 'Comparer', '', '', attr) +
-                  '</div>',
-              ];
-            }),
-          )
-        : '<p class="empty">' +
-          (invalid ? 'La date de début dépasse la date de fin.' : 'Aucun devis ne correspond à ce filtre.') +
-          '</p>';
-    };
-    $('filterDoc').oninput = update;
-    for (const id of ['qState', 'qFrom', 'qUntil', 'qSort']) $(id).onchange = update;
-    $('qCSV').onclick = () => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([quotesCSV(found)], { type: 'text/csv;charset=utf-8' }));
-      a.download = 'BatiCraft-devis-' + day() + '.csv';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-    };
-    update();
-    $('filterDoc').focus();
   }
   function handle(k, el) {
     try {
@@ -324,12 +231,9 @@ const Workspaces = (() => {
                 };
           write(value);
           refresh();
-          quotes();
+          Quotes.directory();
           break;
         }
-        case 'favoriteQuotes':
-          quotes();
-          break;
         default:
           return false;
       }
@@ -339,5 +243,5 @@ const Workspaces = (() => {
     }
     return true;
   }
-  return { handle, refresh, quotes, selected, slot, localKey, current, main, filter, quotesCSV };
+  return { handle, refresh, view: load, columns, selected, slot, localKey, current, main, filter, quotesCSV };
 })();
