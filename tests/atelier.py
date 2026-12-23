@@ -42,6 +42,9 @@ from invoice_batch import check_invoice_batch
 from revision import check_revision
 from reuse import check_reuse
 from follow_up import check_follow_up
+from choices import check_choices
+from collection import check_collection
+from situation_lines import check_situation_lines
 from variantes import check_variants
 from moins_facture import check_invoice_deduction
 from acomptes_attente import check_advances
@@ -128,7 +131,8 @@ def check(browser):
     requests = []
     # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
     failures = []
-    for scenario in (check_follow_up, check_invoice_batch, check_revision, check_reuse,
+    for scenario in (check_situation_lines, check_choices, check_collection,
+                     check_follow_up, check_invoice_batch, check_revision, check_reuse,
                      check_letterhead, check_paper, check_corrections, check_follow, check_texts, check_direct,
                      check_invoice_deduction, check_advances,
                      check_closing, check_variants, check_assets, check_vat_control,

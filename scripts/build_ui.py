@@ -61,7 +61,8 @@ def assemble():
                          "fulfilment.css", "progress.css", "adjust.css", "reports.css", "field.css",
                          "reconcile.css", "cabinet.css", "general.css",
                          "statements.css", "matching.css", "fec.css", "closing.css", "assets.css", "vat-control.css", "cutoff.css",
-                         "variants.css", "advances.css", "versions.css", "quotes.css", "texts.css", "follow-up.css", "revision.css", "reuse.css")
+                         "variants.css", "advances.css", "versions.css", "quotes.css", "texts.css", "follow-up.css", "revision.css", "reuse.css",
+                         "choices.css", "collection.css", "situation-lines.css")
         ),
         "{{SCRIPT}}": "\n".join(
             (UI / name).read_text(encoding="utf-8")
@@ -75,7 +76,8 @@ def assemble():
                          "cabinet.js", "general.js", "matching.js", "statements.js",
                          "fec.js", "general-ui.js", "assets.js", "vat-control.js", "carry.js",
                          "cutoff.js", "closing.js", "closing-ui.js", "variants.js", "advances.js", "versions.js", "quotes.js", "texts.js",
-                         "follow-up.js", "revision.js", "reuse.js", "app.js")
+                         "follow-up.js", "revision.js", "reuse.js", "choices.js", "collection.js",
+                         "situation-lines.js", "app.js")
         ),
         "{{WASM}}": base64.b64encode(WASM.read_bytes()).decode("ascii"),
     }

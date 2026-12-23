@@ -1,0 +1,31 @@
+/* DEV-027 · Les prix restent visibles pendant le choix des finitions. */
+dialog.choicesDialog {width:min(920px,96vw)}
+.choicesDialog .content {padding:16px 20px}
+#choicePanel {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;font-size:13px;overflow-wrap:anywhere}
+#choicePanel p {margin:0}
+#choicePanel label {display:flex;align-items:center;gap:9px;cursor:pointer}
+#choicePanel input[type=checkbox] {width:17px;height:17px;flex-shrink:0;margin:0;accent-color:var(--accent)}
+#choicePanel .choiceTools {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#choiceList {border:1px solid var(--line);border-radius:8px;max-height:39vh;overflow:auto;overscroll-behavior:contain}
+#choiceList .choiceLot {padding:10px 12px;background:#e8eef3;color:#193756;font-weight:650}
+#choiceList .choiceItem {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,3fr) minmax(0,2fr);gap:6px 12px;align-items:center;padding:10px 12px 10px 28px;border-top:1px solid var(--line)}
+#choiceList .choiceItem:has(:checked:enabled) {background:#f3faf6}
+#choiceList select {width:100%;min-width:0;text-overflow:ellipsis;font-size:13px}
+#choiceList b {grid-column:3;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+#choiceList small {grid-column:1/-1;color:#516173;white-space:pre-line;font-size:12px}
+#choiceList section>small {display:block;padding:6px 12px}
+#choiceTotals:not(:empty) {border:1px solid var(--line);border-radius:8px;overflow:hidden;font-variant-numeric:tabular-nums}
+#choiceTotals>div {display:grid;grid-template-columns:.75fr repeat(3,minmax(0,1fr));gap:6px;padding:7px 12px;text-align:right}
+#choiceTotals>div>:first-child {text-align:left}
+#choiceTotals>div:first-child {background:var(--nav);color:white}
+#choiceTotals>div:nth-child(3) {background:#e2f5ee;color:#00513b;font-weight:650}
+#choiceTotals>div:last-child {color:#31516c}
+#choiceError:empty {display:none}
+#choiceApply {max-width:100%;white-space:normal;height:auto;min-height:36px}
+@media (max-width:680px) {
+  .choicesDialog .content {padding:12px}
+  #choiceList .choiceItem {grid-template-columns:minmax(0,3fr) minmax(0,2fr);padding:10px}
+  #choiceList b {grid-column:2;grid-row:1}
+  #choiceList select {grid-column:1/-1}
+  #choiceTotals>div {padding:7px 5px;gap:3px;font-size:11px}
+}

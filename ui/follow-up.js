@@ -444,6 +444,7 @@ const FollowUp = (() => {
       '<div class="fuBoard"><div class="fuBoardTitle"><div><h2>Suivi et relances</h2><p>Propositions commerciales et échéances clients au ' +
       dateText(day()) +
       '</p></div>' +
+      button('collectInvoices', 'Relance groupée') +
       button('documents', 'Devis clients') +
       button('invoices', 'Factures clients') +
       '</div>' +

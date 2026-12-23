@@ -132,7 +132,7 @@ function invoiceSheet(inv) {
     const sign = r.deduction ? '−' : '';
     if (r.note) return `${heading}<tr class="lh-note"><td colspan="${columns}">${text(r.name)}</td></tr>`;
     return `${heading}<tr${r.deduction ? ' class="lh-deduction"' : ''}>
-      <td>${text(r.name)}${typeof Texts === 'undefined' ? '' : Texts.block(r)}</td>
+      <td>${text(r.name)}${r.toBps == null ? '' : SituationLines.caption(r)}${typeof Texts === 'undefined' ? '' : Texts.block(r)}</td>
       <td>${text(r.q)}${r.unit ? ' ' + text(r.unit) : ''}</td>
       <td>${sign}${unitPrice(r.price)}</td>${cell('td', discounts, percent(r.disc))}
       ${cell('td', rates, noVat ? text(France.vatLabel(quote,r.tax)) : percent(r.tax))}<td><b>${money(r.net)}</b></td></tr>`;

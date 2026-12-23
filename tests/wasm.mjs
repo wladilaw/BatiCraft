@@ -334,6 +334,9 @@ import "./invoice_batch.mjs";
 import "./revision.mjs";
 import "./reuse.mjs";
 import "./follow_up.mjs";
+import "./choices.mjs";
+import "./collection.mjs";
+import "./situation-lines.mjs";
 
 test("CHA-002 · coût du pointage arrondi par intervention sans heures décimales", () => {
   const { labour_cost } = instance.exports;

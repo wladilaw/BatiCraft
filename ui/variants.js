@@ -116,6 +116,7 @@ const Variants=(()=>{
       title+'</h3><p>'+sub+'</p></div>'+modify(k,label,'')+'</div>'+items.join('')+'</section>';
     $('variants').innerHTML='<div class="varPage"><div class="varHead"><div><h2>Options et moins-values</h2><p>'+
       esc(doc.ref)+' · '+esc(doc.title)+'</p></div><div class="varActions">'+
+      (doc.direct?'':button('clientChoices','Choix du client'))+
       (Sales.locked()?'':button('varExample','Exemple mur et couvertines'))+
       btn('varPreview','Aperçu du devis','print','btn primary')+'</div></div>'+
       (lastResult.issue?'<div role="alert" class="varError">'+esc(lastResult.issue)+'</div>':'')+

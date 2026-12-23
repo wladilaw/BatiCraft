@@ -172,10 +172,68 @@ const SalesBook = (() => {
     check(sum(taxes, (t) => t.ttc) === gross, 'Les montants du devis ne concordent pas.');
     return { rows, gross, taxes };
   }
-  function period(rows, from, to, deduction) {
-    const at = (n, p) => (n * BigInt(p) + 5000n) / 10000n;
+  const at = (n, p) => (n * BigInt(p) + 5000n) / 10000n;
+  const isPost = (r) => !r.note && !r.deduction;
+  // FAC-011. Le pourcentage de synthèse est un indicateur. Ne jamais le
+  // réappliquer au marché pour reconstruire les montants des postes.
+  function lineProgress(rows, rates) {
+    const posts = rows.filter(isPost);
+    check(Array.isArray(rates) && rates.length === posts.length, 'Avancement manquant ou en trop par poste.');
+    let total = 0n, done = 0n, final = true;
+    for (const [i, r] of posts.entries()) {
+      const p = rates[i];
+      check(Number.isInteger(p) && p >= 0 && p <= 10000, 'Chaque avancement doit être compris entre 0 et 100 %.');
+      const net = r.net - (r.share || 0n);
+      total += net;
+      done += at(net, p);
+      if (net && p !== 10000) final = false;
+    }
+    if (final) return 10000;
+    if (!done) return 0;
+    check(done < total, 'Le marché est déjà atteint au centime. Terminez les postes à 100 %.');
+    return Math.max(1, Math.min(9999, Number((done * 10000n + total / 2n) / total)));
+  }
+  // FAC-012. Réintégrer la part des moins-values de chaque poste puis
+  // l'afficher en déduction au même taux. Si une situation globale a déjà
+  // été émise, figer ses arrondis et ne répartir que les parts restantes.
+  function lineBounds(rows, rates, anchor, seed, final) {
+    const portions = new Map(), values = [];
+    let j = 0;
+    for (const [i, r] of rows.entries()) {
+      if (!isPost(r)) continue;
+      const p = rates[j++], share = r.share || 0n, net = r.net - share;
+      values[i] = at(net, p);
+      if (!share) continue;
+      const prior = seed ? seed[i].net - at(net, anchor) : 0n;
+      const rest = share - prior, span = BigInt(10000 - anchor);
+      const part = final ? rest : (rest * BigInt(p - anchor) + span / 2n) / span;
+      values[i] += prior + part;
+      const bucket = portions.get(r.tax) || { total: 0n, done: 0n };
+      bucket.total += rest;
+      bucket.done += part;
+      portions.set(r.tax, bucket);
+    }
+    for (const [i, r] of rows.entries()) {
+      if (!r.deduction) continue;
+      const bucket = portions.get(r.tax);
+      const prior = seed ? -seed[i].net : 0n;
+      const rest = -r.net - prior;
+      const part = rest ? (rest * bucket.done + bucket.total / 2n) / bucket.total : 0n;
+      values[i] = -prior - part;
+      bucket.total -= rest;
+      bucket.done -= part;
+    }
+    return values;
+  }
+  function period(rows, from, to, deduction, detail) {
     const bases = new Map(), portions = new Map();
-    for (const r of rows) {
+    let low, high, j = 0;
+    if (detail) {
+      const { prior, rates, anchor } = detail;
+      const seed = anchor ? period(rows, 0, anchor).rows : null;
+      low = lineBounds(rows, prior, anchor, seed, false);
+      high = lineBounds(rows, rates, anchor, seed, to === 10000);
+    } else for (const r of rows) {
       if (!r.deduction) continue;
       const p = portions.get(r.tax) || { total: 0n, start: 0n, end: 0n };
       p.total += -r.net;
@@ -183,11 +241,18 @@ const SalesBook = (() => {
       p.end += at(-r.net, to);
       portions.set(r.tax, p);
     }
-    const lines = rows.map(({ share = 0n, ...r }) => {
+    const lines = rows.map(({ share = 0n, ...r }, i) => {
       // Un texte libre n’ouvre aucune base de TVA.
       if (r.note) return { ...r, net: 0n };
       let a, b;
-      if (r.deduction) {
+      if (detail) {
+        a = low[i];
+        b = high[i];
+        if (!r.deduction) {
+          r.fromBps = detail.prior[j];
+          r.toBps = detail.rates[j++];
+        }
+      } else if (r.deduction) {
         a = -at(-r.net, from);
         b = -at(-r.net, to);
       } else {
@@ -343,6 +408,10 @@ const SalesBook = (() => {
       check(typeof e.op === 'string', 'Le type d’opération doit être une chaîne de caractères.');
       check(isDate(e.date), 'Date de pièce incorrecte.');
       const billable = e.op === 'invoice' || e.op === 'progress';
+      if (Object.hasOwn(e, 'lineBps'))
+        check(e.op === 'progress' && Array.isArray(e.lineBps) && e.lineBps.length > 0 &&
+          e.lineBps.length <= 1500 && Array.from(e.lineBps).every((p) => Number.isInteger(p) && p >= 0 && p <= 10000),
+          'Avancement par poste incorrect ou inattendu.');
       if (Object.hasOwn(e, 'depositBasis'))
         check(e.op === 'progress' && e.policy === 'proportional' && e.depositBasis === 'gross' &&
           !chains.get(e.quote)?.progress, 'Base de répartition des acomptes incorrecte.');
@@ -378,7 +447,7 @@ const SalesBook = (() => {
         const stack = onHold.get(e.quote) || [];
         const prior = events[stack.at(-1)];
         check(!prior || (prior.op === 'progress' && e.op === 'progress' &&
-          prior.bps < e.bps && prior.date <= e.date),
+          (prior.bps < e.bps || (e.lineBps && prior.bps === e.bps)) && prior.date <= e.date),
           'Reprenez d’abord la dernière facture de ce devis.');
         stack.push(index);
         onHold.set(e.quote, stack);
@@ -767,7 +836,7 @@ const SalesBook = (() => {
           r.reason = e.reason;
           r.cancelDate = e.date;
         } else {
-          let to = 10000;
+          let to = 10000, detail;
           if (e.op === 'progress') {
             if (e.depositBasis) check(deposits, 'Aucun acompte à répartir.');
             if (deposits) {
@@ -779,7 +848,17 @@ const SalesBook = (() => {
               chain.policy = e.policy;
             }
             to = e.bps;
-            check(
+            if (e.lineBps || chain.lineBps) {
+              check(e.lineBps || to === 10000, 'Poursuivez par poste ou soldez tous les postes à 100 %.');
+              const prior = chain.lineBps || base.rows.filter(isPost).map(() => chain.progress);
+              const rates = e.lineBps || prior.map(() => 10000);
+              check(lineProgress(base.rows, rates) === to && to > 0 && to >= chain.progress,
+                'Le cumul HT ne correspond pas à l’avancement des postes.');
+              check(prior.every((p, i) => rates[i] >= p), 'L’avancement d’un poste ne peut pas diminuer.');
+              chain.lineAnchor ??= chain.progress;
+              detail = { prior, rates, anchor: chain.lineAnchor };
+              chain.lineBps = inv.lineBps = [...rates];
+            } else check(
               Number.isInteger(to) && to > chain.progress && to <= 10000,
               'L’avancement cumulé doit augmenter sans dépasser 100 %.',
             );
@@ -800,7 +879,7 @@ const SalesBook = (() => {
             const amount = checkDeduction(e.deduction);
             inv.deduction = { ...e.deduction, amount };
           }
-          Object.assign(inv, period(base.rows, chain.progress, to, inv.deduction));
+          Object.assign(inv, period(base.rows, chain.progress, to, inv.deduction, detail));
           check(
             inv.taxes.every((t) => t.ht >= 0n && t.vat >= 0n) && sum(inv.taxes, (t) => t.ht) > 0n,
             'Le montant HT facturé doit rester positif après déduction.',
@@ -809,13 +888,24 @@ const SalesBook = (() => {
           // Les anciennes chaînes gardent leurs arrondis par versement.
           // Une première situation historiquement impossible peut être
           // corrigée sans réécrire de pièce antérieure.
-          if (!chain.progress && chain.policy === 'proportional' &&
+          if (detail && chain.policy === 'proportional' && chain.billedGross === undefined) {
+            // Passage d'une ancienne chaîne globale au détail. Conserver les
+            // imputations historiques et répartir le solde sur le TTC restant.
+            if (chain.progress) {
+              chain.residual = active.map((a) => ({ ref: a.ref, gross: a.gross - at(a.gross, chain.progress) }))
+                .filter((a) => a.gross > 0n);
+              chain.remainingGross = base.gross - sum(period(base.rows, 0, chain.progress).taxes, (t) => t.ttc);
+            }
+            chain.billedGross = 0n;
+          } else if (!chain.progress && chain.policy === 'proportional' &&
             (e.depositBasis === 'gross' ||
              sum(active, (a) => (a.gross * BigInt(to) + 5000n) / 10000n) > gross))
             chain.billedGross = 0n;
           if (chain.billedGross !== undefined) {
-            const end = to === 10000 ? base.gross : chain.billedGross + gross;
-            inv.advances = stageDeposits(w, active, deposits, chain.billedGross, end, base.gross);
+            const basis = chain.remainingGross ?? base.gross;
+            const end = to === 10000 ? basis : chain.billedGross + gross;
+            const advances = chain.residual || active;
+            inv.advances = stageDeposits(w, advances, sum(advances, (a) => a.gross), chain.billedGross, end, basis);
             chain.billedGross = end;
           } else {
             const forStage = (n, p) =>
@@ -991,5 +1081,5 @@ const SalesBook = (() => {
       holder,
     };
   }
-  return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, allocate, quotation };
+  return { replay, labels, modes, check, sum, isDate, month, splitTaxes, checkDeduction, allocate, quotation, lineProgress };
 })();

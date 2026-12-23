@@ -18,6 +18,8 @@ const Sales = (() => {
   const siteFormat = 'BatiCraft/Dossier-7';
   const supplyFormat = 'BatiCraft/Dossier-8';
   const extendedFormat = 'BatiCraft/Dossier-9';
+  const detailFormat = 'BatiCraft/Dossier-10';
+  const detailed = (log) => log.some((e) => Object.hasOwn(e, 'lineBps'));
   const extended = (q) =>
     !!(q.letterhead || q.corrects || q.deductions?.length || q.groups?.some((g) => g.rows.some((r) => r.variants?.length)));
   const needsExtended = (rows, log, purchases) =>
@@ -25,7 +27,7 @@ const Sales = (() => {
     log.some(
       (e) =>
         ['withdraw', 'version', 'dispatch'].includes(e.op) ||
-        ['deduction', 'preDeposit', 'depositBasis', 'full', 'replaces'].some((k) => Object.hasOwn(e, k)),
+        ['lineBps', 'deduction', 'preDeposit', 'depositBasis', 'full', 'replaces'].some((k) => Object.hasOwn(e, k)),
     ) ||
     purchases.some((e) => ['preDeposit', 'dropDeposit', 'clientTouch'].includes(e?.op));
   const formats = [
@@ -37,6 +39,7 @@ const Sales = (() => {
     siteFormat,
     supplyFormat,
     extendedFormat,
+    detailFormat,
   ];
   const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
   const action = (act, label, ref = '', cls = 'btn', pic = '') =>
@@ -259,11 +262,11 @@ const Sales = (() => {
   function checkFormat(data) {
     check(data && typeof data === 'object');
     check(
-      !Object.hasOwn(data, 'purchases') || [supplyFormat, extendedFormat].includes(data.format),
+      !Object.hasOwn(data, 'purchases') || [supplyFormat, extendedFormat, detailFormat].includes(data.format),
       'Les achats nécessitent le format Dossier-8.',
     );
     check(
-      [siteFormat, supplyFormat, extendedFormat].includes(data.format) ||
+      [siteFormat, supplyFormat, extendedFormat, detailFormat].includes(data.format) ||
         !['sites', 'slots', 'ops'].some((k) => Object.hasOwn(data, k)),
       'Les chantiers et le planning nécessitent un dossier de version 7.',
     );
@@ -305,7 +308,9 @@ const Sales = (() => {
     check(Array.isArray(data) || formats.includes(data.format));
     check(Array.isArray(rows) && rows.length && rows.every(valid));
     const log = Array.isArray(data) ? [] : data.events;
-    const v9 = data.format === extendedFormat;
+    const v9 = data.format === extendedFormat || data.format === detailFormat;
+    check(Array.isArray(log) && (data.format === detailFormat || !detailed(log)),
+      'Les situations par poste nécessitent le format Dossier-10.');
     const hasSupply = data.format === supplyFormat || v9;
     const withSites = data.format === siteFormat || hasSupply;
     if (hasSupply)
@@ -374,7 +379,7 @@ const Sales = (() => {
     const v9 = needsExtended(docs, events, supply?.log || []);
     if (supply?.log.length || v9)
       return {
-        format: v9 ? extendedFormat : supplyFormat,
+        format: detailed(events) ? detailFormat : v9 ? extendedFormat : supplyFormat,
         docs,
         events,
         ...operations,
@@ -671,6 +676,8 @@ const Sales = (() => {
   const allowed = new Set([
     'tab',
     'copyQuote',
+    'clientChoices',
+    'collectInvoices',
     'findNext',
     'validate',
     'recap',
@@ -900,7 +907,7 @@ const Sales = (() => {
         inp('saleDate', 'Date de pièce', date, 'date') +
         inp('partyCode', 'Code tiers', partyOf(q), 'text', chain || book.carried.has(q.ref) ? 'readonly' : '') +
         '</div>' +
-        '<div id="saleFields" class="saleFields"></div><div id="saleDeduction" hidden>' +
+        '<div id="saleFields" class="saleFields"></div><div id="slEditor" hidden></div><div id="saleDeduction" hidden>' +
         invoiceDeduction(q) + '</div><div id="saleReview"></div>' +
         (!locked(q) && !q.direct && !correction ? action('agreement', 'Consigner un accord avant le transfert', q.ref) : '') +
         '<p class="notice">Simulation locale. La validation fige cette pièce et verrouille son devis. Une erreur se corrige ensuite avec le bouton « Corriger » de la facture.</p>',
@@ -957,6 +964,7 @@ const Sales = (() => {
       if ($('retentionDate')) suggestRelease();
       France.suggest('saleKind');
       if ($('policy') && chain?.policy) $('policy').disabled = true;
+      SituationLines.mount(type === 'progress' ? q : null, chain, updateSale);
       updateSale();
     };
     function suggestRelease() {
@@ -1016,7 +1024,8 @@ const Sales = (() => {
       };
     }
     if (op === 'progress') {
-      e.bps = Number(scaled($('progress').value, 2));
+      if ($('slMode')?.checked) Object.assign(e, SituationLines.entry());
+      else e.bps = Number(scaled($('progress').value, 2));
       if ($('policy')) e.policy = $('policy').value;
       if (e.policy === 'proportional' && !book.chains.get(e.quote)?.progress)
         e.depositBasis = 'gross';
@@ -1107,7 +1116,7 @@ const Sales = (() => {
       [...book.papers.values()].filter((p) => p.retained).map((p) => p.quote.ref),
     );
     return [...book.chains.values()].filter(
-      (c) => c.progress && !c.final && !c.quote.france && !retained.has(c.quote.ref),
+      (c) => c.progress && !c.lineBps && !c.final && !c.quote.france && !retained.has(c.quote.ref),
     );
   }
   function stageEntries(lines, date, due) {
@@ -1150,14 +1159,14 @@ const Sales = (() => {
     if (!rows.length) {
       show(
         'Poursuivre les situations',
-        '<p>Aucune situation simple en cours. Commencez par transférer un devis en situation intermédiaire. Les pièces avec mentions France ou retenue se poursuivent individuellement.</p>',
+        '<p>Aucune situation simple en cours. Commencez par transférer un devis en situation intermédiaire. Les situations par poste, avec mentions France ou avec retenue se poursuivent individuellement.</p>',
       );
       return;
     }
     const date = rows.reduce((d, c) => maxDate(c.last, d), day());
     dialog(
       'Poursuivre les situations',
-      '<p>Seules les simulations sans profil France ni retenue sont proposées. Chaque ligne sélectionnée créera une pièce indépendante, avec une seule échéance.</p>' +
+      '<p>Seules les situations globales sans profil France ni retenue sont proposées. Chaque ligne sélectionnée créera une pièce indépendante, avec une seule échéance.</p>' +
         '<div class="saleFields">' +
         inp('batchDate', 'Date de pièce', date, 'date') +
         inp('batchDue', 'Échéance', date, 'date') +
@@ -1298,6 +1307,7 @@ const Sales = (() => {
               : '') +
           (invoices
             ? action('batchForm', 'Situations groupées', '', 'btn', 'layers') +
+              action('collectInvoices', 'Relance groupée') +
               btn('invoicesCsv', 'Exporter', 'download', 'btn', 'title="Toutes les pièces de vente, au format CSV"')
             : '') +
           action('returnQuote', 'Retour au devis'),
@@ -1645,7 +1655,7 @@ const Sales = (() => {
         data(
           ['Désignation', 'Référence', 'Qté marché', 'Unité', 'PU HT', 'Rem.', 'TVA', 'HT période'],
           inv.rows.map((r) => [
-            esc(r.name),
+            esc(r.name) + (r.toBps == null ? '' : SituationLines.caption(r)),
             esc(r.ref),
             esc(r.q),
             esc(r.unit),

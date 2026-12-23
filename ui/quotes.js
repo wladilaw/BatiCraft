@@ -244,6 +244,8 @@ const Quotes = (() => {
                 action('quoteFollow', 'Suivi', r.d.ref, 'saleLink') +
                 action('followQuote', 'Échanges', r.d.ref, 'saleLink') +
                 action('reviseQuote', 'Nouvel indice', r.d.ref, 'saleLink') +
+                (!r.d.direct && r.d.groups.some(g => g.option || g.rows.some(x => x.option || x.variants?.length))
+                  ? action('clientChoices', 'Choix du client', r.d.ref, 'saleLink') : '') +
                 action('compareQuote', 'Comparer', r.d.ref, 'saleLink') + '</span>',
             ]),
           )
