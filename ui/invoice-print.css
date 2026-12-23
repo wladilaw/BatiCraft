@@ -1,0 +1,199 @@
+.billpaper {
+  --bp-line: #cfdad8;
+  --bp-accent: #105d50;
+  --bp-muted: #526376;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.billpaper dl,
+.billpaper dd {
+  margin: 0;
+}
+.billpaper .bp-alert,
+.billpaper .bp-head,
+.billpaper .bp-item,
+.billpaper .bp-amounts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.billpaper .bp-alert {
+  padding: 7px 10px;
+  color: #833b12;
+  background: #fff3e5;
+  border: 1px solid #e8ba91;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  break-after: avoid;
+}
+.billpaper .bp-head {
+  margin: 18px 0;
+  break-inside: avoid;
+}
+.billpaper .bp-head h2 {
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.billpaper .bp-head > div:last-child {
+  text-align: right;
+  font-size: 15px;
+}
+.billpaper .bp-head p {
+  margin-top: 5px;
+  color: var(--bp-muted);
+  font-size: 13px;
+}
+.billpaper .bp-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 19px;
+  padding: 12px 0;
+  border-block: 1px solid var(--bp-line);
+  break-inside: avoid;
+}
+.billpaper .bp-meta dt,
+.billpaper caption,
+.billpaper .bp-caption {
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-weight: 650;
+  font-size: 10px;
+  color: var(--bp-muted);
+}
+.billpaper .bp-meta dd {
+  margin-top: 2px;
+  font-weight: 600;
+}
+.billpaper .bp-note,
+.billpaper .bp-item {
+  margin: 14px 0;
+  border-left: 3px solid var(--bp-accent);
+  padding-left: 10px;
+  white-space: pre-line;
+  break-inside: avoid;
+}
+.billpaper .bp-item {
+  font-size: 15px;
+  padding-block: 4px;
+}
+.billpaper table th,
+.billpaper table td {
+  width: auto;
+  padding: 6px 4px;
+  vertical-align: top;
+  border-bottom-color: var(--bp-line);
+}
+.billpaper table th:first-child,
+.billpaper table td:first-child,
+.billpaper table th:last-child,
+.billpaper table td:last-child {
+  width: auto;
+}
+.billpaper table thead th {
+  color: var(--bp-accent);
+  border-bottom: 1.5px solid var(--bp-accent);
+  font-size: 11px;
+  vertical-align: bottom;
+}
+.billpaper .bp-lines col:nth-child(1) { width: 35%; }
+.billpaper .bp-lines col:nth-child(2) { width: 13%; }
+.billpaper .bp-lines col:nth-child(3) { width: 15%; }
+.billpaper .bp-lines col:nth-child(4) { width: 11%; }
+.billpaper .bp-lines col:nth-child(5) { width: 9%; }
+.billpaper .bp-lines col:nth-child(6) { width: 17%; }
+.billpaper .bp-lines .sub th {
+  background: #eef4f3;
+  color: #203c39;
+  text-align: left;
+}
+.billpaper .bp-lines small {
+  display: block;
+  margin-top: 2px;
+  color: var(--bp-muted);
+  font-size: 10px;
+}
+.billpaper .bp-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  gap: 22px;
+  margin: 20px 0 16px;
+  break-inside: avoid;
+}
+.billpaper .bp-tax {
+  margin: 0;
+}
+.billpaper .bp-tax th,
+.billpaper .bp-tax td {
+  font-size: 11px;
+  padding-inline: 2px;
+}
+.billpaper .bp-tax th:first-child,
+.billpaper .bp-tax td:first-child {
+  width: 18%;
+}
+.billpaper .bp-caption {
+  margin-top: 12px;
+}
+.billpaper .bp-amounts > div {
+  padding: 4px 0;
+  font-size: 12px;
+  break-inside: avoid;
+}
+.billpaper .bp-amounts dd {
+  text-align: right;
+}
+.billpaper .bp-amounts .bp-strong,
+.billpaper .bp-amounts .bp-final {
+  font-weight: 650;
+  border-top: 1px solid var(--bp-line);
+  margin-top: 3px;
+  padding-top: 7px;
+}
+.billpaper .bp-amounts .bp-final {
+  color: var(--bp-accent);
+  border-color: currentColor;
+  font-size: 15px;
+}
+.billpaper caption,
+.billpaper .bp-caption {
+  break-after: avoid;
+}
+.billpaper .bp-schedule {
+  break-inside: avoid;
+}
+.billpaper footer {
+  margin-top: 16px;
+  break-inside: avoid;
+}
+@media screen and (max-width: 680px) {
+  .billpaper .bp-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .billpaper .bp-summary {
+    display: block;
+  }
+  .billpaper .bp-amounts {
+    margin-top: 12px;
+  }
+  .billpaper .bp-lines th,
+  .billpaper .bp-lines td {
+    padding-inline: 1px;
+    font-size: 10px;
+  }
+}
+@media print {
+  .billpaper {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    font-size: 9pt;
+  }
+  .billpaper .bp-lines th,
+  .billpaper .bp-lines td,
+  .billpaper .bp-schedule td {
+    padding-block: 4px;
+    font-size: 8.5pt;
+  }
+}

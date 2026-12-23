@@ -1,12 +1,12 @@
 //! ABI WebAssembly. Les i64 traversent la frontière JS en BigInt, les i32 en
 //! Number. Deux devis indépendants, prestations retenues (0) et options (1).
 
+use baticraft::billing::{self, MAX_SAFE_INTEGER};
 use baticraft::measure::{wall_area, Opening};
 use baticraft::study::Price;
 use baticraft::{Line, Quote, QuoteError};
 use std::cell::RefCell;
 
-const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
 const ERROR: i64 = -1;
 
 thread_local! {
@@ -156,4 +156,29 @@ pub extern "C" fn ratio(cost_cents: i64, net_cents: i64, field: i32) -> i64 {
         Some(value) if (-limit..=limit).contains(&value) => value as i64,
         _ => i64::MIN,
     }
+}
+
+#[no_mangle]
+pub extern "C" fn invoice_due(gross: i64, deposit: i64, paid: i64) -> i64 {
+    billing::invoice_due(gross, deposit, paid).unwrap_or(ERROR)
+}
+
+#[no_mangle]
+pub extern "C" fn installment(total: i64, count: i32, index: i32) -> i64 {
+    billing::installment(total, count, index).unwrap_or(ERROR)
+}
+
+#[no_mangle]
+pub extern "C" fn allocation(remaining_payment: i64, due: i64) -> i64 {
+    billing::allocation(remaining_payment, due).unwrap_or(ERROR)
+}
+
+#[no_mangle]
+pub extern "C" fn prorata(amount: i64, before: i64, after: i64, base: i64) -> i64 {
+    billing::prorata(amount, before, after, base).unwrap_or(ERROR)
+}
+
+#[no_mangle]
+pub extern "C" fn retention(gross: i64, bp: i32) -> i64 {
+    billing::retention(gross, bp).unwrap_or(ERROR)
 }

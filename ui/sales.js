@@ -1,0 +1,1385 @@
+'use strict';
+const Sales = (() => {
+  const { sum, check, labels, modes, isDate, replay } = SalesBook;
+  let book,
+    events = [],
+    screen = '',
+    selected = '',
+    draft,
+    activeQuote,
+    restore;
+  const standardFormat = 'BatiCraft/Dossier-2';
+  const retainedFormat = 'BatiCraft/Dossier-3';
+  const formats = [standardFormat, retainedFormat];
+  const includesRetention = (log) => log.some((e) => Object.hasOwn(e, 'retention'));
+  const action = (act, label, ref = '', cls = 'btn', pic = '') =>
+    btn(act, label, pic, cls, 'data-key="' + esc(ref) + '"');
+  const link = (ref, act = 'invoiceRow', label = ref) => action(act, label, ref, 'saleLink');
+  const msg = (where, error) => {
+    const box = $(where);
+    if (box) box.textContent = error.message || String(error);
+    else tell(error.message || String(error));
+  };
+  const code = (key) => $(key).value.trim().toUpperCase();
+  const minor = (key) => String(scaled($(key).value, 2));
+  const decimal = (n) => String(n / 100n) + ',' + String(n % 100n).padStart(2, '0');
+  const maxDate = (...dates) => dates.sort().at(-1);
+  const header = (name, tools = '') =>
+    '<div class="saleTools"><h2>' +
+    esc(name) +
+    '</h2><div class="spacer"></div>' +
+    tools +
+    '</div>';
+  const inp = (id, title, value = '', type = 'text', extra = '') =>
+    '<label>' +
+    esc(title) +
+    '<input id="' +
+    id +
+    '" type="' +
+    type +
+    '" value="' +
+    esc(value) +
+    '" maxlength="140" ' +
+    extra +
+    '></label>';
+  const money = (id, title, n = '') =>
+    inp(id, title, n, 'text', 'inputmode="decimal" autocomplete="off"');
+  const menu = (id, title, choices, current) =>
+    '<label>' +
+    esc(title) +
+    '<select id="' +
+    id +
+    '">' +
+    choices
+      .map((v) => {
+        const [key, label] = Array.isArray(v) ? v : [v, v];
+        return (
+          '<option value="' +
+          esc(key) +
+          '" ' +
+          (current === key ? 'selected' : '') +
+          '>' +
+          esc(label) +
+          '</option>'
+        );
+      })
+      .join('') +
+    '</select></label>';
+  const data = (titles, rows, empty = 'Aucune pièce à afficher.') =>
+    rows.length ? grid(titles, rows) : '<div class="noRows">' + esc(empty) + '</div>';
+  const line = (label, n, cls = '') =>
+    '<div class="pair ' + cls + '"><span>' + esc(label) + '</span><b>' + monetary(n) + '</b></div>';
+  const tag = (label, cls = '') => '<span class="saleTag ' + cls + '">' + esc(label) + '</span>';
+  const dueLabel = (d) =>
+    dateText(d.date) + (d.retained ? '<br><small>Retenue de garantie</small>' : '');
+  function status(inv) {
+    if (inv.voided) return tag('Annulée');
+    if (inv.kind === 'reversal') return tag('Contrepassé');
+    if (inv.kind === 'credit')
+      return inv.balance ? tag('Disponible', 'partial') : tag('Imputé', 'ok');
+    if (!inv.balance) return tag('Soldée', 'ok');
+    if (inv.dues.some((d) => d.balance && d.date < day())) return tag('En retard', 'late');
+    if (inv.retained && inv.dues.every((d) => d.retained || !d.balance))
+      return tag('Retenue seule');
+    return inv.paid ? tag('Partielle', 'partial') : tag('À régler');
+  }
+  function next(prefix) {
+    let n = 1,
+      ref;
+    do {
+      ref = prefix + '-' + day().slice(0, 4) + '-' + String(n++).padStart(4, '0');
+    } while (book.refs.has(ref));
+    return ref;
+  }
+  function partyOf(q) {
+    const chain = book.chains.get(q.ref);
+    if (chain) return chain.party;
+    const same = [...book.accounts].filter(([, name]) => name === q.client.trim());
+    if (same.length === 1) return same[0][0];
+    let n = 1;
+    while (book.accounts.has('CL' + String(n).padStart(4, '0'))) n++;
+    return 'CL' + String(n).padStart(4, '0');
+  }
+  function init(data) {
+    const rows = Array.isArray(data) ? data : data.docs;
+    check(Array.isArray(data) || formats.includes(data.format));
+    check(Array.isArray(rows) && rows.length && rows.every(valid));
+    const log = Array.isArray(data) ? [] : data.events;
+    const parsed = replay(wasm, rows, log);
+    check(
+      data.format !== standardFormat || !includesRetention(log),
+      'Les retenues nécessitent un dossier de version 3.',
+    );
+    return { rows, log, parsed };
+  }
+  function load(data) {
+    const { rows, log, parsed } = init(data);
+    book = parsed;
+    events = log;
+    return rows;
+  }
+  function serialize() {
+    // Un lecteur antérieur doit refuser le dossier plutôt qu'ignorer l'échéance différée.
+    const format = includesRetention(events) ? retainedFormat : standardFormat;
+    return JSON.stringify({ format, docs, events });
+  }
+  function backup() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([serialize()], { type: 'application/json' }));
+    a.download = 'BatiCraft-dossier-' + day() + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  function inspectArchive(obj) {
+    if (!formats.includes(obj.format)) return false;
+    const { rows, log, parsed } = init(obj);
+    // N’autoriser qu’un journal identique ou un prolongement strict, jamais un retour en arrière.
+    check(
+      events.every((e, i) => JSON.stringify(e) === JSON.stringify(log[i])),
+      'Ce dossier appartient à un autre historique. Ouvrez-le dans un profil de navigateur vide pour préserver les deux dossiers.',
+    );
+    const merged = rows.slice();
+    for (const old of docs) {
+      const conflict = rows.find((d) => d.ref === old.ref);
+      if (!conflict) {
+        merged.push(old);
+        continue;
+      }
+      if (JSON.stringify(conflict) === JSON.stringify(old)) continue;
+      check(!locked(old), 'Le devis verrouillé ' + old.ref + ' diffère de la sauvegarde.');
+      let i = 1;
+      while ([...merged, ...docs].some((q) => q.ref === 'COPIE-' + i)) i++;
+      merged.push({ ...old, ref: 'COPIE-' + i });
+    }
+    restore = { rows: merged, log, parsed: replay(wasm, merged, log) };
+    show(
+      'Ouvrir une sauvegarde',
+      '<p>' +
+        rows.length +
+        ' devis, ' +
+        parsed.papers.size +
+        ' pièces et ' +
+        parsed.receipts.size +
+        ' règlements dans le fichier.</p><p>Les devis locaux différents seront conservés sous un autre numéro en cas de conflit. Après import, le dossier contiendra ' +
+        merged.length +
+        ' devis.</p>',
+      'restoreLedger',
+      'Ouvrir le dossier',
+    );
+    return true;
+  }
+  function confirmRestore() {
+    const old = { docs, doc, events, book };
+    try {
+      check(restore, 'Sauvegarde manquante.');
+      docs = restore.rows;
+      doc = docs[0];
+      book = restore.parsed;
+      events = restore.log;
+      check(storeDoc(), 'Stockage local indisponible. Import interrompu.');
+    } catch (err) {
+      ({ docs, doc, events, book } = old);
+      storeDoc();
+      closePanel();
+      tell(err.message);
+      return;
+    }
+    restore = null;
+    leave();
+    useDoc(doc);
+    directory('invoices');
+  }
+  function locked(q = doc) {
+    return book?.chains.has(q.ref);
+  }
+  function refreshLock() {
+    const frozen = locked();
+    $('workspace').classList.toggle('locked', !!frozen);
+    $('meta').textContent = [
+      doc.business,
+      doc.site,
+      dateText(doc.date),
+      frozen ? 'Verrouillé · pièce liée' : 'Brouillon',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    document
+      .querySelectorAll(
+        '#rows input,#rows select,#headerForm input,#headerForm button,#notes,[data-act=section],[data-act=add],[data-act=catalog],[data-act=measure],[data-act=price],[data-act=info],[data-act=menu],[data-act=gmenu],[data-act=rename],[data-act=study],[data-act=revise],[data-act=image],[data-act=removeImage]',
+      )
+      .forEach((x) => {
+        x.disabled = !!frozen;
+      });
+    if (frozen) {
+      $('undo').disabled = true;
+      $('redo').disabled = true;
+    }
+    const chain = book?.chains.get(doc.ref);
+    const related = [...(book?.papers.values() || [])].filter((x) => x.quote.ref === doc.ref);
+    $('transferButton').textContent = chain?.final
+      ? 'Voir la facture'
+      : chain?.progress
+        ? 'Situation suivante'
+        : 'Transférer';
+    $('quoteSales').innerHTML =
+      (related.length
+        ? '<h3>Pièces liées au devis</h3>' +
+          grid(
+            ['Référence', 'Type', 'Date', 'TTC', 'État'],
+            related.map((x) => [
+              link(x.ref),
+              esc(x.label),
+              dateText(x.date),
+              monetary(x.gross),
+              status(x),
+            ]),
+          )
+        : '') + (!chain?.progress ? action('deposit', 'Saisir un acompte versé') : '');
+    $('quoteWarning').hidden = !frozen;
+    $('invoiceCount').textContent = book?.papers.size || 0;
+  }
+  const allowed = new Set([
+    'tab',
+    'copyQuote',
+    'findNext',
+    'validate',
+    'recap',
+    'sections',
+    'jump',
+    'details',
+    'columns',
+    'foldRoot',
+    'partToggle',
+    'fold',
+    'nav',
+    'documents',
+    'new',
+    'submit',
+    'switch',
+    'open',
+    'close',
+    'save',
+    'preview',
+    'print',
+    'help',
+  ]);
+  function protect(k) {
+    return locked() && !allowed.has(k);
+  }
+  function commit(e) {
+    const nextEvents = [...events, e],
+      candidate = replay(wasm, docs, nextEvents);
+    const old = events;
+    events = nextEvents;
+    if (!storeDoc()) {
+      events = old;
+      storeDoc();
+      throw Error(
+        'Enregistrement impossible. Vérifiez le stockage du navigateur et les autres onglets. Aucune opération validée.',
+      );
+    }
+    book = candidate;
+    past = [];
+    future = [];
+    closePanel();
+    render();
+  }
+  function leave() {
+    screen = '';
+    selected = '';
+    $('sales').hidden = true;
+    $('workspace').hidden = false;
+    $('side').querySelector('[data-act=copyQuote]').disabled = false;
+    $('quoteCommands').hidden = false;
+    $('quoteTitle').hidden = false;
+    $('moduleTitle').hidden = true;
+    $('side')
+      .querySelectorAll('button')
+      .forEach((el) => el.classList.remove('currentModule'));
+    $('sales').innerHTML = '';
+    refreshLock();
+  }
+  function openArea(key, label) {
+    screen = key;
+    $('workspace').hidden = true;
+    $('side').querySelector('[data-act=copyQuote]').disabled = true;
+    $('quoteCommands').hidden = true;
+    $('sales').hidden = false;
+    $('quoteTitle').hidden = true;
+    $('moduleTitle').hidden = false;
+    $('moduleTitle').textContent = label;
+    $('side')
+      .querySelectorAll('button')
+      .forEach((el) => el.classList.toggle('currentModule', el.dataset.act === key));
+  }
+  function dialog(title, content, act, label) {
+    show(title, content + '<p class="error" role="alert" id="salesError"></p>', act, label, true);
+    modal.className = 'financeDialog';
+    const cancel = modal.querySelector('.actions [data-act=close]');
+    if (cancel) cancel.textContent = 'Quitter';
+  }
+  function transfer(q = doc, kind = 'invoice') {
+    const chain = book.chains.get(q.ref);
+    if (chain?.final) {
+      const last = [...book.papers.values()]
+        .reverse()
+        .find((x) => x.quote === q && ['progress', 'invoice'].includes(x.kind));
+      return detail(last.ref);
+    }
+    if (!q.client.trim() || !q.business.trim()) {
+      closePanel();
+      leave();
+      if (q !== doc) useDoc(q);
+      changeView('head');
+      tell('Renseignez le client et l’entreprise avant le transfert.');
+      return;
+    }
+    activeQuote = q;
+    const date = maxDate(day(), q.date, chain?.last || '');
+    const kinds = chain?.progress ? ['progress'] : ['invoice', 'deposit', 'progress'];
+    if (chain?.progress) kind = 'progress';
+    dialog(
+      'Transférer le devis ' + q.ref,
+      '<p class="contextLine">' +
+        esc(q.client) +
+        ' · ' +
+        esc(q.title) +
+        '</p><div class="saleFields">' +
+        menu(
+          'saleKind',
+          'Type de pièce',
+          kinds.map((k) => [k, labels[k]]),
+          kind,
+        ) +
+        inp('saleRef', 'N° de pièce') +
+        inp('saleDate', 'Date de pièce', date, 'date') +
+        inp('partyCode', 'Code tiers', partyOf(q), 'text', chain ? 'readonly' : '') +
+        '</div>' +
+        '<div id="saleFields" class="saleFields"></div><div id="saleReview"></div>' +
+        '<p class="notice">Simulation locale. La validation fige cette pièce et verrouille son devis. Vous pourrez dupliquer le devis pour le modifier.</p>',
+      'confirmSale',
+      'Valider le transfert',
+    );
+    const draw = () => {
+      const type = $('saleKind').value;
+      $('saleRef').value = next({ invoice: 'FA', progress: 'ST', deposit: 'AC' }[type]);
+      const takes = chain?.advances.some((x) => !x.voided);
+      $('saleFields').innerHTML =
+        type === 'deposit'
+          ? money('depositAmount', 'Acompte versé TTC (€)') +
+            menu('depositMode', 'Mode de règlement', modes, 'Virement') +
+            inp('depositMemo', 'Référence du règlement')
+          : (type === 'progress'
+              ? money('progress', 'Avancement cumulé (%)', chain?.progress ? '100' : '30') +
+                (takes
+                  ? menu(
+                      'policy',
+                      'Déduction des acomptes',
+                      [
+                        ['first', 'Facture unique'],
+                        ['proportional', 'Au prorata'],
+                      ],
+                      chain?.policy || 'first',
+                    )
+                  : '')
+              : '') +
+            inp('firstDue', 'Première échéance', $('saleDate').value, 'date') +
+            menu(
+              'dueCount',
+              'Échéances mensuelles',
+              Array.from({ length: 12 }, (_, i) => String(i + 1)),
+              '1',
+            ) +
+            money('retentionRate', 'Retenue de garantie (% du TTC)', '0') +
+            inp('retentionDate', 'Date de libération', '', 'date', 'disabled');
+      if ($('retentionDate')) suggestRelease();
+      if ($('policy') && chain?.policy) $('policy').disabled = true;
+      updateSale();
+    };
+    function suggestRelease() {
+      const field = $('retentionDate');
+      if (!field || field.dataset.manual) return;
+      const date = $('saleDate').value;
+      field.value = isDate(date) && date < '9999-01-01' ? SalesBook.month(date, 12) : '';
+    }
+    $('saleKind').onchange = draw;
+    modal.querySelector('.content').oninput = (e) => {
+      if (e.target.id === 'saleKind') return;
+      if (e.target.id === 'retentionDate') e.target.dataset.manual = '1';
+      if (e.target.id === 'saleDate') suggestRelease();
+      if (e.target.id === 'retentionRate')
+        $('retentionDate').disabled = scaled(e.target.value, 2) <= 0n;
+      if (e.target.id === 'saleDate' && $('firstDue') && $('firstDue').value < e.target.value)
+        $('firstDue').value = e.target.value;
+      updateSale();
+    };
+    draw();
+  }
+  function saleEntry() {
+    const op = $('saleKind').value;
+    const e = {
+      op,
+      ref: code('saleRef'),
+      quote: activeQuote.ref,
+      party: code('partyCode'),
+      date: $('saleDate').value,
+    };
+    if (op === 'deposit')
+      return {
+        ...e,
+        amount: minor('depositAmount'),
+        mode: $('depositMode').value,
+        memo: $('depositMemo').value,
+        cashed: e.date,
+      };
+    if (op === 'progress') {
+      e.bps = Number(scaled($('progress').value, 2));
+      if ($('policy')) e.policy = $('policy').value;
+    }
+    const rate = scaled($('retentionRate').value.trim() || '0', 2);
+    check(
+      rate >= 0n && rate <= 10000n,
+      'Saisissez un taux de retenue de 0 à 100 % avec deux décimales au maximum.',
+    );
+    if (rate) e.retention = { bp: Number(rate), date: $('retentionDate').value };
+    return { ...e, count: +$('dueCount').value, first: $('firstDue').value };
+  }
+  function updateSale() {
+    $('saleReview').innerHTML = '';
+    $('salesError').textContent = '';
+    try {
+      const e = saleEntry(),
+        inv = replay(wasm, docs, [...events, e]).papers.get(e.ref);
+      $('saleReview').innerHTML =
+        '<div class="billReview">' +
+        line('Montant HT', inv.ht) +
+        line('TVA', inv.vat) +
+        line('Total TTC', inv.gross) +
+        (inv.kind === 'deposit'
+          ? line('Encaissé', inv.paid)
+          : line('Acomptes déduits', inv.deposit) +
+            (inv.retained
+              ? line('Retenue différée', inv.retained) +
+                line('Hors retenue', inv.due - inv.retained, 'grand')
+              : line('Net à payer', inv.due, 'grand'))) +
+        '</div>' +
+        (inv.dues.length
+          ? data(
+              ['Échéance', 'Date', 'Montant TTC'],
+              inv.dues.map((d, i) => [
+                d.retained ? 'Retenue de garantie' : String(i + 1),
+                dateText(d.date),
+                monetary(d.amount),
+              ]),
+            )
+          : '');
+    } catch (err) {
+      msg('salesError', err);
+    }
+  }
+  function orderedDues() {
+    return [...book.dues.values()].sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.issued.localeCompare(b.issued) ||
+        a.id.localeCompare(b.id),
+    );
+  }
+  function openItems() {
+    return orderedDues().filter((d) => d.balance > 0n);
+  }
+  function directory(key = 'invoices', preset = 'all') {
+    closePanel();
+    selected = '';
+    const invoices = key === 'invoices',
+      payments = key === 'payments',
+      bank = key === 'remit';
+    const name = invoices
+      ? 'Factures clients'
+      : payments
+        ? 'Règlements clients'
+        : bank
+          ? 'Remises en banque'
+          : 'Échéances clients';
+    openArea(key, name);
+    const filter = invoices
+      ? [
+          ['all', 'Toutes les pièces'],
+          ['unpaid', 'À régler'],
+          ['paid', 'Soldées'],
+          ['credit', 'Avoirs'],
+          ['deposit', 'Acomptes'],
+        ]
+      : payments
+        ? [
+            ['all', 'Tous les règlements'],
+            ['active', 'Validés'],
+            ['void', 'Annulés'],
+            ...modes,
+            'Avoir',
+          ]
+        : [
+            ['all', 'Toutes'],
+            ['unpaid', 'Non soldées'],
+            ['late', 'En retard'],
+            ['retained', 'Retenues de garantie ouvertes'],
+            ['paid', 'Soldées'],
+          ];
+    $('sales').innerHTML =
+      header(
+        name,
+        (bank
+          ? action('prepareBank', 'Nouvelle remise', '', 'btn primary', 'plus')
+          : invoices
+            ? action(
+                'transferQuote',
+                (book.chains.get(doc.ref)?.final ? 'Facture du devis ' : 'Transférer le devis ') +
+                  doc.ref,
+                '',
+                'btn',
+                'file',
+              )
+            : action('settle', 'Régler', '', 'btn primary', 'plus')) +
+          (payments
+            ? action('remit', 'Remises en banque')
+            : key === 'deadlines'
+              ? action('late', 'Relances')
+              : '') +
+          action('returnQuote', 'Retour au devis'),
+      ) +
+      (bank
+        ? ''
+        : '<div class="filterBar">' +
+          inp('saleSearch', 'Recherche', '', 'search', 'placeholder="N°, tiers ou chantier…"') +
+          menu('saleState', 'État', filter, preset) +
+          menu(
+            'filterParty',
+            'Client',
+            [['', 'Tous les clients'], ...[...book.accounts].map(([k, v]) => [k, k + ' · ' + v])],
+            '',
+          ) +
+          menu(
+            'filterSite',
+            'Chantier',
+            [
+              ['', 'Tous les chantiers'],
+              ...[
+                ...new Set([...book.chains.values()].map((c) => c.quote.site).filter(Boolean)),
+              ].map((s) => [s, s]),
+            ],
+            '',
+          ) +
+          '</div>') +
+      '<div class="saleList" id="saleRows"></div><div class="footTotal" id="saleTotals"></div>';
+    const renderList = () => {
+      if (bank) {
+        $('saleRows').innerHTML = data(
+          ['Bordereau', 'Date', 'Banque', 'Chèques', 'Références', 'Montant'],
+          book.remittances
+            .slice()
+            .reverse()
+            .map((b) => [
+              esc(b.ref),
+              dateText(b.date),
+              esc(b.bank),
+              b.refs.length,
+              b.refs.map((x) => link(x, 'receiptRow')).join(' · '),
+              monetary(b.amount),
+            ]),
+          'Aucune remise de chèques.',
+        );
+        $('saleTotals').textContent = 'Seuls les chèques disponibles peuvent être regroupés.';
+        return;
+      }
+      const state = $('saleState').value,
+        party = $('filterParty').value,
+        site = $('filterSite').value,
+        q = $('saleSearch').value.toLowerCase().trim();
+      const matches = (inv, extra = '') =>
+        (!party || inv.party === party) &&
+        (!site || inv.quote.site === site) &&
+        [
+          inv.ref,
+          inv.party,
+          inv.quote.ref,
+          inv.quote.client,
+          inv.quote.site,
+          inv.quote.title,
+          extra,
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
+      const total = (label, n) => '<span>' + label + ' <b>' + monetary(n) + '</b></span>';
+      let html, foot, n;
+      if (invoices) {
+        const list = [...book.papers.values()]
+          .reverse()
+          .filter(
+            (i) =>
+              matches(i) &&
+              (state === 'all' ||
+                i.kind === state ||
+                (['invoice', 'progress'].includes(i.kind) &&
+                  (state === 'paid' ? !i.balance : state === 'unpaid' && i.balance > 0n))),
+          );
+        const debts = list.filter((i) => i.dues.length);
+        html = data(
+          [
+            'N° pièce',
+            'Date',
+            'Type',
+            'Devis',
+            'Client',
+            'Chantier',
+            'TTC',
+            'Acompte',
+            'Reste dû',
+            'État',
+          ],
+          list.map((i) => [
+            link(i.ref),
+            dateText(i.date),
+            esc(i.label),
+            esc(i.quote.ref),
+            esc(i.quote.client),
+            esc(i.quote.site || i.quote.title),
+            monetary(i.gross),
+            i.deposit ? monetary(i.deposit) : '—',
+            i.kind === 'credit' ? '—' : monetary(i.balance),
+            status(i),
+          ]),
+          book.papers.size
+            ? 'Aucun résultat pour ces filtres.'
+            : 'Transférez un devis pour créer une première facture de simulation.',
+        );
+        foot =
+          total(
+            'Avoirs disponibles',
+            sum(
+              list.filter((i) => i.kind === 'credit'),
+              (i) => i.balance,
+            ),
+          ) +
+          total(
+            'Reste à encaisser',
+            sum(debts, (i) => i.balance),
+          );
+        n = list.length;
+      } else if (payments) {
+        const list = [...book.receipts.values()]
+          .reverse()
+          .filter(
+            (r) =>
+              r.parts.some((p) => matches(book.papers.get(p.invoice), r.ref + ' ' + r.memo)) &&
+              (state === 'all' ||
+                (state === 'active' && !r.voided) ||
+                (state === 'void' && r.voided) ||
+                r.mode === state),
+          );
+        html = data(
+          [
+            'N° règlement',
+            'Date',
+            'Encaissement',
+            'Tiers',
+            'Client',
+            'Mode',
+            'Référence',
+            'Pièces',
+            'Montant',
+            'État',
+          ],
+          list.map((r) => [
+            link(r.ref, 'receiptRow'),
+            dateText(r.date),
+            dateText(r.cashed),
+            esc(r.party),
+            esc(book.accounts.get(r.party)),
+            esc(r.mode),
+            esc(r.memo || r.credit || '—'),
+            [...new Set(r.parts.map((p) => p.invoice))].map((x) => link(x)).join(' · '),
+            monetary(r.amount),
+            r.voided ? tag('Annulé') : r.bank ? tag('Remis', 'ok') : tag('Validé', 'ok'),
+          ]),
+          'Aucun règlement pour cette sélection.',
+        );
+        const cash = list.filter((r) => !r.voided && r.mode !== 'Avoir');
+        const scoped = (r) =>
+          sum(
+            r.parts.filter((p) => matches(book.papers.get(p.invoice), r.ref + ' ' + r.memo)),
+            (p) => p.amount,
+          );
+        foot =
+          total(
+            'Espèces',
+            sum(
+              cash.filter((r) => r.mode === 'Espèces'),
+              scoped,
+            ),
+          ) + total('Règlements hors avoirs', sum(cash, scoped));
+        n = list.length;
+      } else {
+        const list = orderedDues().filter(
+          (d) =>
+            matches(book.papers.get(d.invoice)) &&
+            (state === 'all' ||
+              (state === 'paid'
+                ? !d.balance
+                : d.balance > 0n &&
+                  (state !== 'late' || d.date < day()) &&
+                  (state !== 'retained' || d.retained))),
+        );
+        html = data(
+          [
+            'Facture',
+            'Date de pièce',
+            'Échéance',
+            'Client',
+            'Chantier',
+            'Montant',
+            'Réglé',
+            'Reste dû',
+            'État',
+            '',
+          ],
+          list.map((d) => {
+            const i = book.papers.get(d.invoice);
+            return [
+              link(d.invoice),
+              dateText(d.issued),
+              dueLabel(d),
+              esc(i.quote.client),
+              esc(i.quote.site || i.quote.title),
+              monetary(d.amount),
+              monetary(d.amount - d.balance),
+              monetary(d.balance),
+              !d.balance
+                ? tag('Soldée', 'ok')
+                : d.date < day()
+                  ? tag('En retard', 'late')
+                  : tag('Ouverte'),
+              d.balance ? link(d.id, 'payDue', 'Régler') : '',
+            ];
+          }),
+          state === 'late' ? 'Aucune échéance en retard.' : 'Aucune échéance pour cette sélection.',
+        );
+        foot =
+          (state === 'late' ? '<small>Sélection pour relance · aucun message envoyé</small>' : '') +
+          total(
+            'En retard',
+            sum(
+              list.filter((d) => d.date < day()),
+              (d) => d.balance,
+            ),
+          ) +
+          total(
+            'Reste dû',
+            sum(list, (d) => d.balance),
+          );
+        n = list.length;
+      }
+      $('saleRows').innerHTML = html;
+      $('saleTotals').innerHTML =
+        '<small>' +
+        n +
+        ' résultat' +
+        (n > 1 ? 's' : '') +
+        '</small><div class="spacer"></div>' +
+        foot;
+    };
+    for (const el of $('sales').querySelectorAll('input,select')) el.oninput = renderList;
+    renderList();
+  }
+  function detail(ref, tab = 'foot') {
+    closePanel();
+    const inv = book.papers.get(ref);
+    if (!inv) return;
+    selected = ref;
+    openArea('invoices', inv.label + ' ' + ref + ' · ' + inv.quote.client);
+    const q = inv.quote,
+      chain = book.chains.get(q.ref),
+      credit = inv.kind === 'credit';
+    const retentionDue = inv.dues.find((d) => d.retained && d.balance);
+    const tools =
+      action('invoices', 'Liste des factures', '', 'btn', 'folder') +
+      action('sourceQuote', 'Devis ' + q.ref, ref) +
+      action('invoicePreview', 'Imprimer / PDF', ref, 'btn', 'print') +
+      (retentionDue && retentionDue.balance === inv.balance
+        ? action('payDue', 'Régler la retenue', retentionDue.id, 'btn primary')
+        : inv.dues.length && inv.balance
+          ? action('settle', 'Régler', ref, 'btn primary')
+          : '') +
+      (inv.kind === 'deposit' &&
+      !inv.voided &&
+      !chain.progress &&
+      !book.receipts.get(ref).bank &&
+      chain.advances.filter((a) => !a.voided).at(-1) === inv
+        ? action('reverseDeposit', 'Annuler par avoir', ref)
+        : '') +
+      (inv.dues.length && inv.credited < inv.due
+        ? action('newCredit', 'Créer un avoir', ref)
+        : '') +
+      (credit && inv.balance ? action('applyCredit', 'Imputer l’avoir', ref, 'btn primary') : '') +
+      (!chain.final && ['progress', 'deposit'].includes(inv.kind)
+        ? action('continueSale', chain.progress ? 'Situation suivante' : 'Facturer le solde', ref)
+        : '');
+    const tabs = [
+      ['head', 'En-tête'],
+      ['lines', 'Lignes'],
+      ['foot', 'Pied'],
+      ['history', 'Règlements'],
+    ];
+    const schedule = inv.dues.length
+      ? data(
+          ['Échéance', 'Montant TTC', 'Réglé', 'Reste dû'],
+          inv.dues.map((d) => [
+            dueLabel(d),
+            monetary(d.amount),
+            monetary(d.amount - d.balance),
+            monetary(d.balance),
+          ]),
+        )
+      : '';
+    const paid = recordsFor(ref);
+    const note = inv.percent
+      ? '<p>Avancement cumulé de ' +
+        inv.previous +
+        ' % à ' +
+        inv.percent +
+        ' % · Montants de la période</p>'
+      : '';
+    let content = '';
+    if (tab === 'head')
+      content =
+        grid(
+          ['Document', 'Valeur'],
+          [
+            ['Entreprise', esc(q.business)],
+            ['Tiers', esc(inv.party)],
+            ['Client', esc(q.client)],
+            ['Chantier', esc(q.title)],
+            ['Lieu', esc(q.site)],
+            ['Date', dateText(inv.date)],
+            ['Devis initial', esc(q.ref)],
+            ['Pièce liée', inv.source ? link(inv.source) : '—'],
+            ['Motif', esc(inv.reason || '—')],
+          ],
+        ) +
+        '<p>Pièce de simulation figée après validation. Vous pouvez modifier une copie du devis.</p>';
+    if (tab === 'lines')
+      content =
+        note +
+        data(
+          ['Désignation', 'Référence', 'Qté marché', 'Unité', 'PU HT', 'Rem.', 'TVA', 'HT période'],
+          inv.rows.map((r) => [
+            esc(r.name),
+            esc(r.ref),
+            esc(r.q),
+            esc(r.unit),
+            esc(r.price),
+            esc(r.disc),
+            esc(r.tax) + ' %',
+            monetary(r.net),
+          ]),
+          esc(inv.label) + ' · ' + monetary(inv.gross),
+        );
+    if (tab === 'history') content = paid;
+    if (tab === 'foot')
+      content =
+        note +
+        '<div class="billColumns"><div><h3>Ventilation de TVA</h3>' +
+        grid(
+          ['Taux', 'Base HT', 'TVA', 'Total TTC'],
+          inv.taxes.map((t) => [
+            esc(t.rate) + ' %',
+            monetary(t.ht),
+            monetary(t.vat),
+            monetary(t.ttc),
+          ]),
+        ) +
+        (inv.advances.length
+          ? '<h3>Acomptes associés</h3>' +
+            inv.advances.map((a) => link(a.ref) + ' · ' + monetary(a.amount)).join('<br>')
+          : '') +
+        (inv.source
+          ? '<p>Pièce d’origine ' + link(inv.source) + ' · ' + esc(inv.reason) + '</p>'
+          : '') +
+        (schedule ? '<h3>Échéancier</h3>' + schedule : '') +
+        '</div><div class="balanceBox"><h3>' +
+        esc(inv.label) +
+        ' · ' +
+        dateText(inv.date) +
+        '</h3>' +
+        line('Total HT', inv.ht) +
+        line('TVA', inv.vat) +
+        line('Total TTC', inv.gross) +
+        (credit
+          ? line('Imputé', inv.paid)
+          : inv.voided || inv.kind === 'reversal'
+            ? line('Montant annulé', inv.gross)
+            : line('Acomptes déduits', inv.deposit) +
+              line('Net à payer', inv.due) +
+              (inv.retained ? line('Dont retenue de garantie', inv.retained) : '') +
+              line('Règlements', inv.paid)) +
+        '<div class="pair grand"><span>' +
+        (credit ? 'Disponible' : 'Reste dû') +
+        '</span><b id="invoiceBalance">' +
+        monetary(inv.balance) +
+        '</b></div></div></div><h3>Historique des règlements</h3>' +
+        paid;
+    $('sales').innerHTML =
+      header(ref + ' · ' + q.title, tools) +
+      '<div class="saleTabs">' +
+      tabs.map(([k, label]) => action('billTab', label, k, k === tab ? 'chosen' : '')).join('') +
+      '<div class="spacer"></div>' +
+      status(inv) +
+      '</div><div class="billBody">' +
+      content +
+      '</div><div class="footTotal"><small>Simulation locale · Pièce figée · Ne pas émettre</small></div>';
+  }
+  function recordsFor(ref) {
+    const list = [...book.receipts.values()].filter(
+      (r) => r.parts.some((p) => p.invoice === ref) || r.credit === ref,
+    );
+    return data(
+      ['Règlement', 'Date', 'Mode', 'Référence', 'Affecté', 'État'],
+      list.map((r) => [
+        link(r.ref, 'receiptRow'),
+        dateText(r.date),
+        esc(r.mode),
+        esc(r.memo || r.credit || '—'),
+        monetary(
+          r.credit === ref
+            ? r.amount
+            : sum(
+                r.parts.filter((p) => p.invoice === ref),
+                (p) => p.amount,
+              ),
+        ),
+        r.voided ? 'Annulé' : 'Validé',
+      ]),
+      'Aucun règlement lié.',
+    );
+  }
+  function payment(ref = '', credit = '', id = '') {
+    const open = openItems(),
+      owners = [...new Set(open.map((d) => d.party))];
+    const initial = book.papers.get(ref || credit)?.party || owners[0];
+    check(owners.includes(initial), 'Aucune échéance ouverte pour ce client.');
+    draft = { ref, credit, id };
+    const party = owners.map((k) => [k, k + ' · ' + book.accounts.get(k)]);
+    dialog(
+      'Règlements clients · Régler',
+      '<div class="saleFields">' +
+        menu('payParty', 'Tiers', party, initial) +
+        menu('payMode', 'Mode de paiement', [...modes, 'Avoir'], credit ? 'Avoir' : 'Virement') +
+        money('payAmount', 'Montant TTC (€)') +
+        inp('payDate', 'Date de règlement', day(), 'date') +
+        inp('payCashed', 'Date d’encaissement', day(), 'date') +
+        inp('payMemo', 'Référence ou commentaire') +
+        '<div id="creditBox"></div></div><div class="topline"><h3>Échéances non soldées</h3><div class="spacer"></div>' +
+        action('allocate', 'Répartir le montant') +
+        '</div><div id="payRows"></div><div id="paySummary" class="billReview"></div><small>La répartition automatique suit la date d’échéance. Une retenue future doit être choisie explicitement. Les affectations restent modifiables.</small>',
+      'confirmPay',
+      'Valider le règlement',
+    );
+    const draw = () => {
+      const owner = $('payParty').value;
+      if ((ref || credit) && owner !== initial) {
+        draft.id = '';
+        draft.ref = '';
+      } else {
+        draft.id = id;
+        draft.ref = ref;
+      }
+      const choices = [...book.papers.values()].filter(
+        (i) => i.kind === 'credit' && i.party === owner && i.balance,
+      );
+      $('creditBox').innerHTML = menu(
+        'creditPick',
+        'Avoir disponible',
+        choices.map((x) => [x.ref, x.ref + ' · ' + monetary(x.balance)]),
+        credit,
+      );
+      const lines = open.filter((d) => d.party === owner);
+      $('payDate').value = day();
+      const eligible = lines.filter(inTarget);
+      const targets = draft.id || draft.ref ? eligible : eligible.slice(0, 1);
+      $('payAmount').value = decimal(sum(targets, (d) => d.balance));
+      const date = maxDate(day(), ...targets.map((d) => d.last || d.issued));
+      $('payDate').value = date;
+      $('payCashed').value = date;
+      $('payRows').innerHTML = grid(
+        ['Facture', 'Pièce du', 'Échéance', 'Chantier', 'Solde', 'Affectation (€)', 'Après'],
+        lines.map((d) => [
+          esc(d.invoice),
+          dateText(d.issued),
+          dueLabel(d),
+          esc(book.papers.get(d.invoice).quote.site || '—'),
+          monetary(d.balance),
+          '<input class="allocation" inputmode="decimal" maxlength="17" aria-label="Affectation ' +
+            esc(d.id) +
+            '" data-due="' +
+            esc(d.id) +
+            '" value="0,00">',
+          '—',
+        ]),
+      );
+      $('creditPick').onchange = changeMode;
+      changeMode();
+    };
+    function changeMode() {
+      const using = $('payMode').value === 'Avoir';
+      $('creditBox').hidden = !using;
+      $('payCashed').disabled = using;
+      if (using) {
+        const av = book.papers.get($('creditPick').value);
+        if (av) $('payDate').value = maxDate($('payDate').value, av.date);
+        const target = sum(
+          open.filter((d) => d.party === $('payParty').value && inTarget(d)),
+          (d) => d.balance,
+        );
+        $('payAmount').value = av ? decimal(wasm.allocation(av.balance, target)) : '';
+      }
+      allocate();
+    }
+    $('payParty').onchange = draw;
+    $('payMode').onchange = changeMode;
+    $('payDate').oninput = () => {
+      if ($('payCashed').value < $('payDate').value) $('payCashed').value = $('payDate').value;
+      const fields = allocationFields();
+      if (!fields.some((el) => el.dataset.manual)) return allocate();
+      for (const el of fields) {
+        const d = book.dues.get(el.dataset.due);
+        if (!el.dataset.manual && d.retained && !inTarget(d)) el.value = '0,00';
+      }
+      paymentSummary();
+    };
+    $('payAmount').oninput = allocate;
+    $('payRows').oninput = (e) => {
+      e.target.dataset.manual = '1';
+      paymentSummary();
+    };
+    draw();
+  }
+  function allocationFields() {
+    return [...modal.querySelectorAll('.allocation')];
+  }
+  function inTarget(d) {
+    if (draft.id) return d.id === draft.id;
+    if (d.retained && d.date > $('payDate').value) return false;
+    return !draft.ref || d.invoice === draft.ref;
+  }
+  function allocate() {
+    let rest = scaled($('payAmount').value, 2);
+    const fields = allocationFields();
+    // Depuis une fiche, la répartition ne déborde jamais vers une autre pièce.
+    for (const el of fields) {
+      const d = book.dues.get(el.dataset.due);
+      const part = rest > 0n && inTarget(d) ? wasm.allocation(rest, d.balance) : 0n;
+      delete el.dataset.manual;
+      el.value = decimal(part);
+      rest -= part;
+    }
+    paymentSummary();
+  }
+  function paymentSummary() {
+    let applied = 0n;
+    const amount = scaled($('payAmount').value, 2);
+    $('salesError').textContent = '';
+    for (const el of allocationFields()) {
+      const d = book.dues.get(el.dataset.due),
+        n = scaled(el.value || '0', 2);
+      const bad = n < 0n || n > d.balance;
+      el.setAttribute('aria-invalid', String(bad));
+      el.closest('tr').classList.toggle('allocated', n > 0n && !bad);
+      el.closest('td').nextElementSibling.textContent = bad ? '—' : monetary(d.balance - n);
+      if (n >= 0n) applied += n;
+    }
+    $('paySummary').innerHTML =
+      line('Affecté', applied) +
+      line('Écart à répartir', amount >= 0n ? amount - applied : null, 'grand');
+  }
+  function paymentEvent() {
+    const credit = $('payMode').value === 'Avoir',
+      date = $('payDate').value;
+    const parts = allocationFields()
+      .map((el) => ({ id: el.dataset.due, amount: String(scaled(el.value || '0', 2)) }))
+      .filter((x) => x.amount !== '0');
+    return {
+      op: 'payment',
+      ref: next('RG'),
+      date,
+      cashed: credit ? date : $('payCashed').value,
+      mode: $('payMode').value,
+      party: $('payParty').value,
+      amount: minor('payAmount'),
+      credit: credit ? $('creditPick').value : '',
+      memo: $('payMemo').value.trim(),
+      parts,
+    };
+  }
+  function receipt(ref) {
+    const r = book.receipts.get(ref);
+    show(
+      'Règlement ' + ref,
+      '<p><b>' +
+        esc(book.accounts.get(r.party)) +
+        '</b> · ' +
+        esc(r.mode) +
+        ' · ' +
+        monetary(r.amount) +
+        '</p><p>Règlement le ' +
+        dateText(r.date) +
+        ' · Encaissement le ' +
+        dateText(r.cashed) +
+        '</p><p>' +
+        esc(r.memo) +
+        '</p>' +
+        grid(
+          ['Facture', 'Échéance', 'Montant imputé'],
+          r.parts.map((p) => [
+            link(p.invoice),
+            p.id ? dateText(book.dues.get(p.id).date) : 'Acompte',
+            monetary(p.amount),
+          ]),
+        ) +
+        (r.voided
+          ? '<p>Annulé par ' + esc(r.voided) + ' · ' + esc(r.reason) + '</p>'
+          : r.bank
+            ? '<p>Bordereau ' + esc(r.bank) + '</p>'
+            : r.op === 'deposit'
+              ? '<p>La correction passe par la facture d’acompte.</p>'
+              : action('cancelPayment', 'Annuler le règlement', ref, 'btn danger')),
+    );
+  }
+  function adjustment(op, ref) {
+    const r = op === 'void' ? book.receipts.get(ref) : book.papers.get(ref);
+    draft = { op, ref };
+    const label =
+      op === 'void'
+        ? 'Annuler le règlement'
+        : op === 'reversal'
+          ? 'Annuler l’acompte par avoir'
+          : 'Créer un avoir';
+    const date = maxDate(day(), r.date, op === 'reversal' ? book.chains.get(r.quote.ref).last : '');
+    dialog(
+      label + ' · ' + ref,
+      '<div class="saleFields">' +
+        inp('adjDate', 'Date', date, 'date') +
+        (op === 'credit'
+          ? money('adjAmount', 'Montant TTC (€)', decimal(r.due - r.credited))
+          : '') +
+        inp('reason', 'Motif obligatoire') +
+        '</div><p class="notice">' +
+        (op === 'credit'
+          ? 'L’avoir sera disponible pour régler une échéance du même tiers. Vous devez ensuite l’imputer.'
+          : op === 'void'
+            ? 'Les échéances seront réouvertes. L’opération d’origine restera dans le journal.'
+            : 'Le versement sera annulé dans la simulation. Aucun remboursement bancaire ne sera effectué.') +
+        '</p>',
+      'confirmAdj',
+      label,
+    );
+  }
+  function confirmAdjustment() {
+    const { op, ref } = draft,
+      i = book.papers.get(ref);
+    const e = {
+      op,
+      source: ref,
+      ref: next(op === 'void' ? 'AN' : 'AV'),
+      date: $('adjDate').value,
+      reason: $('reason').value.trim(),
+    };
+    if (op !== 'void') {
+      e.party = i.party;
+      e.quote = i.quote.ref;
+    }
+    if (op === 'credit') e.amount = minor('adjAmount');
+    commit(e);
+    if (op === 'void') directory('payments');
+    else detail(e.ref);
+  }
+  function prepareBank() {
+    const list = [...book.receipts.values()].filter(
+      (r) => r.mode === 'Chèque' && !r.bank && !r.voided,
+    );
+    check(list.length, 'Aucun chèque disponible à remettre.');
+    dialog(
+      'Remise de chèques',
+      '<div class="saleFields">' +
+        inp('bankName', 'Banque') +
+        inp('bankDate', 'Date de remise', day(), 'date') +
+        '</div>' +
+        grid(
+          ['Sélection', 'Règlement', 'Encaissement', 'Client', 'Montant'],
+          list.map((r) => [
+            '<input type="checkbox" class="bankItem" value="' +
+              esc(r.ref) +
+              '" aria-label="Inclure ' +
+              esc(r.ref) +
+              '" ' +
+              (r.cashed <= day() ? 'checked' : '') +
+              '>',
+            esc(r.ref),
+            dateText(r.cashed),
+            esc(book.accounts.get(r.party)),
+            monetary(r.amount),
+          ]),
+        ) +
+        '<div id="bankSum"></div><small>Bordereau de simulation. Aucun ordre bancaire ne sera transmis.</small>',
+      'confirmBank',
+      'Valider la remise',
+    );
+    const update = () =>
+      ($('bankSum').innerHTML = line(
+        'Total de la remise',
+        sum(checked(), (k) => book.receipts.get(k).amount),
+        'grand',
+      ));
+    modal.querySelector('.content').onchange = update;
+    update();
+  }
+  const checked = () => [...modal.querySelectorAll('.bankItem:checked')].map((el) => el.value);
+  function printContent() {
+    if (!screen) return null;
+    if (!selected) return 'Ouvrez une facture pour en imprimer la simulation.';
+    return invoiceSheet(book.papers.get(selected));
+  }
+  function handle(k, el) {
+    const key = el?.dataset.key;
+    try {
+      switch (k) {
+        case 'returnQuote':
+          leave();
+          break;
+        case 'sourceQuote': {
+          const q = book.papers.get(key).quote;
+          useDoc(q);
+          break;
+        }
+        case 'transferQuote':
+          transfer();
+          break;
+        case 'transferIndex':
+          transfer(docs[+key]);
+          break;
+        case 'deposit':
+          transfer(doc, 'deposit');
+          break;
+        case 'continueSale':
+          transfer(book.papers.get(key).quote);
+          break;
+        case 'confirmSale': {
+          const e = saleEntry();
+          commit(e);
+          detail(e.ref);
+          break;
+        }
+        case 'invoices':
+        case 'payments':
+        case 'remit':
+          directory(k);
+          break;
+        case 'deadlines':
+          directory(k, 'unpaid');
+          break;
+        case 'late':
+          directory('deadlines', 'late');
+          break;
+        case 'invoiceRow':
+          detail(key);
+          break;
+        case 'receiptRow':
+          receipt(key);
+          break;
+        case 'billTab':
+          detail(selected, key);
+          break;
+        case 'invoicePreview':
+          show(
+            'Aperçu de la simulation',
+            invoiceSheet(book.papers.get(key)),
+            'printBill',
+            'Imprimer / PDF',
+            true,
+          );
+          break;
+        case 'printBill':
+          $('paper').innerHTML = printContent();
+          closePanel();
+          window.print();
+          break;
+        case 'settle':
+          payment(key);
+          break;
+        case 'payDue':
+          payment(book.dues.get(key).invoice, '', key);
+          break;
+        case 'allocate':
+          allocate();
+          break;
+        case 'confirmPay': {
+          const e = paymentEvent();
+          commit(e);
+          if (selected) detail(selected);
+          else directory('payments');
+          break;
+        }
+        case 'cancelPayment':
+          adjustment('void', key);
+          break;
+        case 'reverseDeposit':
+          adjustment('reversal', key);
+          break;
+        case 'newCredit':
+          adjustment('credit', key);
+          break;
+        case 'applyCredit':
+          payment('', key);
+          break;
+        case 'confirmAdj':
+          confirmAdjustment();
+          break;
+        case 'prepareBank':
+          prepareBank();
+          break;
+        case 'confirmBank':
+          commit({
+            op: 'bank',
+            ref: next('BQ'),
+            date: $('bankDate').value,
+            bank: $('bankName').value.trim(),
+            refs: checked(),
+          });
+          directory('remit');
+          break;
+        case 'backup':
+          backup();
+          break;
+        case 'restoreLedger':
+          confirmRestore();
+          break;
+        default:
+          return false;
+      }
+    } catch (err) {
+      msg('salesError', err);
+    }
+    return true;
+  }
+  return {
+    handle,
+    leave,
+    serialize,
+    load,
+    protect,
+    locked,
+    refreshLock,
+    inspectArchive,
+    printContent,
+    active: () => !!screen,
+  };
+})();

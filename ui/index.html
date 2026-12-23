@@ -12,7 +12,7 @@
 <header>
 <button id="hamburger" data-act="nav" title="Menu"><i data-icon="menu"></i></button>
 <button class="brand" data-act="documents" title="Liste des devis"><svg viewBox="0 0 32 32" width="25" height="25" aria-hidden="true"><path fill="#087950" d="M2 9 16 1l14 8v14l-14 8L2 23z"/><path stroke="white" fill="none" stroke-width="2.2" d="m8 13 8-5 8 5m-16 0 8 5 8-5m-8 5v8M8 13v7l5 3m11-10v7l-5 3"/></svg>BatiCraft</button>
-<h1><span>Devis</span> <b id="ref"></b> <span id="client"></span> <span class="sep">/</span> <span id="title"></span></h1>
+<h1 id="quoteTitle"><span>Devis</span> <b id="ref"></b> <span id="client"></span> <span class="sep">/</span> <span id="title"></span></h1><h1 id="moduleTitle" hidden></h1>
 <span id="saved" role="status"></span>
 <button class="mini" data-act="help" title="Aide et raccourcis" aria-label="Aide"><i data-icon="help"></i></button>
 </header>
@@ -20,9 +20,14 @@
 <button data-act="documents"><i data-icon="folder"></i>Devis clients <span id="count"></span></button>
 <button data-act="new"><i data-icon="plus"></i>Nouveau devis</button>
 <button data-act="copyQuote"><i data-icon="copy"></i>Dupliquer</button>
+<button data-act="invoices"><i data-icon="file"></i>Factures clients <span id="invoiceCount"></span></button>
+<button data-act="deadlines"><i data-icon="calendar"></i>Échéances</button>
+<button data-act="payments"><i data-icon="book"></i>Règlements</button>
+<button data-act="backup" title="Sauvegarder devis, factures et règlements en JSON"><i data-icon="download"></i>Dossier</button>
 <div class="spacer"></div><span id="meta"></span>
 </nav>
 <main id="workspace">
+<div id="quoteWarning" hidden>Devis verrouillé après création d’une pièce. Dupliquez-le pour créer une nouvelle version.</div>
 <div id="tabs" aria-label="Parties du devis">
 <button data-act="tab" data-view="head">En-tête</button>
 <button data-act="tab" data-view="lines" aria-pressed="true">Lignes</button>
@@ -52,7 +57,7 @@
 </section>
 <section class="view pane" id="head" hidden></section>
 <section class="view pane" id="foot" hidden>
-<div class="formpage"><h2>Pied du devis</h2><div id="statement"></div>
+<div class="formpage"><h2>Pied du devis</h2><div id="statement"></div><div id="quoteSales"></div>
 <label for="notes">Texte imprimé après les totaux</label><textarea rows="4" maxlength="1600" id="notes" placeholder="Conditions et précisions sur les travaux…"></textarea></div>
 </section>
 <section class="view pane" id="attachments" hidden><div class="formpage">
@@ -61,15 +66,16 @@
 </div></section>
 <div id="summary" aria-live="polite"></div>
 </main>
-<footer class="commands">
+<main id="sales" hidden></main><footer class="commands" id="quoteCommands">
 <button class="btn primary" data-act="validate"><i data-icon="ok"></i>Valider</button>
+<button id="transferButton" data-act="transferQuote" class="btn" title="Transférer le devis (F6)">Transférer</button>
 <button class="btn" data-act="save" title="Enregistrer une copie JSON"><i data-icon="download"></i>Enregistrer</button>
 <button class="btn" data-act="preview"><i data-icon="print"></i>Imprimer</button>
 <button class="btn" data-act="info">Propriétés</button>
 <button class="btn" data-act="sections">Tranches</button>
 <button class="btn" data-act="study">Étude de prix</button>
 <button class="btn" data-act="recap">Récapitulatif</button>
-<button class="btn" data-act="open">Import JSON</button>
+<button class="btn" data-act="open">Ouvrir JSON</button>
 <button class="btn" data-act="revise">MàJ des prix</button>
 <div class="spacer"></div><small>Mode local · Prototype</small>
 </footer></div>

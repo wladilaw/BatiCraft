@@ -7,6 +7,7 @@ import { beforeEach, test } from "node:test";
 const bytes = await readFile(new URL("../target/bridge.wasm", import.meta.url));
 const { instance } = await WebAssembly.instantiate(bytes, {});
 const { reset, add, total, wall, cost_line, ratio } = instance.exports;
+const { invoice_due, installment, allocation, prorata, retention } = instance.exports;
 const INVALID_RATIO = -(1n << 63n);
 const MAX = BigInt(Number.MAX_SAFE_INTEGER);
 const totals = (optional = 0) => [0, 1, 2].map(field => total(optional, field));
@@ -148,3 +149,103 @@ test("DEV-006 · distinguer un taux indéfini ou hors limites d’une perte", ()
     assert.equal(ratio(...args), INVALID_RATIO, args.join(";"));
   }
 });
+
+test("FAC-003 · déduire une seule fois l’acompte et préserver les deux paniers", () => {
+  add(1000n, 100000n, 0n, 2000n, 0);
+  add(1000n, 5000n, 0n, 1000n, 1);
+  const gross = total(0, 2);
+  assert.equal(gross, 120000n);
+  const balance = invoice_due(gross, 30000n, 0n);
+  assert.equal(balance, 90000n);
+  const payment = allocation(40000n, installment(balance, 2, 0));
+  assert.equal(invoice_due(gross, 30000n, payment), 50000n);
+  assert.equal(invoice_due(gross, 30000n, balance), 0n);
+  assert.equal(invoice_due(gross, 30000n, balance + 1n), -1n);
+  assert.deepEqual(totals(), [100000n, 20000n, 120000n]);
+  assert.deepEqual(totals(1), [5000n, 500n, 5500n]);
+});
+
+test("FAC-007 · retenir 5 % du TTC avant acompte et contrôler les bornes", () => {
+  const gross = 200000n;
+  const withheld = retention(gross, 500);
+  assert.equal(withheld, 10000n);
+  assert.equal(invoice_due(gross, 30000n, 0n) - withheld, 160000n);
+  assert.equal(retention(9n, 500), 0n);
+  assert.equal(retention(10n, 500), 1n);
+  assert.equal(retention(MAX, 0), 0n);
+  assert.equal(retention(MAX, 5000), (MAX + 1n) / 2n);
+  assert.equal(retention(MAX, 10000), MAX);
+  for (const [value, bp] of [[-1n, 0], [0n, 500], [MAX + 1n, 0], [1n, -1], [1n, 10001]]) {
+    assert.equal(retention(value, bp), -1n);
+  }
+});
+
+test("REG-001 · imputer 150 € sur deux factures de 100 € par priorité", () => {
+  let available = 15000n;
+  const balances = [10000n, 10000n].map(gross => {
+    const applied = allocation(available, gross);
+    available -= applied;
+    return invoice_due(gross, 0n, applied);
+  });
+  assert.deepEqual(balances, [0n, 5000n]);
+  assert.equal(available, 0n);
+  assert.equal(allocation(0n, MAX), 0n);
+  assert.equal(allocation(MAX, 0n), 0n);
+  assert.equal(allocation(MAX, MAX), MAX);
+});
+
+test("REG-002 · conserver le reliquat sur la dernière échéance", () => {
+  const split = (amount, count) =>
+    Array.from({ length: count }, (_, i) => installment(amount, count, i));
+  assert.deepEqual(split(10000n, 3), [3333n, 3333n, 3334n]);
+  assert.deepEqual(split(11n, 4), [2n, 2n, 2n, 5n]);
+  assert.deepEqual(split(12n, 12), Array(12).fill(1n));
+  assert.equal(split(MAX, 12).reduce((a, b) => a + b), MAX);
+  assert.equal(installment(MAX, 1, 0), MAX);
+  for (const [amount, count, index] of [
+    [11n, 12, 0], [100n, 13, 0], [100n, 0, 0], [100n, -1, 0],
+    [100n, 3, 3], [100n, 3, -1], [0n, 1, 0],
+  ]) {
+    assert.equal(installment(amount, count, index), -1n);
+  }
+});
+
+test("REG-003 · garder le centime manquant sans accepter de trop-perçu", () => {
+  assert.equal(invoice_due(10000n, 0n, 9999n), 1n);
+  assert.equal(invoice_due(10000n, 1n, 9999n), 0n);
+  assert.equal(invoice_due(10000n, 0n, 10001n), -1n);
+  assert.equal(invoice_due(10000n, 10001n, 0n), -1n);
+  assert.equal(invoice_due(0n, 0n, 0n), -1n);
+  assert.equal(invoice_due(MAX, MAX - 1n, 0n), 1n);
+});
+
+test("Ventilation · arrondir les cumuls, puis prendre leur différence", () => {
+  const parts = [0n, 1n, 2n].map(i => prorata(100n, i * 100n, (i + 1n) * 100n, 300n));
+  assert.deepEqual(parts, [33n, 34n, 33n]);
+  assert.equal(prorata(1n, 0n, 1n, 2n), 1n);
+  assert.equal(prorata(1n, 1n, 2n, 2n), 0n);
+  assert.equal(prorata(1n, 1n, 1n, 2n), 0n);
+  assert.equal(prorata(0n, 0n, MAX, MAX), 0n);
+  assert.equal(prorata(MAX, 1n, MAX, MAX), MAX - 1n);
+  for (const args of [[0n, 0n, 0n, 0n], [1n, 2n, 1n, 3n], [1n, 0n, 4n, 3n], [4n, 0n, 1n, 3n]]) {
+    assert.equal(prorata(...args), -1n);
+  }
+});
+
+test("Facturation · bornes des montants en entrée sur chaque fonction", () => {
+  for (const value of [-1n, MAX + 1n]) {
+    assert.equal(invoice_due(value, 0n, 0n), -1n);
+    assert.equal(invoice_due(MAX, value, 0n), -1n);
+    assert.equal(invoice_due(MAX, 0n, value), -1n);
+    assert.equal(allocation(value, 0n), -1n);
+    assert.equal(allocation(0n, value), -1n);
+    assert.equal(installment(value, 2, 0), -1n);
+    for (let index = 0; index < 4; index++) {
+      const row = [1n, 0n, 1n, 1n];
+      row[index] = value;
+      assert.equal(prorata(...row), -1n, row.join(";"));
+    }
+  }
+});
+
+import "./ledger.mjs";

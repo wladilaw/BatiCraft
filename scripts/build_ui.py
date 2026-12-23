@@ -39,8 +39,14 @@ def compile_bridge():
 def assemble():
     template = (UI / "index.html").read_text(encoding="utf-8")
     fields = {
-        "{{STYLE}}": (UI / "style.css").read_text(encoding="utf-8"),
-        "{{SCRIPT}}": (UI / "app.js").read_text(encoding="utf-8"),
+        "{{STYLE}}": "\n".join(
+            (UI / name).read_text(encoding="utf-8")
+            for name in ("style.css", "sales.css", "invoice-print.css")
+        ),
+        "{{SCRIPT}}": "\n".join(
+            (UI / name).read_text(encoding="utf-8")
+            for name in ("ledger.js", "invoice-print.js", "sales.js", "app.js")
+        ),
         "{{WASM}}": base64.b64encode(WASM.read_bytes()).decode("ascii"),
     }
     for key in fields:
