@@ -79,6 +79,7 @@
 .lh-summary { display:grid;grid-template-columns:minmax(0,1fr) 43%;gap:2.4em;margin-top:1.3em;break-inside:avoid }
 .lh-summary p,.lh-page .lh-summary section.breaks { margin:.8em 0 0;font-size:.93em;color:var(--lh-muted) }
 .lh-summary p b { color:var(--lh-ink) }
+.lh-ask p { max-width:62ch;margin:0 0 .8em }
 .lh-tax { padding-top:.3em }
 .lh-schedule { margin-top:.9em;font-size:.93em }
 .lh-schedule > div { display:flex;justify-content:space-between;gap:1em;margin-top:.2em;color:var(--lh-muted) }
@@ -177,7 +178,7 @@
   .lh-page { print-color-adjust:exact;-webkit-print-color-adjust:exact }
   .page.lh-page { font-size:9.5pt }
   .lh-page :is(.lh-lines,.bp-lines) :is(th,td) { font-size:1em }
-  .lh-owned.lh-quote .lh-state { display:none }
+  .lh-owned:not(.billpaper) .lh-state { display:none }
   .lh-page .lh-cgv { margin:0;padding:0;border:0;break-before:page }
   .lh-page table .lh-running { display:table-row }
   .lh-page table .lh-running th { padding:0 0 .8em;border:0 }

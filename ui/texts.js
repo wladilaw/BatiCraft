@@ -57,6 +57,24 @@ const Texts = (() => {
     return null;
   }
 
+  // DEV-026 · Demande d’acompte au papier de l’entreprise. Ce n’est pas une facture :
+  // la facture d’acompte suit l’encaissement, comme dans le reste du dossier.
+  function requestSheet(q) {
+    const next = nextDeposit(q),
+      v = Hub.quote(q);
+    check(next, 'Créez d’abord un échéancier avec un versement avant la fin des travaux.');
+    const paid = Versions.received(q);
+    const pair = (label, n, cls = '') => '<div class="pair ' + cls + '"><span>' + esc(label) + '</span><b>' + monetary(n) + '</b></div>';
+    const bank = q.letterhead?.bank;
+    return '<article class="page lh-page lh-request ' + documentAccent(q) + '" data-file="' + esc('Demande d’acompte ' + q.ref + ' ' + q.client) + '"' + documentTone(q) + '>' +
+      documentHeading(q, null, false, 'Demande d’acompte') +
+      '<div class="lh-ask"><p>Merci de votre confiance. Le versement ci-dessous nous permet de réserver votre chantier et de commander les fournitures.</p>' +
+      '<p>Une facture d’acompte vous sera remise dès réception du règlement. Cette demande n’est pas une facture.</p></div>' +
+      '<div class="lh-summary"><div>' + (bank ? '<p><b>Règlement par virement</b><br>' + esc(bank) + '<br>Référence à indiquer : ' + esc(q.ref) + '</p>' : '') +
+      '</div><div class="printTotals">' + pair('Total TTC du devis', v.ttc) + (paid ? pair('Déjà versé', -paid) : '') + pair(next.label, next.amount, 'grand') +
+      pair('Reste à payer ensuite', v.ttc - paid - next.amount) + '</div></div>' + documentFoot(q) + '</article>';
+  }
+
   const presets = {
     '30-70': [['À la commande', 3000], ['À la fin des travaux', 7000]],
     '30-40-30': [['À la commande', 3000], ['En cours de travaux', 4000], ['À la fin des travaux', 3000]],
@@ -161,5 +179,5 @@ const Texts = (() => {
     }
     return true;
   }
-  return { validDetail, validSchedule, block, isText, preview, amounts, schedule, nextDeposit, handle };
+  return { validDetail, validSchedule, block, isText, preview, amounts, schedule, nextDeposit, requestSheet, handle };
 })();

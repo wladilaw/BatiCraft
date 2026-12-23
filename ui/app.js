@@ -1162,6 +1162,8 @@ function add(r, a = active[0], pos, focus = 'name') {
   foldedRoot = false;
   collapsed.delete(a);
   const b = pos ?? g.rows.length;
+  // Une ligne vierge reprend le taux de la précédente : un chantier change rarement de TVA.
+  if (!r.ref && !r.name && g.rows[b - 1]) r.tax = g.rows[b - 1].tax;
   g.rows.splice(b, 0, r);
   active = [a, b];
   closePanel();
@@ -1461,7 +1463,7 @@ function act(k, el) {
     case 'tab':
       return changeView(el.dataset.view);
     case 'copyQuote':
-      return useDoc(France.copy(doc, nextRef(), day()));
+      return useDoc(France.copy(doc, nextRef(doc.direct ? 'BF' : 'DV'), day()));
     case 'findNext':
       return findLine();
     case 'validate': {

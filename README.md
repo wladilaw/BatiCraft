@@ -45,7 +45,8 @@ Dans **Comptabilité → Fin d’exercice**, choisir le mois de début, examiner
 1. Ouvrir **Devis en cours** puis essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.
 2. Créer un devis, ajouter des lots et des postes ou insérer un article depuis la bibliothèque. Le métré soustrait une ouverture rectangulaire. La TVA par défaut de 10 % est un exemple à adapter.
 3. Utiliser le menu de la ligne pour la passer en option ou la masquer à l’impression. Une ligne masquée reste comptée si elle est retenue. L’aperçu permet d’imprimer un brouillon ou de choisir une sortie PDF dans le navigateur.
-4. **Enregistrer** en JSON puis utiliser **Ouvrir JSON** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
+4. Régler le **Papier à en-tête** une fois par entreprise, puis suivre l’envoi et les relances dans **Devis clients**. Une facture se corrige avec **Corriger**, sans saisir d’avoir. [Guide des devis et factures](docs/devis-factures.md).
+5. **Enregistrer** en JSON puis utiliser **Ouvrir JSON** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
 
 ## Préparer un dossier français
 

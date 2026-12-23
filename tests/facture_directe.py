@@ -52,6 +52,10 @@ def check_direct(browser, url, errors, requests):
         assert loc('#saleKind option').count() == 1
         click('confirmSale')
         assert compact('#invoiceBalance') == '180,00€'
+        # La saisie figée à l’écran n’empêche pas d’en ouvrir une autre.
+        click('newInvoice', '#side')
+        loc('#f-title').wait_for()
+        click('close', '#modal .dialogbar')
         click('invoicePreview', '#sales')
         paper = loc('#modal .billpaper').inner_text()
         assert 'Selon devis' not in paper and 'FA-2026-0001' in paper

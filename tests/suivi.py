@@ -72,8 +72,9 @@ def check_follow(browser, url, errors, requests):
         page.clock.set_fixed_time(datetime(2027, 1, 3, 12, tzinfo=timezone.utc))
         page.reload()
         loc('#hubChart').wait_for()
-        click('documents', '#side')
-        loc('#quoteState').select_option('remind')
+        assert '1 devis à relancer' in loc('.quoteDash').inner_text()
+        click('quotesLate', '.quoteDash')
+        assert loc('#quoteState').input_value() == 'remind'
         assert loc('#results tbody tr').count() == 1
         row('Portail').locator('[data-act=quoteMail]').click()
         assert 'Relance' in loc('#f-mailSubject').input_value()
@@ -104,6 +105,12 @@ def check_follow(browser, url, errors, requests):
         click('mailDone')
         loc('#sales [data-act=billTab][data-key=head]').click()
         assert '03/01/2027 · mme@example.invalid' in loc('#sales').inner_text()
+        with page.expect_download() as downloaded:
+            click('invoices', '#side')
+            click('invoicesCsv', '#sales')
+        table = downloaded.value.path().read_text(encoding='utf-8-sig')
+        assert '"FA-2027-0001"' in table and ';1200,00;' in table, table
+        loc('#sales [data-act=invoiceRow]').first.click()
         click('fixInvoice', '#sales')
         assert loc('[name=fixMode][value=early]').is_disabled()
         click('close', '#modal .dialogbar')

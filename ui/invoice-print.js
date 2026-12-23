@@ -27,30 +27,30 @@ function addressLines(s) {
   return m&&m[1]?[m[1],m[2]]:[s].filter(Boolean);
 }
 const documentNames={invoice:'Facture',progress:'Facture de situation',credit:'Avoir'};
-function documentHeading(q, inv, agreed=false) {
+function documentHeading(q, inv, agreed=false, name='') {
   const p=q.letterhead || {},f=q.france || {},c=f.contract || {};
-  const name=q.business.trim() || 'Entreprise à renseigner';
-  const initials=name.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toLocaleUpperCase('fr');
+  const firm=q.business.trim() || 'Entreprise à renseigner';
+  const initials=firm.split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toLocaleUpperCase('fr');
   const line=(s,cls='')=>s?'<div'+(cls?' class="'+cls+'"':'')+'>'+esc(s)+'</div>':'';
   const lines=s=>addressLines(s).map(x=>line(x)).join('');
-  const label=inv?documentNames[inv.kind]||inv.label:q.direct?'Projet de facture':'Devis';
+  const label=name?name:inv?documentNames[inv.kind]||inv.label:q.direct?'Projet de facture':'Devis';
   const ref=inv?inv.ref:q.ref;
   const date=dateText(inv?inv.date:q.date);
   const status=inv?'Simulation · Ne pas émettre':agreed?'Accord consigné':documentOwned(q)?'Brouillon':'Brouillon · Simulation';
   const showLogo=p.logo&&p.show!=='name',showName=!showLogo||p.show!=='logo';
-  const logo=showLogo?'<img class="lh-logo" alt="'+esc(name)+'" src="'+esc(p.logo)+'">':
+  const logo=showLogo?'<img class="lh-logo" alt="'+esc(firm)+'" src="'+esc(p.logo)+'">':
     p.logo?'':'<span class="lh-mark" aria-hidden="true">'+esc(q.business.trim()?initials:'—')+'</span>';
   const buyer=f.buyerBill || f.buyerAddress || q.clientAddress || '';
   const replaced=inv?.replaces;
   return '<div class="lh-head"><div class="lh-mast lh-brand">'+
-     '<div class="lh-company">'+logo+'<div>'+(showName?'<strong>'+esc(name)+'</strong>':'')+
+     '<div class="lh-company">'+logo+'<div>'+(showName?'<strong>'+esc(firm)+'</strong>':'')+
      line(p.trade,'lh-trade')+'</div></div>'+
      '<div class="lh-contact">'+line(p.phone||c.phone,'lh-phone')+line(p.email||c.email)+
      lines(p.address||f.sellerAddress)+line(p.contact&&'Suivi par '+p.contact)+'</div></div>'+
-     '<div class="lh-meta"><div class="lh-identity"><h2>'+esc(label)+' <span>'+esc(ref)+'</span></h2>'+
+     '<div class="lh-meta"><div class="lh-identity"><h2>'+esc(label)+(name?'':' <span>'+esc(ref)+'</span>')+'</h2>'+
      line(q.title,'lh-title')+
-     '<div class="lh-dates">'+line((inv?'Émise le ':'Établi le ')+date)+
-     (inv||q.direct?'':line(q.validity&&'Validité : '+q.validity+documentExpiry(q)))+
+     '<div class="lh-dates">'+(name?line('Établie le '+dateText(day()))+line('Devis '+q.ref+' du '+date):line((inv?'Émise le ':'Établi le ')+date))+
+     (inv||q.direct||name?'':line(q.validity&&'Validité : '+q.validity+documentExpiry(q)))+
      line(q.site&&q.site!==buyer&&'Lieu des travaux : '+q.site)+
      line(inv&&!q.direct&&'Selon devis '+q.ref)+line(inv?.source&&'Pièce liée : '+inv.source)+
      line(f.order&&'Commande : '+f.order)+'</div>'+

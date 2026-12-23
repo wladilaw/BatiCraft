@@ -567,6 +567,7 @@ const Hub = (() => {
         '<div class="hubMetrics">' +
         metrics +
         '</div>' +
+        (typeof Quotes === 'undefined' ? '' : Quotes.reminder()) +
         SupplyUI.dashboard() +
         '<div class="hubGrid">' +
         card(

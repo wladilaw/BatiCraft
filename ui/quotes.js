@@ -144,6 +144,7 @@ const Quotes = (() => {
       '</select></label>';
     $('sales').innerHTML =
       '<div class="saleTools"><h2>Devis clients</h2><div class="spacer"></div>' +
+      btn('quotesCsv', 'Exporter', 'download', 'btn', 'title="Tableau de la liste affichée, au format CSV"') +
       btn('viewEdit', 'Ma vue · ' + view.profile, 'menu', 'btn') +
       btn('new', 'Nouveau devis', 'plus', 'btn primary') + '</div>' +
       '<div class="filterBar quoteFilters"><label>Recherche<input type="search" id="filterDoc" maxlength="140" placeholder="Numéro, chantier ou client" value="' +
@@ -191,6 +192,21 @@ const Quotes = (() => {
     $('filterDoc').focus({ preventScroll: true });
   }
 
+  // Rappel sur le tableau de bord : devis restés sans réponse et factures à valider.
+  function reminder() {
+    const wake = docs.filter((q) => !q.direct && ['remind', 'expired'].includes(stateOf(q)));
+    const drafts = docs.filter((q) => q.direct && stateOf(q) === 'draft');
+    const strip = (act, pic, label, list) =>
+      list.length
+        ? '<button data-act="' + act + '">' + icon(pic) + '<span>' + list.length + ' ' + label + '</span><strong>' +
+          monetary(sum(list, (q) => Hub.quote(q)?.ttc ?? 0n)) + ' TTC</strong>' + icon('right') + '</button>'
+        : '';
+    const html =
+      strip('quotesLate', 'clock', 'devis à relancer', wake) +
+      strip('invoicesDraft', 'file', drafts.length > 1 ? 'factures à valider' : 'facture à valider', drafts);
+    return html && '<div class="supDash quoteDash" aria-label="Devis et factures à suivre">' + html + '</div>';
+  }
+
   // --- Suivi d’un devis
   function follow(ref) {
     const q = quoteOf(ref);
@@ -215,6 +231,8 @@ const Quotes = (() => {
         step('Remplacé par', b.successors.has(ref) && esc(b.successors.get(ref))) +
         '</ul><div class="hubSetup">' +
         action('quoteMail', t.sent ? 'Préparer une relance' : 'Préparer l’e-mail', ref, 'btn primary', 'upload') +
+        (['sent', 'remind', 'accepted'].includes(key) && !b.chains.get(ref)?.final && Texts.nextDeposit(q)
+          ? action('depositMail', 'Demander l’acompte', ref, 'btn', 'wallet') : '') +
         (open && !t.sent ? action('quoteSent', 'Déjà remis au client', ref) : '') +
         (open ? action('agreement', 'Accepté par le client', ref, 'btn', 'ok') : '') +
         (open && !t.refused ? action('quoteRefuse', 'Refusé', ref) : '') +
@@ -300,21 +318,55 @@ const Quotes = (() => {
           (amount ? '\nIl reste ' + monetary(amount) + ' à régler avant le ' + dateText(open[0].date) + '.' : '') + bank + '\n\n' + sign(q),
     };
   }
+  function depositMessage(q) {
+    const next = Texts.nextDeposit(q);
+    check(next, 'Créez d’abord un échéancier de règlement sur ce devis.');
+    const bank = q.letterhead?.bank;
+    return {
+      to: q.clientEmail || '',
+      subject: 'Acompte à verser · Devis ' + q.ref + (q.title ? ' · ' + q.title : ''),
+      body: 'Bonjour,\n\nMerci pour votre accord sur le devis ' + q.ref + '. Pour réserver votre chantier, il reste à régler l’acompte prévu (' +
+        next.label.toLocaleLowerCase('fr') + ') de ' + monetary(next.amount) + ' TTC. La demande est en pièce jointe.' +
+        (bank ? '\n\nRèglement par virement : ' + bank + '\nRéférence à indiquer : ' + q.ref : '') +
+        '\n\nVous recevrez une facture d’acompte dès réception.\n\n' + sign(q),
+    };
+  }
+  function csv(name, rows) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([CabPack.csv(rows)], { type: 'text/csv;charset=utf-8' }));
+    a.download = name + '-' + day() + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  const quoteLines = () => [
+    ['Devis', 'Date', 'Client', 'Chantier', 'Lieu', 'HT', 'TTC', 'État', 'Envoyé le', 'Relances', 'Valable jusqu’au'],
+    ...rowsFor(Workspaces.view(), $('filterDoc')?.value || '').map((r) => [r.d.ref, dateText(r.d.date), r.d.client, r.d.title, r.d.site,
+      r.value?.ht ?? '', r.value?.ttc ?? '', states[r.key][0], r.d.tracking?.sent ? dateText(r.d.tracking.sent) : '', r.d.tracking?.count || '',
+      expiry(r.d) ? dateText(expiry(r.d)) : '']),
+  ];
+  const invoiceLines = () => [
+    ['Pièce', 'Type', 'Date', 'Devis', 'Client', 'Chantier', 'HT', 'TVA', 'TTC', 'Acompte déduit', 'Réglé', 'Reste dû'],
+    ...[...Sales.snapshot().papers.values()].map((p) => {
+      const s = ['credit', 'reversal'].includes(p.kind) ? -1n : 1n;
+      return [p.ref, p.label, dateText(p.date), p.quote.direct ? '' : p.quote.ref, p.quote.client, p.quote.title, s * p.ht, s * p.vat,
+        s * p.gross, p.deposit, p.kind === 'credit' ? 0n : p.paid, p.kind === 'credit' ? 0n : p.balance];
+    }),
+  ];
   let mailing;
   function compose(kind, ref) {
     const paper = kind === 'invoice' && Sales.snapshot().papers.get(ref),
       q = paper ? paper.quote : quoteOf(ref);
     check(q, 'Pièce introuvable.');
     if (!paper) check(Hub.quote(q), 'Complétez les prix de ce devis avant de l’envoyer.');
-    const m = paper ? invoiceMessage(paper) : quoteMessage(q);
+    const m = paper ? invoiceMessage(paper) : kind === 'deposit' ? depositMessage(q) : quoteMessage(q);
     mailing = { kind, ref };
     show(
-      (paper ? 'Envoyer ' : 'Envoyer le devis ') + ref,
+      paper ? 'Envoyer ' + ref : kind === 'deposit' ? 'Demander l’acompte du devis ' + ref : 'Envoyer le devis ' + ref,
       '<div class="mailForm">' + field('mailTo', 'E-mail du client', m.to, 'email', true) + field('mailSubject', 'Objet', m.subject, 'text', true) +
         '<label>Message<textarea id="mailBody" rows="12" maxlength="1500">' + esc(m.body) + '</textarea></label></div>' +
         '<ol class="mailSteps"><li>' + action('mailPdf', 'Enregistrer le PDF', '', 'btn', 'print') + '</li><li>' +
         action('mailOpen', 'Ouvrir ma messagerie', '', 'btn', 'upload') + '<small>Joignez-y le PDF que vous venez d’enregistrer.</small></li><li>' +
-        action('mailDone', 'Noter l’envoi', '', 'btn primary', 'ok') + '</li></ol><p id="followError" class="error" role="alert"></p>',
+        (kind === 'deposit' ? action('close', 'Terminer', '', 'btn primary', 'ok') : action('mailDone', 'Noter l’envoi', '', 'btn primary', 'ok')) + '</li></ol><p id="followError" class="error" role="alert"></p>',
     );
     modal.classList.add('mailModal');
   }
@@ -358,11 +410,27 @@ const Quotes = (() => {
           filterState = filterClient = '';
           directory();
           break;
+        case 'quotesLate':
+          filterClient = '';
+          directory('remind');
+          break;
+        case 'invoicesDraft':
+          Sales.directory('invoices', 'draft');
+          break;
         case 'quoteFollow':
           follow(key);
           break;
         case 'quoteMail':
           compose('quote', key);
+          break;
+        case 'depositMail':
+          compose('deposit', key);
+          break;
+        case 'quotesCsv':
+          csv('BatiCraft-devis', quoteLines());
+          break;
+        case 'invoicesCsv':
+          csv('BatiCraft-factures', invoiceLines());
           break;
         case 'invoiceMail':
           compose('invoice', key);
@@ -430,9 +498,10 @@ const Quotes = (() => {
   }
   // Le dialogue reste ouvert : on enregistre le PDF, puis on ouvre la messagerie.
   function printOne({ kind, ref }) {
-    pendingPrint = () => (kind === 'invoice' ? invoiceSheet(Sales.snapshot().papers.get(ref)) : sheetOf(quoteOf(ref)));
+    pendingPrint = () =>
+      kind === 'invoice' ? invoiceSheet(Sales.snapshot().papers.get(ref)) : kind === 'deposit' ? Texts.requestSheet(quoteOf(ref)) : sheetOf(quoteOf(ref));
     window.print();
     pendingPrint = null;
   }
-  return { valid, expiry, stateOf, states, directory, handle, assist, clients, quoteMessage, invoiceMessage };
+  return { valid, expiry, stateOf, states, directory, reminder, handle, assist, clients, quoteMessage, invoiceMessage };
 })();

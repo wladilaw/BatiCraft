@@ -79,6 +79,22 @@ def check_texts(browser, url, errors, requests):
         loc('#hubChart').wait_for()
         click('hubCurrent', '#side')
 
+        # La demande d’acompte reprend l’échéancier, sans devenir une facture.
+        click('quoteFollow', '#quoteCommands')
+        assert not loc('#modal [data-act=depositMail]').count()
+        click('quoteSent')
+        click('quoteFollow', '#quoteCommands')
+        click('depositMail')
+        assert '1 270,80 €' in loc('#mailBody').input_value().replace('\u00a0', ' ').replace('\u202f', ' ')
+        page.evaluate("window.print = () => window.dispatchEvent(new Event('beforeprint'))")
+        click('mailPdf')
+        request = loc('#paper .lh-request').text_content()
+        assert 'n’est pas une facture' in request and 'Brouillon' in request
+        assert page.title().startswith('Demande d’acompte')
+        page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+        assert page.title() == 'BatiCraft · Gestion de chantier'
+        click('close')
+
         # Le premier versement prévu est proposé, puis la facture reprend le descriptif.
         click('transferQuote', '#quoteCommands')
         loc('#saleKind').select_option('deposit')

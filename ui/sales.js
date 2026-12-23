@@ -672,8 +672,8 @@ const Sales = (() => {
     'partToggle',
     'fold',
     'nav',
-    'documents',
     'new',
+    'newInvoice',
     'submit',
     'switch',
     'open',
@@ -1271,7 +1271,10 @@ const Sales = (() => {
             : key === 'deadlines'
               ? action('late', 'Relances')
               : '') +
-          (invoices ? action('batchForm', 'Situations groupées', '', 'btn', 'layers') : '') +
+          (invoices
+            ? action('batchForm', 'Situations groupées', '', 'btn', 'layers') +
+              btn('invoicesCsv', 'Exporter', 'download', 'btn', 'title="Toutes les pièces de vente, au format CSV"')
+            : '') +
           action('returnQuote', 'Retour au devis'),
       ) +
       (bank
@@ -1530,7 +1533,8 @@ const Sales = (() => {
                   : late(d)
                     ? tag('En retard', 'late')
                     : tag('Ouverte'),
-              d.balance ? link(d.id, 'payDue', 'Régler') : '',
+              (d.balance ? link(d.id, 'payDue', 'Régler') : '') +
+                (d.balance && late(d) ? ' ' + link(d.invoice, 'invoiceMail', 'Relancer') : ''),
             ];
           }),
           state === 'late' ? 'Aucune échéance en retard.' : 'Aucune échéance pour cette sélection.',
