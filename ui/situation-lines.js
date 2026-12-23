@@ -238,6 +238,7 @@ const SituationLines = (() => {
       if (study.rates) $('slStudy').onclick = () => apply(all, study.rates, 'Taux de la dernière étude repris. Vérifiez le montant avant de valider.');
       groups.forEach((g, a) => { $('slLot' + a).onclick = () => spread(g.items); });
       panel.oninput = e => {
+        if (e.target === basis) return;
         const m = /^sl(Qty|Rate)(\d+)$/.exec(e.target.id);
         issue.textContent = notice.textContent = '';
         if (m) update(Number(m[2]), m[1] === 'Qty');

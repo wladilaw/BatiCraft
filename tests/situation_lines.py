@@ -94,6 +94,9 @@ def check_situation_lines(browser, url, errors, requests):
         loc('#slBasis').select_option('period')
         loc('#slQty0').fill('11')
         assert loc('#salesError').inner_text() and not loc('#saleReview').inner_text()
+        loc('#slBasis').select_option('total')
+        assert loc('#slBasis').input_value() == 'period'
+        assert 'rouge' in loc('#slIssue').inner_text()
         loc('#slQty0').fill('3')
         loc('#slTarget').fill('60')
         loc('#slLot0').click()
