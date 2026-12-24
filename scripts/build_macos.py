@@ -58,7 +58,10 @@ def main():
                 SOURCE / "main.swift", "-o", work / arch)
         exe = binaries / "BatiCraft"
         run("xcrun", "lipo", "-create", *(work / arch for arch in archs), "-output", exe)
-        run("xcrun", "lipo", "-verify_arch", *archs, exe)
+        actual = subprocess.check_output(["xcrun", "lipo", "-archs", exe], text=True).split()
+        if set(actual) != set(archs):
+            raise RuntimeError(f"Architectures du binaire inattendues {actual}")
+        print("Architectures vérifiées", *actual, flush=True)
         run("codesign", "--force", "--sign", "-", "--timestamp=none", app)
         run("codesign", "--verify", "--strict", "--verbose=2", app)
         # WebKit démarre sans ouvrir le dossier persistant de l'utilisateur.
