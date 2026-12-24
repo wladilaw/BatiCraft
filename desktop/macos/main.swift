@@ -367,8 +367,14 @@ private final class Application: NSObject, NSApplicationDelegate {
     }
 }
 
-private let app = NSApplication.shared
-private let delegate = Application()
-app.delegate = delegate
-app.setActivationPolicy(smoke ? .accessory : .regular)
-app.run()
+@main
+private struct BatiCraftMain {
+    @MainActor
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = Application()
+        app.delegate = delegate
+        app.setActivationPolicy(smoke ? .accessory : .regular)
+        withExtendedLifetime(delegate) { app.run() }
+    }
+}

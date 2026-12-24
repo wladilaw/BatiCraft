@@ -52,7 +52,8 @@ def main():
         run("iconutil", "-c", "icns", icons, "-o", resources / "BatiCraft.icns")
         archs = ["arm64", "x86_64"]
         for arch in archs:
-            run("xcrun", "swiftc", "-swift-version", "5", "-O", "-target", arch + "-apple-macosx13.0",
+            run("xcrun", "swiftc", "-swift-version", "5", "-O", "-parse-as-library",
+                "-target", arch + "-apple-macosx13.0",
                 "-framework", "AppKit", "-framework", "WebKit", "-framework", "UniformTypeIdentifiers",
                 SOURCE / "main.swift", "-o", work / arch)
         exe = binaries / "BatiCraft"
