@@ -29,7 +29,10 @@ const Einvoice = (() => {
       'Choisissez une facture client ou une situation.',
     );
     const events = inventory.filings.filter((e) => e.invoice === inv.ref);
-    const card = inventory.contacts.get(inv.quote.ref);
+    // La fiche du devis d’origine sert à ses versions tant qu’elles n’ont pas la leur.
+    const card =
+      inventory.contacts.get(inv.quote.ref) ||
+      inventory.contacts.get(Sales.snapshot()?.root?.(inv.quote.ref));
     const address = events[0] || card;
     return {
       inv,
@@ -90,11 +93,16 @@ const Einvoice = (() => {
         (index + 1) +
         '">' +
         element('Lot', r.group) +
+        (r.amendment ? element('Avenant', r.amendment) : '') +
         element('Reference', r.ref) +
         element('Designation', r.name) +
         element('QuantiteMarche', quantity(r.q)) +
+        (r.toBps == null ? '' : '<AvancementPoste>' +
+          element('PrecedentPourcent', amount(BigInt(r.fromBps))) +
+          element('CumulePourcent', amount(BigInt(r.toBps))) +
+          (r.offsetOnly ? element('CompenseParMoinsValue', 'oui') : '') + '</AvancementPoste>') +
         element('Unite', r.unit) +
-        element('PrixUnitaireHT', amount((r.deduction ? -1n : 1n) * scaled(r.price, 2))) +
+        element('PrixUnitaireHT', amount((r.deduction || r.reduction ? -1n : 1n) * scaled(r.price, 2))) +
         element('RemisePourcent', percent(r.disc)) +
         element('TauxTVA', percent(r.tax)) +
         element('HT', amount(r.net)) +
@@ -237,10 +245,12 @@ const Einvoice = (() => {
       progress ? 'HT période' : 'Net HT',
     ];
     const rows = inv.rows.map((r) => [
-      r.name + (r.ref ? ' · ' + r.ref : ''),
+      r.name + (r.ref ? ' · ' + r.ref : '') +
+        (r.toBps == null ? '' : r.offsetOnly ? ' · Compensé par les moins-values' :
+          ' · ' + Supply.eur(BigInt(r.fromBps)) + ' % → ' + Supply.eur(BigInt(r.toBps)) + ' %'),
       r.q,
       r.unit,
-      r.price ? (r.deduction ? '−' : '') + r.price + ' €' : '—',
+      r.price ? (r.deduction || r.reduction ? '−' : '') + r.price + ' €' : '—',
       r.disc ? r.disc + ' %' : '—',
       r.tax + ' %',
       monetary(r.net),

@@ -1,0 +1,72 @@
+.ibTools,.ibActions {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.ibTools {
+  flex-wrap:wrap;
+  padding:10px 12px;
+  background:#f3f8f6;
+  border:1px solid #c8d6d6;
+  border-top:0;
+}
+#ibCount { font-weight:650;color:#164b40 }
+#ibClear { font-size:12px }
+#sales .ibFilters { align-items:end;padding-block:0 12px }
+#sales .filterBar:has(+.ibFilters) { border-bottom:none }
+#sales .ibFilters label { flex:0 1 155px }
+#sales .ibFilters label:last-of-type { flex:1 1 210px }
+#sales .ibTools~#saleRows input[type=checkbox] {
+  margin:0;
+  accent-color:#066649;
+  display:block;
+  width:17px;
+  height:17px;
+  cursor:pointer;
+}
+#sales .ibTools~#saleRows { min-height:150px }
+#sales .ibTools~#saleRows .data tr:has(.ibCheck:checked) { background:#e4f5ea }
+#sales .ibTools~#saleRows .data td { padding:10px 9px;vertical-align:middle }
+#sales .ibTools~#saleRows .data small {
+  display:block;
+  font-size:11.5px;
+  color:#526773;
+  margin-top:5px;
+}
+#sales .ibTools~#saleRows .data :is(th,td):is(:nth-child(5),:nth-child(6)) {
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+#sales .ibTools~#saleRows .data td:nth-child(6) { font-weight:650 }
+#sales .ibTools~#saleRows .data td:nth-child(6) small { font-weight:400 }
+#sales .ibTools~#saleRows .data td:nth-child(3),
+#sales .ibTools~#saleRows .data td:nth-child(3) button {
+  max-width:245px;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#sales .ibTools~#saleTotals { gap:8px 18px;font-size:12px;justify-content:space-between }
+#sales .ibTools~#saleTotals b { font-size:14px;white-space:nowrap;margin-left:4px }
+#sales .ibTools~#saleTotals span:last-child b { color:#983323 }
+@media screen {
+  #ibSheets .billpaper+.billpaper { margin-top:18px }
+  #sales:has(.ibTools) { overflow:auto }
+  #sales:has(.ibTools)>:not(#saleRows) { flex-shrink:0 }
+  #sales:has(.ibTools) .saleTools button { max-width:100%;white-space:normal;overflow-wrap:anywhere }
+}
+@media screen and (max-width:760px) {
+  #sales:has(.ibTools) .filterBar { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px }
+  #sales:has(.ibTools) .filterBar label { min-width:0 }
+  #sales:has(.ibTools) .filterBar input { min-width:0;max-width:100%;padding-inline:3px }
+  .ibTools { padding:8px;gap:6px }
+  .ibTools .btn { padding-inline:7px }
+  .ibTools #ibCount { flex:1 1 55% }
+  .ibTools .spacer { display:none }
+  #sales .ibTools~#saleRows { flex:none;height:clamp(245px,50vh,550px) }
+  #sales .ibTools~#saleRows .data td:nth-child(3) { min-width:130px }
+  #sales .ibTools~#saleTotals span { display:flex;justify-content:space-between;flex:1 0 100%;gap:3px }
+  #ibSheets .billpaper { padding:4% }
+}
+@media print {
+  #paper .billpaper+.billpaper { break-before:page;page-break-before:always }
+}

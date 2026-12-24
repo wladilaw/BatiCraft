@@ -4,10 +4,11 @@
 const Variants=(()=>{
   const {check}=SalesBook;
   const keys=['ref','name','q','unit','price','disc','tax','supplies','labour','fees'];
-  const present=(r)=>Object.fromEntries(keys.map(k=>[k,r[k]??'']));
+  const present=(r)=>({...Object.fromEntries(keys.map(k=>[k,r[k]??''])),...(r.detail?{detail:r.detail}:{})});
   const net=r=>wasm.variant_net(scaled(r.q,3),scaled(r.price,2),scaled(r.disc,2));
   function checkVariant(r){
-    check(r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).length===keys.length&&
+    check(r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).filter(k=>k!=='detail').length===keys.length&&
+      (typeof Texts==='undefined'||Texts.validDetail(r))&&
       keys.every(k=>Object.hasOwn(r,k)&&typeof r[k]==='string'&&
         r[k].length<=(k==='name'?220:k==='ref'?140:17)),
       'Vérifiez les champs de la variante.');
@@ -47,7 +48,10 @@ const Variants=(()=>{
     if(r.metre)check(scaled(choice.q,3)===scaled(r.q,3)&&choice.unit===r.unit,
       'Cette ligne a un métré. Conservez sa quantité et son unité ou corrigez le métré dans les lignes.');
     choices[i]=present(r);
-    return {...r,...choice,variants:choices};
+    // Le descriptif appartient à la finition, pas au poste.
+    const next={...r,...choice,variants:choices};
+    if(!choice.detail)delete next.detail;
+    return next;
   }
   function totals(q){
     wasm.reset();
@@ -112,6 +116,7 @@ const Variants=(()=>{
       title+'</h3><p>'+sub+'</p></div>'+modify(k,label,'')+'</div>'+items.join('')+'</section>';
     $('variants').innerHTML='<div class="varPage"><div class="varHead"><div><h2>Options et moins-values</h2><p>'+
       esc(doc.ref)+' · '+esc(doc.title)+'</p></div><div class="varActions">'+
+      (doc.direct?'':button('clientChoices','Choix du client'))+
       (Sales.locked()?'':button('varExample','Exemple mur et couvertines'))+
       btn('varPreview','Aperçu du devis','print','btn primary')+'</div></div>'+
       (lastResult.issue?'<div role="alert" class="varError">'+esc(lastResult.issue)+'</div>':'')+
@@ -154,42 +159,190 @@ const Variants=(()=>{
     const current=totals(q);
     return '<span>Après modification</span><strong>'+monetary(current.ht)+' HT</strong><strong>'+monetary(current.gross)+' TTC</strong>';
   }
-  function listen(calc){
+  function listen(calc,ready=()=>true){
     const refresh=()=>{
-      try{$('varCalc').innerHTML=calc();$('varSave').disabled=false;}
+      try{$('varCalc').innerHTML=calc();$('varSave').disabled=!ready();}
       catch(err){$('varCalc').textContent=err.message;$('varSave').disabled=true;}
     };
     $('varForm').oninput=refresh;
-    $('varForm').onchange=refresh;
+    // Une perte de focus peut émettre change entre mousedown et click.
+    // Ne pas reconstruire les suggestions déjà calculées pendant la saisie.
+    $('varForm').onchange=()=>{if($('varMode')?.value!=='target')refresh();};
     refresh();
   }
-  function deduct(i){
-    const old=doc.deductions?.[i];
-    const byRate=new Map();
-    for(const g of doc.groups)for(const r of g.rows)if(!g.option&&!r.option&&net(r)>0n){
-      const t=France.tax(doc,r);
-      byRate.set(t,(byRate.get(t)||0n)+net(r));
+  // MV-001. Retirer provisoirement la déduction en cours d’édition.
+  // Les postes utilisés pour le calcul restent ceux du devis, sans les options.
+  function allowanceBasis(q,index=-1){
+    const original=q.deductions||[];
+    check(original.length<30||original[index],'Le devis comporte déjà 30 moins-values.');
+    const base={...q,deductions:original.filter((_,i)=>i!==index)};
+    const free=totals(base),rows=[],rates=new Map();
+    q.groups.forEach((g,a)=>g.rows.forEach((r,b)=>{
+      if(g.option||r.option)return;
+      const full=net(r);
+      if(full<=0n)return;
+      rows.push({id:a+'-'+b,source:r,lot:g.name,tax:France.tax(q,r),full,row:{net:full}});
+    }));
+    SalesBook.allocate(base,rows);
+    const posts=[];
+    for(const item of rows){
+      const {source:r,tax}=item,available=BigInt(item.row.net);
+      if(!available)continue;
+      rates.set(tax,(rates.get(tax)||0n)+available);
+      // Une désignation masquée ne doit pas être recopiée dans un motif imprimé.
+      if(!r.hidden&&r.name.trim())posts.push({...item,available});
     }
-    (doc.deductions||[]).forEach((x,j)=>{if(j!==i)byRate.set(x.rate,(byRate.get(x.rate)||0n)-BigInt(x.amount));});
-    const rates=[...byRate].filter(([,n])=>n>0n);
-    check(rates.length,'Saisissez d’abord un poste retenu avec un prix positif.');
-    function candidate(){
-      const item={amount:String(scaled($('varAmount').value,2)),rate:$('varRate').value,reason:$('varReason').value.trim()};
+    check(rates.size,'Saisissez d’abord un poste retenu avec un prix positif.');
+    let before=free;
+    if(original[index]){
+      // L’ancien taux peut avoir disparu après un changement de régime.
+      try{before=totals(q);}catch{before=null;}
+    }
+    return {rates,posts,before,free,previous:base.deductions};
+  }
+  function allowance(basis,input){
+    const {mode,rate}=input,limit=basis.rates.get(rate);
+    check(limit,'Choisissez un taux avec un reste à déduire.');
+    let amount,reason='';
+    if(mode==='target'){
+      const total=scaled(input.target,2);
+      const result=AmountTarget.solve(AmountTarget.quotation(wasm,basis),rate,total);
+      if(input.suggest)input.suggest(result);
+      amount=AmountTarget.exact(result);
+      reason='Ajustement du devis au budget convenu';
+    }else if(mode==='percent'){
+      const bp=scaled(input.percent,2);
+      check(bp>0n&&bp<=10000n,'Saisissez un pourcentage entre 0,01 et 100 %.');
+      amount=wasm.progress_at(limit,Number(bp));
+      reason='Réduction de '+Supply.eur(bp).replace(/,00$/,'')+' % sur le solde HT';
+    }else if(mode==='post'){
+      const post=basis.posts.find(x=>x.id===input.post);
+      check(post&&post.tax===rate,'Choisissez un poste retenu au taux indiqué.');
+      const r=post.source,qty=scaled(input.qty,3);
+      check(qty>0n&&qty<=scaled(r.q,3),'Quantité attendue entre 0,001 et '+r.q+' '+r.unit+'.');
+      const partial=wasm.variant_net(qty,scaled(r.price,2),scaled(r.disc,2));
+      check(partial>=0n&&partial<=post.full,'Vérifiez la quantité et le prix du poste.');
+      // Le moteur applique d’abord la remise de ligne. Seule la fraction
+      // restant après ventilation des déductions antérieures est disponible.
+      amount=wasm.prorata(post.available,0n,partial,post.full);
+      reason='Retrait de '+Supply.qty(qty)+' '+r.unit+' · '+r.name;
+    }else{
+      check(mode==='amount','Choisissez un mode de calcul.');
+      amount=scaled(input.amount,2);
+    }
+    check(amount>0n,'La moins-value doit atteindre au moins un centime HT.');
+    check(amount<=limit,'Le montant dépasse les '+monetary(limit)+' HT disponibles à ce taux.');
+    check(amount<basis.free.ht,'Les moins-values doivent laisser un montant à facturer.');
+    return {amount:String(amount),rate,reason:reason.replace(/[\x00-\x1f\x7f]/g,' ').slice(0,140).trim()};
+  }
+  function allowancePreview(basis,after){
+    const row=(name,v)=>'<tr><th scope="row">'+name+'</th><td>'+monetary(v.ht)+'</td><td>'+
+      monetary(v.gross-v.ht)+'</td><td>'+monetary(v.gross)+'</td></tr>';
+    const from=basis.before||basis.free;
+    return '<table class="varImpact"><thead><tr><th>Devis</th><th>HT</th><th>TVA</th><th>TTC</th></tr></thead>'+
+      '<tbody>'+row(basis.before?'Avant':'Sans cette déduction',from)+
+      row('Écart',{ht:after.ht-from.ht,gross:after.gross-from.gross})+row('Après',after)+'</tbody></table>';
+  }
+  function deduct(i){
+    const old=doc.deductions?.[i],basis=allowanceBasis(doc,i);
+    const {rates,posts}=basis;
+    const option=(value,label,selected=false)=>'<option value="'+esc(value)+'"'+(selected?' selected':'')+'>'+esc(label)+'</option>';
+    const decimal='inputmode="decimal" maxlength="17"';
+    const selected=posts.find(p=>p.id===active.join('-'))||posts[0];
+    const content=pick('varMode','Calcul de la moins-value',
+      option('amount','Montant HT')+option('percent','Pourcentage du reste HT')+
+      option('target',France.exempt(doc)?'Total souhaité':'Total TTC souhaité')+
+      (posts.length?option('post','Quantité d’un poste'):''))+
+      '<div id="varByPost" hidden>'+pick('varPost','Poste de référence',posts.map(p=>
+        option(p.id,p.lot+' · '+p.source.name+' · '+monetary(p.available)+' HT',p===selected)).join(''))+'</div>'+
+      '<div class="varCols">'+pick('varRate','Taux concerné · reste HT',
+        [...rates].map(([t,v])=>option(t,rateTitle(t)+' · '+monetary(v)+' HT',old?.rate===t)).join(''))+
+      entry('varAmount','Montant HT à déduire (€)',old?Supply.eur(old.amount):'',decimal+' placeholder="0,00"')+
+      entry('varPercent','Pourcentage à déduire (%)','',decimal+' placeholder="Ex. 10"')+
+      entry('varPostQty','Quantité à retirer','',decimal)+
+      entry('varTarget',France.exempt(doc)?'Total souhaité (€)':'Budget TTC du client (€)','',decimal)+'</div>'+
+      '<p class="varHelp" id="varHelp"></p>'+
+      '<div id="varPrior" hidden><strong>Risque de double déduction</strong>'+
+      '<p>Les montants ci-dessous sont répartis sur tous les postes au même taux. '+
+      'Les quantités déjà retirées ne sont pas suivies par poste.</p>'+
+      '<ul id="varPriorList"></ul><label><input id="varChecked" type="checkbox" required disabled>'+
+      'J’ai vérifié que cette quantité n’a pas déjà été déduite.</label></div>'+
+      entry('varReason','Motif imprimé sur le devis',old?.reason||'','maxlength="140" placeholder="Ex. Fourniture prise en charge par le client"')+
+      hint('')+'<div id="varSuggestions" class="amountChoices" hidden></div>';
+    dialog(old?'Modifier la moins-value':'Moins-value sur le devis',content,
+      old?'Mettre à jour':'Déduire du devis',()=>{
+        const q=candidate();
+        const result=totals(q);
+        if(mode.value==='target')check(result.gross===scaled(target.value,2),
+          'Le total du devis diffère du budget. Vérifiez le montant avant de confirmer.');
+        commit(q,'Moins-value appliquée au devis.');
+      });
+    const mode=$('varMode'),rate=$('varRate'),post=$('varPost'),qty=$('varPostQty'),reason=$('varReason');
+    const amount=$('varAmount'),percent=$('varPercent'),target=$('varTarget'),suggestions=$('varSuggestions');
+    const prior=$('varPrior'),verified=$('varChecked');
+    const ready=()=>prior.hidden||verified.checked;
+    let custom=!!old;
+    reason.oninput=()=>{custom=true;};
+    function configure(){
+      const fromPost=mode.value==='post';
+      $('varByPost').hidden=post.disabled=!fromPost;
+      for(const [key,field] of [['amount',amount],['percent',percent],['post',qty],['target',target]])
+        field.parentElement.hidden=field.disabled=mode.value!==key;
+      rate.disabled=fromPost;
+      let help='Le calcul exclut les options. Saisissez un montant positif.';
+      if(fromPost){
+        const p=posts.find(x=>x.id===post.value),r=p.source;
+        rate.value=p.tax;
+        qty.value=r.q;
+        help=r.q+' '+r.unit+' à '+monetary(scaled(r.price,2))+' HT par '+r.unit+
+          (scaled(r.disc,2)?' · Remise de '+r.disc+' %':'')+' · Base nette répartie '+monetary(p.available)+
+          ' HT. La quantité du poste reste inchangée.';
+      }else if(mode.value==='target'){
+        help='Total hors options avant cette déduction · '+monetary(basis.free.gross)+
+          '. Saisissez le budget du devis entier. Seuls les postes au taux choisi seront réduits.';
+      }else if(mode.value==='percent'){
+        help='Le pourcentage s’applique au reste HT au taux choisi, après remises et autres moins-values.';
+      }
+      // Les libellés restent libres. Ne déduire aucune identité de poste du motif.
+      const previous=fromPost?basis.previous.filter(x=>x.rate===rate.value):[];
+      prior.hidden=verified.disabled=!previous.length;
+      verified.checked=false;
+      $('varPriorList').innerHTML=previous.map(x=>'<li>'+esc(x.reason)+' · <b>'+
+        monetary(-BigInt(x.amount))+' HT</b></li>').join('');
+      $('varHelp').textContent=help+' Le montant enregistré reste fixe si le devis change.';
+      if(!custom)reason.value='';
+    }
+    function candidate(previewOnly=false){
+      check(previewOnly||ready(),'Vérifiez les déductions précédentes avant de valider.');
+      const suggest=previewOnly?result=>AmountTarget.suggestions(suggestions,result,v=>{
+        target.value=Supply.eur(v);
+        target.dispatchEvent(new Event('input',{bubbles:true}));
+      }):null;
+      const item=allowance(basis,{mode:mode.value,rate:rate.value,amount:amount.value,
+        percent:percent.value,post:post.value,qty:qty.value,target:target.value,suggest});
+      if(!custom)reason.value=item.reason;
+      item.reason=reason.value.trim()||(previewOnly?'Simulation':'');
       SalesBook.checkDeduction(item);
       const deductions=(doc.deductions||[]).slice();
       if(old)deductions[i]=item;else deductions.push(item);
       return {...doc,deductions};
     }
-    dialog(old?'Modifier la moins-value':'Moins-value sur le devis',
-      '<p>Saisissez le montant HT à déduire. Le client verra le motif et la déduction.</p>'+
-      entry('varReason','Motif imprimé sur le devis',old?.reason||'','maxlength="140" placeholder="Ex. Fourniture prise en charge par le client"')+
-      '<div class="varCols">'+entry('varAmount','Montant HT à déduire (€)',old?Supply.eur(old.amount):'',
-        'inputmode="decimal" maxlength="17" placeholder="0,00"')+
-      pick('varRate','Taux concerné',rates.map(([t,v])=>'<option value="'+esc(t)+'" '+(old?.rate===t?'selected':'')+'>'+
-        esc(rateTitle(t))+' · '+monetary(v)+' HT</option>').join(''))+'</div>'+hint(''),
-      old?'Mettre à jour':'Déduire du devis',()=>{const q=candidate();totals(q);commit(q,'Moins-value appliquée au devis.');});
-    listen(()=>$('varAmount').value&&$('varReason').value.trim()?preview(candidate()):'Le calcul tient compte des remises et exclut les options.');
-    $('varReason').focus();
+    qty.oninput=()=>{verified.checked=false;};
+    mode.oninput=post.oninput=configure;
+    configure();
+    listen(()=>{
+      suggestions.hidden=true;
+      suggestions.replaceChildren();
+      if(mode.value==='target'&&!custom)reason.value='';
+      if((mode.value==='amount'&&!amount.value)||(mode.value==='percent'&&!percent.value)||
+        (mode.value==='target'&&!target.value)){
+        if(!custom)reason.value='';
+        return 'Indiquez la déduction pour comparer les totaux du devis.';
+      }
+      const q=candidate(true),item=q.deductions[old?i:q.deductions.length-1];
+      return '<b>Moins-value · '+monetary(-BigInt(item.amount))+' HT</b>'+allowancePreview(basis,totals(q));
+    },ready);
+    (old?reason:amount).focus();
   }
   function choice(a,b,i){
     const row=doc.groups[a]?.rows[b];
@@ -328,5 +481,5 @@ const Variants=(()=>{
     }catch(error){message(error);}
     return true;
   }
-  return {valid,canAdd,net,replace,totals,inline,footer,renderPanel,handle};
+  return {valid,canAdd,net,replace,totals,allowanceBasis,allowance,inline,footer,renderPanel,handle};
 })();

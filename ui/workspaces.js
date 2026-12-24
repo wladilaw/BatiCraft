@@ -3,8 +3,7 @@
 const Workspaces = (() => {
   const prefix = 'baticraft.dossier.2',
     main = 'PRINCIPAL';
-  const localName = (value) =>
-    typeof value === 'string' && /^[A-Z0-9][A-Z0-9_-]{0,29}$/.test(value);
+  const localName = (value) => typeof value === 'string' && /^[A-Z0-9][A-Z0-9_-]{0,29}$/.test(value);
   function selected(hash) {
     const code = hash?.match(/^#dossier-([A-Z0-9][A-Z0-9_-]{0,29})$/)?.[1];
     return localName(code) ? code : main;
@@ -18,6 +17,8 @@ const Workspaces = (() => {
     client: 'Client',
     title: 'Chantier',
     site: 'Lieu',
+    ht: 'Total HT',
+    ttc: 'Total TTC',
     state: 'État',
   };
   const names = Object.keys(columns);
@@ -44,8 +45,7 @@ const Workspaces = (() => {
     v.query.length <= 140;
   const pref = (name = '') => 'baticraft.vues.' + current + '.' + name;
   function load(name) {
-    if (privateTrial)
-      return memory.profile === name || !name ? memory : { ...empty(), profile: name };
+    if (privateTrial) return memory.profile === name || !name ? memory : { ...empty(), profile: name };
     try {
       const id = name || localStorage.getItem(pref()) || 'BUREAU';
       if (!localName(id)) return empty();
@@ -56,8 +56,7 @@ const Workspaces = (() => {
     }
   }
   function write(p) {
-    if (!clean(p))
-      throw Error('Indiquez un profil avec 1 à 30 lettres, chiffres, tirets ou soulignés.');
+    if (!clean(p)) throw Error('Indiquez un profil avec 1 à 30 lettres, chiffres, tirets ou soulignés.');
     if (privateTrial) {
       memory = p;
       return;
@@ -105,8 +104,7 @@ const Workspaces = (() => {
       throw Error('Choisissez un identifiant de 1 à 30 caractères sans accents ni espaces.');
     if (fresh && (id === main || id === current || localStorage.getItem(slot(id)) !== null))
       throw Error('Ce dossier existe déjà. Choisissez un autre identifiant.');
-    if (!privateTrial && !storeDoc())
-      throw Error('Exportez votre dossier avant de changer de société.');
+    if (!privateTrial && !storeDoc()) throw Error('Exportez votre dossier avant de changer de société.');
     window.location.hash = 'dossier-' + id;
     window.location.reload();
   }
@@ -162,64 +160,48 @@ const Workspaces = (() => {
       'Appliquer',
     );
   }
-  function filter(rows, p, search, status) {
-    const q = search.trim().toLocaleLowerCase('fr');
+  function filter(rows, p, search, status, value = () => null) {
+    const normalize = typeof FollowUp === 'undefined'
+      ? (x) => x.toLocaleLowerCase('fr').normalize('NFD').replace(/\p{M}/gu, '')
+      : FollowUp.normalize;
+    const q = normalize(search.trim());
     const visible = rows
       .map((d, i) => ({ d, i, state: status(d) }))
       .filter(({ d, state }) =>
-        [d.ref, d.title, d.client, d.site, state].join(' ').toLocaleLowerCase('fr').includes(q),
+        normalize([d.ref, d.title, d.client, d.site, state].join(' ')).includes(q),
       );
-    const field = (x) => (p.sort === 'state' ? x.state : x.d[p.sort]);
+    const field = (x) =>
+      p.sort === 'state'
+        ? x.state
+        : ['ht', 'ttc'].includes(p.sort)
+          ? String(value(x.d)?.[p.sort] ?? -1n)
+          : x.d[p.sort];
     return visible.sort(
       (a, b) =>
         (p.descending ? -1 : 1) *
-        (p.sort === 'recent'
-          ? a.i - b.i
-          : field(a).localeCompare(field(b), 'fr', { numeric: true })),
+        (p.sort === 'recent' ? a.i - b.i : field(a).localeCompare(field(b), 'fr', { numeric: true })),
     );
   }
-  function quotes() {
-    const p = load();
-    show(
-      'Devis clients',
-      '<div class="workFilters"><input type="search" id="filterDoc" maxlength="140" placeholder="Numéro, chantier ou client" aria-label="Filtrer les devis" value="' +
-        esc(p.query) +
-        '">' +
-        btn('viewEdit', 'Ma vue · ' + p.profile, 'menu', 'btn') +
-        '</div><div id="results"></div>',
-      'new',
-      'Nouveau devis',
-      true,
-    );
-    const update = () => {
-      const found = filter(docs, p, $('filterDoc').value, (d) =>
-        Sales.locked(d) ? 'Verrouillé' : 'Brouillon',
-      );
-      $('results').innerHTML = found.length
-        ? grid(
-            [...p.columns.map((k) => columns[k]), ''],
-            found.map(({ d, i, state }) => [
-              ...p.columns.map((k) =>
-                k === 'ref'
-                  ? btn('switch', d.ref, '', '', 'data-idx="' + i + '"')
-                  : k === 'date'
-                    ? dateText(d.date)
-                    : esc(k === 'state' ? state : d[k]),
-              ),
-              btn(
-                'transferIndex',
-                Sales.snapshot().chains.has(d.ref) ? 'Pièces' : 'Transférer',
-                '',
-                '',
-                'data-key="' + i + '"',
-              ),
-            ]),
-          )
-        : '<p class="empty">Aucun devis ne correspond à ce filtre.</p>';
-    };
-    $('filterDoc').oninput = update;
-    update();
-    $('filterDoc').focus();
+  function quotesCSV(list) {
+    const rows = [
+      ['Devis', 'Date', 'Client', 'Chantier', 'Lieu', 'État', 'HT retenu', 'TTC retenu', 'Prochain rappel', 'Envoyé le', 'Relances', 'Valable jusqu’au'],
+      ...list.map(({ d, state, price, next, sent }) => [
+        d.ref,
+        d.date,
+        d.client,
+        d.title,
+        d.site,
+        state,
+        price?.ht,
+        price?.ttc,
+        next,
+        sent,
+        String((d.tracking?.count || 0) + (Sales.supply()?.touches?.get('quote:' + d.ref) || [])
+          .filter(e => e.data.action === 'remind').length),
+        typeof Quotes === 'undefined' ? '' : Quotes.expiry(d),
+      ]),
+    ];
+    return '\uFEFF' + rows.map((row) => row.map(InvoiceBatch.cell).join(';')).join('\r\n') + '\r\n';
   }
   function handle(k, el) {
     try {
@@ -239,8 +221,7 @@ const Workspaces = (() => {
         case 'viewSwitch':
         case 'viewSave': {
           const profile = $('viewProfile').value.trim().toUpperCase();
-          if (!localName(profile))
-            throw Error('Saisissez un nom de profil sans espaces ni accents.');
+          if (!localName(profile)) throw Error('Saisissez un nom de profil sans espaces ni accents.');
           const value =
             k === 'viewSwitch'
               ? load(profile)
@@ -250,18 +231,13 @@ const Workspaces = (() => {
                   descending: $('viewDirection').value === 'desc',
                   query: $('viewFilter').value.trim(),
                   shortcut: $('viewStar').checked,
-                  columns: [...modal.querySelectorAll('.viewChoices input:checked')].map(
-                    (e) => e.value,
-                  ),
+                  columns: [...modal.querySelectorAll('.viewChoices input:checked')].map((e) => e.value),
                 };
           write(value);
           refresh();
-          quotes();
+          Quotes.directory();
           break;
         }
-        case 'favoriteQuotes':
-          quotes();
-          break;
         default:
           return false;
       }
@@ -271,5 +247,5 @@ const Workspaces = (() => {
     }
     return true;
   }
-  return { handle, refresh, quotes, selected, slot, localKey, current, main, filter };
+  return { handle, refresh, view: load, columns, selected, slot, localKey, current, main, filter, quotesCSV };
 })();

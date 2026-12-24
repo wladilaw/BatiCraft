@@ -16,7 +16,7 @@ const Reporting = (() => {
       sales = new Map();
     for (const inv of ledger.papers.values()) {
       if (!['invoice', 'progress', 'credit'].includes(inv.kind)) continue;
-      const ref = inv.quote.ref;
+      const ref = ledger.root ? ledger.root(inv.quote.ref) : inv.quote.ref;
       if (!sales.has(ref)) sales.set(ref, []);
       sales.get(ref).push(inv);
     }

@@ -70,7 +70,7 @@ const France = (() => {
   Object.assign(labels, Consumer.labels, Acceptance.labels);
   Object.assign(choices, Consumer.choices, Acceptance.choices);
   const format = (q) =>
-    q.letterhead || q.deductions?.length || q.groups?.some(g=>g.rows.some(r=>r.variants?.length)) ? 'BatiCraft/5' :
+    q.letterhead || q.corrects || q.deductions?.length || q.groups?.some(g=>g.rows.some(r=>r.variants?.length)) ? 'BatiCraft/5' :
     q.france?.contract?.process ? 'BatiCraft/4' : q.france?.contract ? 'BatiCraft/3' : q.france ? 'BatiCraft/2' : 'BatiCraft/1';
   // Contrôle de saisie de l'Insee. Ne valide ni l'attribution ni l'activité.
   function validSiren(id) {
@@ -119,6 +119,8 @@ const France = (() => {
   }
   function copy(doc, ref, date) {
     const next = { ...JSON.parse(JSON.stringify(doc)), ref, date };
+    delete next.corrects;
+    delete next.tracking;
     if (next.france) resetTerms(next.france);
     return next;
   }
@@ -341,6 +343,13 @@ const France = (() => {
     const id = f.kind === 'pro' ? f.buyerId : f.buyerAddress;
     return JSON.stringify([f.kind, id || null, id ? null : q.ref]);
   }
+  // Pour une nouvelle opération sans profil fiscal, distinguer les homonymes
+  // par l’adresse saisie. Préserver la lecture des anciens journaux sans adresse.
+  function contactKey(q) {
+    if (q.france) return identity(q);
+    const address = (q.clientAddress || '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('fr');
+    return JSON.stringify(['demo', address]);
+  }
   const exempt = (q) => !!q.france && q.france.vat !== 'normal';
   const tax = (q, r) => (exempt(q) ? '0' : r.tax);
   const vatLabel = (q, t) =>
@@ -433,7 +442,8 @@ const France = (() => {
     if (!f) return { errors: ['Renseigner le profil français sur le devis source.'], notes };
     const pro = f.kind === 'pro',
       date = inv?.date || q.date;
-    const lines = q.groups.filter((g) => !g.option).flatMap((g) => g.rows.filter((r) => !r.option && !(typeof Tender!=='undefined'&&Tender.isNote(r))));
+    const lines = q.groups.filter((g) => !g.option).flatMap((g) => g.rows.filter((r) => !r.option && !(typeof Tender!=='undefined'&&Tender.isNote(r))))
+      .concat(inv?.extras || []);
     require(q.business.trim() &&
       q.client.trim(), 'Renseigner le nom du prestataire et celui du client dans l’en-tête.');
     require(f.sellerAddress, 'Compléter l’adresse du prestataire.', 'sellerAddress');
@@ -848,6 +858,11 @@ const France = (() => {
       return false;
     }
     if (JSON.stringify(doc.france) !== JSON.stringify(f)) {
+      if (Sales.snapshot().advancesOf(doc.ref).length && (f?.sellerId !== doc.france?.sellerId ||
+          contactKey(doc) !== contactKey({ ...doc, france: f }))) {
+        $('frError').textContent = 'Conservez l’identité de l’entreprise et du client associée à l’acompte.';
+        return false;
+      }
       remember(false);
       if (f) doc.france = f;
       else delete doc.france;
@@ -902,6 +917,7 @@ const France = (() => {
     cashIssue,
     valid,
     identity,
+    contactKey,
     exempt,
     tax,
     vatLabel,

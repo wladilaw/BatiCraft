@@ -1,0 +1,36 @@
+dialog.reuseDialog {width:min(870px,96vw)}
+.reuseDialog .content {padding:16px 21px}
+#reusePanel {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;font-size:13px;overflow-wrap:anywhere}
+#reusePanel .reuseFilters {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
+#reusePanel .reuseFilters label {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;font-weight:600}
+#reusePanel :is(input,select) {border-color:#b9c9c8;font-weight:400;text-overflow:ellipsis}
+#reusePanel input[type=checkbox] {width:17px;height:17px;margin:0;accent-color:var(--accent);cursor:pointer}
+#reusePanel .reuseTools {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#reusePanel .reuseTools label {display:flex;align-items:center;gap:10px;padding-left:12px;cursor:pointer}
+#reusePanel .reuseLink {color:#00634a;text-decoration:underline;text-underline-offset:3px;padding:4px 0}
+#reuseRows {border:1px solid var(--line);border-radius:8px;max-height:38vh;overflow:auto;overscroll-behavior:contain}
+#reuseRows p {padding:20px;text-align:center;color:#506077}
+#reuseRows label {display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:center;padding:10px 12px;cursor:pointer}
+#reuseRows .reuseLot {background:#e8eef3;color:#193756;font-weight:650}
+#reuseRows .reuseRow {grid-template-columns:18px minmax(0,1fr) minmax(105px,auto);border-top:1px solid var(--line)}
+#reuseRows .reuseRow:has(:checked) {background:#eef8f3}
+#reuseRows label:hover {background:#e4f3ef}
+#reuseRows small {display:block;color:#546679;font-size:12px;margin-top:3px}
+#reuseRows .reusePrice {font-weight:620;text-align:right;font-variant-numeric:tabular-nums}
+#reuseRows .reusePrice small {color:#934113}
+#reuseSummary {display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 18px;background:#e6f4ee;padding:12px 14px;color:#164b3c;border-radius:8px}
+#reuseSummary b {display:block;font-size:15px}
+#reuseSummary small {flex-basis:100%;font-size:12px}
+#reusePanel .reuseNote {font-size:12px;color:#516273;margin:0}
+#reuseError {color:#962f21;font-weight:600}
+#reuseError:empty {display:none}
+@media (max-width:620px){
+  .reuseDialog .content,.reuseDialog .dialogbar,.reuseDialog .actions {padding:12px}
+  #reusePanel .reuseFilters {grid-template-columns:minmax(0,1fr);gap:8px}
+  #reuseRows .reuseRow {grid-template-columns:18px minmax(0,1fr);gap:4px 9px}
+  #reuseRows .reusePrice {grid-column:2;text-align:left}
+  #reuseRows .reusePrice small {display:inline;margin-left:10px}
+  #reuseSummary b {font-size:14px}
+  #reusePanel .reuseTools label {padding:0}
+  .reuseDialog .dialogbar h2 {font-size:16px}
+}

@@ -1,0 +1,37 @@
+/* Situations de travaux */
+dialog.financeDialog.slDialog { width: min(1060px, 96vw) }
+#slEditor { margin-block: 12px; border: 1px solid #c5dcd5; border-radius: 6px }
+.slTop, .slControls, .slGroup div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px }
+.slTop, .slGroup div { justify-content: space-between }
+.slTop { background: #edf6f2; padding: 10px 12px; border-radius: 5px }
+.slTop label { display: inline-flex; gap: 8px; align-items: center; font-weight: 650; color: #15533e }
+.slTop input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent) }
+.slTop span, #slPanel p, .slTable small, .slCaption { font-size: 12px; color: #48635e }
+#slPanel { padding: 12px }
+#slPanel p { margin: 7px 0 }
+#slPanel p:empty { display: none }
+#slPanel .btn { padding: 5px 10px; height: auto; font-size: 12px }
+#slPanel input { width: 100px; max-width: 100%; padding: 6px 8px; border: 1px solid #afc5c0; border-radius: 4px; background: white; text-align: right; font: inherit }
+#slPanel input:disabled { background: #f0f3f5 }
+#slPanel input[aria-invalid=true] { border-color: #ba422d; background: #fff3ef }
+#slPanel #slIssue { color: #9c341e; font-weight: 600 }
+.slControls label { display: flex; align-items: center; gap: 10px; font-size: 13px }
+.slTable { max-height: min(40vh, 430px); overflow: auto; border: 1px solid var(--line); border-radius: 4px }
+.slTable table { min-width: 680px; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; border-spacing: 0; border-collapse: separate }
+.slTable th, .slTable td { text-align: right; vertical-align: middle; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line); white-space: nowrap }
+.slTable th:first-child { text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 160px; max-width: 330px }
+.slTable thead th { position: sticky; top: 0; z-index: 1; background: #214841; color: white; font-size: 12px; font-weight: 550 }
+.slTable .slGroup th { background: #f2f6f5; color: #1d4e42 }
+.slTable tbody th { font-weight: 600 }
+.slTable small, .slCaption { display: block; font-weight: 450; margin-top: 2px }
+.slTable td:last-child { color: #145538; font-weight: 620 }
+.billpaper .slCaption { color: inherit; font-size: 0.9em }
+
+#slBasis { color:#143e35; background:white; border:1px solid #afc5c0; padding:6px; border-radius:4px; font:inherit }
+#slPanel #slPeriodHelp { color:#1e5749; border-left:3px solid #187653; padding-left:9px }
+#slSummary:not(:empty) { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:10px;
+  background:#edf6f2; border-radius:6px; color:#365450; font-size:12px; font-variant-numeric:tabular-nums }
+#slSummary span { padding:9px 12px; overflow-wrap:anywhere }
+#slSummary b { display:block; font-size:15px; color:#143e35; margin-top:4px }
+#slSummary span:nth-child(2) { border-bottom:3px solid #187653; color:#0d5845 }
+@media(max-width:720px){ #slSummary:not(:empty) { grid-template-columns:repeat(2,minmax(0,1fr)) } }

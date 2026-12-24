@@ -96,8 +96,9 @@ const Hub = (() => {
     return { invoices, payments, dues };
   }
   const total = (a, k) => sum(a, (x) => x[k]);
-  function financial(ref, flows = activity()) {
-    const pick = (rows) => rows.filter((x) => x.q.ref === ref);
+  // Les pièces d’une nouvelle version comptent avec le devis d’origine et son chantier.
+  function financial(ref, flows = activity(), root = Sales.snapshot()?.root || ((r) => r)) {
+    const pick = (rows) => rows.filter((x) => root(x.q.ref) === ref);
     return {
       billed: total(pick(flows.invoices), 'ht'),
       paid: total(pick(flows.payments), 'ttc'),
@@ -566,6 +567,7 @@ const Hub = (() => {
         '<div class="hubMetrics">' +
         metrics +
         '</div>' +
+        (typeof Quotes === 'undefined' ? '' : Quotes.reminder()) +
         SupplyUI.dashboard() +
         '<div class="hubGrid">' +
         card(
@@ -829,7 +831,7 @@ const Hub = (() => {
       docs = Sales.load(first);
       if (typeof Workspaces !== 'undefined') Workspaces.refresh();
       useDoc(docs[0]);
-      if (first.events.length || first.sites?.length || first.purchases?.length) dashboard();
+      if (first.events.length || first.sites?.length || first.purchases?.length || first.markets?.length) dashboard();
     } catch (error) {
       const msg =
         error.name === 'Error'
@@ -842,15 +844,16 @@ const Hub = (() => {
       }
     }
   }
-  function restore(input, size) {
+  function restore(file, size) {
     pending = null;
+    const input = Sales.unpack(file);
     const single = Object.hasOwn(input, 'doc');
     if (single) {
       if (
         size > 6000000 ||
         !valid(input.doc) ||
         input.format !== France.format(input.doc) ||
-        ['sites', 'slots', 'ops', 'events', 'docs', 'purchases'].some((k) =>
+        ['sites', 'slots', 'ops', 'events', 'docs', 'purchases', 'markets'].some((k) =>
           Object.hasOwn(input, k),
         )
       )
@@ -866,6 +869,7 @@ const Hub = (() => {
         ' devis, ' +
         data.parsed.papers.size +
         ' pièce(s) de vente, ' +
+        (data.groups.length ? data.groups.length + ' marché(s) multi-devis, ' : '') +
         data.inventory.orders.size +
         ' commande(s) et ' +
         data.ops.sites.length +

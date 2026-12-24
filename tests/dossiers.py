@@ -15,9 +15,6 @@ def check_folders(browser, url, errors, requests):
         def click(action, scope='#modal'):
             loc(f'{scope} [data-act="{action}"]').click()
 
-        def close():
-            loc('#modal [data-act=close]').first.click()
-
         def create(name):
             click('hubStart', '#tourNotice')
             click('hubExample')
@@ -55,7 +52,7 @@ def check_folders(browser, url, errors, requests):
         loc('#f-client').fill('Atelier Centre')
         click('submit')
         click('documents', '#side')
-        click('viewEdit')
+        click('viewEdit', '#sales')
         loc('#viewSort').select_option(value='client')
         loc('#viewFilter').fill('Atelier')
         loc('.viewChoices input[value=site]').uncheck()
@@ -64,7 +61,7 @@ def check_folders(browser, url, errors, requests):
         assert loc('#results tbody tr').count() == 2
         assert 'Centre' in loc('#results tbody tr').first.inner_text()
         assert 'Lieu' not in loc('#results thead').inner_text()
-        click('viewEdit')
+        click('viewEdit', '#sales')
         loc('#viewProfile').fill('METREUR')
         loc('#viewDirection').select_option(value='desc')
         loc('#viewStar').uncheck()
@@ -76,10 +73,10 @@ def check_folders(browser, url, errors, requests):
         loc('#hubChart').wait_for()
         click('documents', '#side')
         assert 'Nord' in loc('#results tbody tr').first.inner_text()
-        click('viewEdit')
+        click('viewEdit', '#sales')
         loc('#viewProfile').fill('BUREAU')
         click('viewSwitch')
-        close()
+        assert not loc('#modal').is_visible()
         page.reload()
         loc('#hubChart').wait_for()
         loc('#favoriteQuotes').click()

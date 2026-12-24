@@ -1,0 +1,57 @@
+/* Feuille interne de vente du devis */
+body[data-doc=invoice] #quoteCommands [data-act=quotePricing] {display:none}
+dialog.qpDialog {width:min(1150px,96vw);overscroll-behavior:contain;overflow-wrap:anywhere}
+.qpDialog .content {padding:16px 20px}
+#qpPanel {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;font-size:13px;font-variant-numeric:tabular-nums}
+#qpPanel p,#qpPanel small,.qpToolbar>span {color:#516173;margin:0;font-size:12px}
+#qpPanel small {display:block;font-weight:450}
+.qpToolbar,.qpRead,.qpToolbar>div,.qpTick,.qpControls,#qpFactors,.qpScroll label {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.qpToolbar,.qpRead,.qpToolbar>div,.qpControls,#qpFactors {flex-wrap:wrap}
+.qpToolbar,.qpRead {justify-content:space-between}
+.qpRead {background:#fff4df;color:#714007;border-radius:6px;padding:8px 12px}
+.qpControls {gap:14px;background:#f1f5f8;padding:12px;border-radius:7px;align-items:flex-end}
+.qpControls label {font-size:12px;font-weight:580;min-width:0}
+.qpControls input:not([type=checkbox]),.qpControls select {
+  display:block;
+  margin-top:5px;
+  font-size:14px;
+  font-weight:450;
+  border-color:#adbbc6;
+}
+.qpControls input:not([type=checkbox]) {width:105px}
+.qpControls .qpTick {padding-block:10px}
+#qpPanel input[type=checkbox] {width:17px;height:17px;flex-shrink:0;accent-color:var(--accent);margin:0}
+.qpScroll {max-height:42vh;overflow:auto;overscroll-behavior:contain;border-radius:7px;border:1px solid var(--line)}
+.qpScroll table {border-spacing:0;text-align:right;width:100%;min-width:860px;font-size:13px}
+.qpScroll th,.qpScroll td {padding:9px 10px;vertical-align:middle;border-bottom:1px solid var(--line)}
+.qpScroll th {font-weight:550}
+.qpScroll th:first-child {text-align:left;min-width:210px}
+.qpScroll thead th {position:sticky;top:0;background:var(--nav);font-size:12px;color:#fff;z-index:1}
+#qpPanel thead small {color:#d1deeb}
+.qpScroll td,.qpScroll thead th {white-space:nowrap}
+.qpScroll .qpLot {background:#e8eef3;font-weight:650;color:#193756}
+.qpScroll tr:has(.qpPick:checked) {background:#f4faf6}
+.qpScroll .qpChanged {color:#006340;font-weight:680}
+.qpScroll .qpLoss {color:#a12718;background:#fff2ee;font-weight:600}
+.qpScroll .qpLink {color:#07598a;text-decoration:underline}
+#qpPanel .qpReason {color:#8e4d07}
+#qpSummary {display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border-radius:8px;background:#edf7f3;color:#144835}
+#qpSummary>div {display:grid;gap:3px;padding:10px 12px}
+#qpSummary b {font-size:17px}
+#qpPanel #qpWarning {padding:9px 12px;border-left:3px solid #995310;background:#fff2df;color:#714007}
+#qpPanel #qpError {color:#a12718;font-weight:600}
+#qpError:empty,#qpStatus:empty,#qpSummary:empty {display:none}
+@media (max-width:660px) {
+  .qpDialog .content {padding:12px}
+  .qpControls {gap:8px}
+  #qpPanel .qpToolbar .btn {padding:7px 8px;white-space:normal;height:auto}
+  #qpSummary {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #qpSummary b {font-size:15px}
+}
+@media print {
+  .qpDialog,#qpPanel {display:none!important}
+}

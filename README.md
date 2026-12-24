@@ -6,6 +6,17 @@ BatiCraft est un projet libre de gestion pour le bâtiment. L’objectif est de 
 
 **Prototype hors ligne de devis, chantiers, achats, stocks, facturation, règlements et entretien.** Les données et les prix de démonstration sont fictifs. La compatibilité avec une version précise de Batigest reste à mesurer. Les factures sont des simulations. La migration depuis Sage, la tenue comptable et l’émission de factures réelles ne sont pas disponibles. Ne pas utiliser en production.
 
+## Application pour Mac
+
+Le paquet de test pour macOS 13 et ultérieur réunit une fenêtre native AppKit, WebKit et le même moteur Rust/WebAssembly que l’atelier. L’application fonctionne hors ligne. Elle ne contient pas de système de synchronisation entre appareils.
+
+1. Avant de changer de version, ouvrir l’ancien fichier et choisir **Exporter le dossier**. Un export de devis seul ne contient pas les factures.
+2. Ouvrir `BatiCraft.dmg`, glisser **BatiCraft** dans **Applications**, puis ouvrir cette copie. L’application contient le code des architectures Apple Silicon et Intel. La signature locale n’est pas une signature de distribution Apple. Le paquet n’est pas notarié et macOS peut refuser son ouverture.
+3. Dans **Mon dossier local**, choisir **Importer un dossier ou un devis JSON**. Le stockage de l’application est distinct de celui du navigateur. Les données de démonstration peuvent être écartées. Conserver les sauvegardes en lieu sûr, elles sont en clair.
+4. Vérifier les devis, les dernières pièces et les encaissements dans le dossier réimporté. Ne jamais utiliser un dossier réel pour ce prototype.
+
+Pour construire localement depuis les sources, utiliser les outils de développement Apple avec le SDK macOS, Python 3, Rust stable et la cible `wasm32-unknown-unknown`. Depuis le dossier du dépôt, exécuter `python3 scripts/build_macos.py` ou ouvrir **Construire BatiCraft.command**. Le script recompile la page, assemble le paquet universel, vérifie sa signature locale, démarre WebKit avec un stockage temporaire et vérifie l’appel du moteur Rust avant de créer `target/BatiCraft.dmg`. Ce test de démarrage ne remplace pas un essai d’impression, d’export et de restauration sur le Mac de destination.
+
 ## Ouvrir l’atelier
 
 Avec Rust stable, rustup et Python 3.11 ou supérieur, exécuter ces commandes une fois depuis la racine du dépôt.
@@ -16,7 +27,7 @@ python3 scripts/build_ui.py
 open target/BatiCraft.html
 ```
 
-Sous Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient le moteur Rust compilé en WebAssembly et une interface HTML, CSS et JavaScript. Aucun serveur à lancer. Une version récente du navigateur avec WebAssembly et BigInt est nécessaire.
+Sous macOS, Windows ou Linux, ouvrir directement le fichier HTML généré. Il contient le moteur Rust compilé en WebAssembly et une interface HTML, CSS et JavaScript. Aucun serveur à lancer. Une version récente du navigateur avec WebAssembly et BigInt est nécessaire.
 
 ### Piloter les chantiers
 
@@ -42,12 +53,25 @@ Dans **Comptabilité → Fin d’exercice**, choisir le mois de début, examiner
 
 ### Préparer un devis
 
-Dans **Options et moins-values**, essayer le lot fictif **Exemple mur et couvertines** sur un devis vierge. Comparer les tuiles au béton, choisir la finition et ajouter une déduction. Utiliser **Acomptes** pour conserver un montant en attente, puis **Mise en page** pour préparer l’en-tête du devis et des factures. [Guide du chantier et montants de contrôle](docs/options-acomptes.md).
+[Essayer le parcours client](docs/suivi-clients.md) pour comparer les versions, organiser les rappels, reprendre une facture et répartir un règlement entre plusieurs pièces.
+
+Dans **Options et moins-values**, essayer le lot fictif **Exemple mur et couvertines** sur un devis vierge. Comparer les tuiles au béton, choisir la finition et ajouter une déduction. Utiliser **Acomptes** pour conserver un montant en attente, puis **Papier à en-tête** pour préparer l’en-tête du devis et des factures. [Guide du chantier et montants de contrôle](docs/options-acomptes.md).
+
+Pour retirer des travaux, choisir le moment de la déduction. Sur le devis, saisir un montant, une part du reste HT ou une quantité de poste. En cours de chantier, préparer un avenant sur le reste à facturer. Au solde, vérifier le maximum déductible compte tenu des acomptes, de la retenue et des échéances. [Trois exemples de moins-values](docs/ecarts-devis-factures.md#calculer-une-moins-value-sur-le-devis).
+
+Quand le client donne son budget, utiliser **Total TTC souhaité** sur le devis. Si le client change de finition après une première situation, ouvrir **Remplacer un poste**. Sur la facture finale, **Net à payer visé** ajuste la déduction au montant que le client doit encore verser sur les échéances ordinaires de la pièce. [Exemples pour le mur et les couvertines](docs/ecarts-devis-factures.md#remplacer-une-finition-après-une-première-situation).
+
+**Prix et marges** repère les postes sous le prix de revient. Sur un brouillon, simuler un objectif de marge ou des coefficients par coût, puis appliquer les prix choisis. Sur une **Situation de travaux**, **Ajouter un avenant** permet de chiffrer un complément ou de déduire une moins-value sur des travaux restant à facturer. **Décompte du marché** réunit les situations du devis, les avenants, les versements et le solde. [Essayer le cas du portillon](docs/ecarts-devis-factures.md#ajouter-un-portillon-en-cours-de-chantier).
+
+**Marchés multi-devis** est accessible depuis les devis, les factures et la fiche chantier. Regrouper les devis d’un même client et retrouver leurs situations, la TVA, les versements et les retenues sur un décompte imprimable. Chaque devis garde son avancement. [Exemple du mur et du dallage](docs/ecarts-devis-factures.md#regrouper-les-devis-du-mur-et-du-dallage).
+
+**Choix du client** permet de comparer plusieurs finitions et options simultanément. Depuis **Transférer → Situation de travaux**, cocher **Avancement par poste** pour saisir les quantités cumulées ou les pourcentages réalisés. Dans **Factures clients**, **Relance groupée** réunit les échéances en retard d’un même compte. [Exemple chiffré et écarts avec Batigest et Kalitics](docs/ecarts-devis-factures.md).
 
 1. Ouvrir **Devis en cours** puis essayer de modifier une quantité dans le devis de démonstration. Le TTC initial vaut 5 619,02 € et les plinthes en option représentent 375,10 € TTC supplémentaires.
 2. Créer un devis, ajouter des lots et des postes ou insérer un article depuis la bibliothèque. Le métré soustrait une ouverture rectangulaire. La TVA par défaut de 10 % est un exemple à adapter.
 3. Utiliser le menu de la ligne pour la passer en option ou la masquer à l’impression. Une ligne masquée reste comptée si elle est retenue. L’aperçu permet d’imprimer un brouillon ou de choisir une sortie PDF dans le navigateur.
-4. **Enregistrer** en JSON puis utiliser **Ouvrir JSON** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
+4. Régler le **Papier à en-tête** une fois par entreprise, puis suivre l’envoi et les relances dans **Devis clients**. **Corriger** permet de reprendre une pièce encore interne et éligible. Si la facture a été communiquée, le remplacement peut produire un avoir lié. [Guide des devis et factures](docs/devis-factures.md).
+5. **Enregistrer** en JSON puis utiliser **Ouvrir JSON** pour relire le devis. Une référence déjà utilisée est remplacée sur la copie importée. Les données restent en clair dans le profil du navigateur si celui-ci accepte le stockage local. La sauvegarde peut disparaître en changeant de chemin, de profil ou après nettoyage. Conserver les exports séparément.
 
 ## Préparer un dossier français
 
@@ -75,11 +99,11 @@ Dans le devis, ouvrir **Mentions France** puis choisir un professionnel ou un pa
 
 ## Du devis au règlement
 
-1. Sur le devis de démonstration de 5 619,02 € TTC, cliquer sur **Transférer** (F6). Choisir **Facture d’acompte** puis saisir 1 000 € déjà versés. Vérifier le client, le code tiers et la date. La première validation verrouille le devis. Pour le modifier, ouvrir le devis source et le dupliquer.
+1. Sur le devis de démonstration de 5 619,02 € TTC, cliquer sur **Transférer** (F6). Choisir **Facture d’acompte** puis saisir 1 000 € déjà versés. Vérifier le client, le code tiers et la date. La première validation verrouille le devis. Pour le modifier avec son acompte, ouvrir le devis source et choisir **Modifier en gardant l’acompte**. **Nouvel indice** crée une proposition indépendante.
 2. Sur l’acompte, cliquer sur **Facturer le solde**. Laisser **Facture directe**, vérifier les 4 619,02 € restant à encaisser et choisir éventuellement plusieurs échéances mensuelles. Pour tester une facturation progressive sur un autre devis, choisir **Situation de travaux** et saisir un avancement cumulé, par exemple 30 %, puis 65 %, puis 100 %. Après une avance, sélectionner la déduction intégrale à la première situation ou au prorata.
 3. Choisir **Régler**, saisir un virement de 600 € et valider. Vérifier le solde de **4 019,02 €** dans **Factures clients** et le détail dans **Échéances**. Pour répartir un montant entre plusieurs factures d’un même tiers, partir de **Règlements** et ajuster les affectations avant validation. Les montants sont calculés au centime.
 4. **Créer un avoir** génère un crédit disponible. **Imputer l’avoir** permet de choisir quelle dette du client réduire. **Relances** filtre les retards sans rien envoyer. **Remises en banque** regroupe les chèques de simulation uniquement.
-5. Sauvegarder avec **Exporter le dossier** pour conserver les devis, les pièces, les règlements, les chantiers, les interventions et le journal étendu au format Dossier-8 ou Dossier-9 selon les éléments saisis. La bibliothèque de compositions d’ouvrages s’exporte séparément. **Enregistrer** exporte le devis seul. Pour relire un dossier, revenir sur un devis puis utiliser **Ouvrir JSON**. L’application recalcule les soldes à partir du journal. Un historique divergent est refusé pour préserver les opérations locales. Conserver ces fichiers en lieu sûr, ils sont en clair.
+5. Sauvegarder avec **Exporter le dossier** pour conserver les devis, les pièces, les règlements, les chantiers, les interventions et le journal étendu dans un format adapté aux éléments saisis. Une situation par poste nécessite Dossier-10. Un complément intégré à une situation nécessite Dossier-11. Un marché multi-devis ou un avenant en moins-value nécessite Dossier-12. La bibliothèque de compositions d’ouvrages s’exporte séparément. **Enregistrer** exporte le devis seul. Pour relire un dossier, revenir sur un devis puis utiliser **Ouvrir JSON**. L’application recalcule les soldes à partir du journal. Un historique divergent est refusé pour préserver les opérations locales. Conserver ces fichiers en lieu sûr, ils sont en clair.
 
 **Retenue de garantie.** Sur une facture ou une situation, saisir le taux puis contrôler la date de libération proposée. Par exemple, 5 % sur 2 000 € TTC sans acompte donne 1 900 € sur les échéances ordinaires et 100 € à une date distincte. La facture reste ouverte pour les 100 € après le règlement des 1 900 €. Le filtre **Échéances → Retenues de garantie ouvertes** permet de les retrouver. En simulation libre, une retenue utilise Dossier-3. Dans un profil français, saisir la réception effective ou une prévision, puis utiliser **Suivre la retenue** pour l’actualiser. Une opposition ou une réception encore inconnue exclut la retenue des relances et de la répartition automatique.
 
@@ -101,6 +125,16 @@ Les JSON de la première version restent lisibles. Un ancien devis sans coûts n
 ## Essayer un devis
 
 Rust stable avec Cargo, édition 2024. Le moteur fonctionne sans dépendance externe.
+
+Le navigateur utilise ce même moteur grâce au [pont WebAssembly](ui/bridge.rs). Rust calcule les prix, les remises et les totaux de TVA par taux. Il répartit aussi les acomptes et les échéances. Le module [allowance](src/allowance.rs) recherche la déduction HT compatible avec un budget ou un net à payer. Il travaille en centimes et tient compte des arrondis déjà facturés. Pour un net visé de 36 € sur 720 € TTC de travaux restants avec 648 € d’acompte encore à imputer et sans retenue, il trouve 30 € HT à déduire à 20 % de TVA.
+
+Dans **Prix et marges**, choisir la marge sur vente ou le bénéfice sur coût. Pour un coût de 100 €, une marge de 25 % sur la vente exige 133,34 € HT alors qu’un bénéfice de 25 % sur le coût donne 125 € HT. **Sous l’objectif** repère les postes à revoir. La comparaison tient compte des moins-values, qui peuvent ramener une vente sous le seuil malgré la mise à jour du prix unitaire. Le [calcul de prix en Rust](src/pricing.rs) cherche le premier centime qui atteint le prix demandé avant ces déductions.
+
+Pour relever le chantier dans **Situation de travaux → Avancement par poste**, choisir **Cette période**. Après 10 m² facturés sur 20 m² à 95 € HT, saisir les 3 m² supplémentaires. Le cumul passe à 65 % et le nouveau montant vaut 285 € HT, soit 342 € TTC à 20 %. Une saisie de 15 % du poste entier donne le même résultat. Revenir au cumul conserve les montants. Vérifier les arrondis signalés pour les quantités converties en centièmes de pourcentage.
+
+Le module [entry](src/entry.rs) transforme les relevés en cumuls. Le module [progress](src/progress.rs) calcule les bornes précédentes et nouvelles, répartit les moins-values et arrondit la TVA sur les montants cumulés par taux. Seule la différence est facturée. Le récapitulatif d’avancement reste exprimé en travaux HT avant toute déduction propre à la facture finale.
+
+Le JavaScript gère les formulaires, la sauvegarde et le journal des pièces. Il rejoue la facture avant validation et vérifie que le net calculé correspond au montant choisi. Un écart bloque l’écriture. Le code Rust et le journal se testent séparément avec des montants fictifs.
 
 ```sh
 cargo run --locked -- demo

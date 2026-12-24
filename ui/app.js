@@ -190,6 +190,12 @@ const demo = () => ({
     group('Revêtement de sol', [line(7, '32'), line(8, '22', '0', true)]),
   ],
 });
+// Coordonnées du client, facultatives. Seule l’adresse est imprimée.
+const clientKeys = ['clientAddress', 'clientEmail', 'clientPhone'];
+const validMail = (s) => !s || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
+function dropEmpty(q) {
+  for (const k of clientKeys) if (!q[k]) delete q[k];
+}
 function valid(d) {
   const text = (x, n = 140) => typeof x === 'string' && x.length <= n;
   return (
@@ -201,8 +207,18 @@ function valid(d) {
     /^\d{4}-\d\d-\d\d$/.test(d.date) &&
     Number.isFinite(Date.parse(d.date)) &&
     new Date(d.date).toISOString().slice(0, 10) === d.date &&
-    ['terms', 'validity'].every((k) => d[k] === undefined || text(d[k])) &&
+    ['terms', 'validity', 'clientAddress', 'clientEmail', 'clientPhone'].every(
+      (k) => d[k] === undefined || text(d[k]),
+    ) &&
+    (typeof Quotes === 'undefined' || Quotes.valid(d.tracking)) &&
+    (typeof Texts === 'undefined' || Texts.validSchedule(d.schedule)) &&
+    (!Object.hasOwn(d, 'direct') || d.direct === true) &&
     France.valid(d.france) &&
+    (!Object.hasOwn(d, 'corrects') ||
+      (d.corrects &&
+        text(d.corrects.invoice, 32) &&
+        text(d.corrects.reason) &&
+        Object.keys(d.corrects).length === 2)) &&
     (!Object.hasOwn(d,'letterhead') || Letterhead.valid(d.letterhead, d.business)) &&
     (!Object.hasOwn(d, 'printHeading') || text(d.printHeading)) &&
     text(d.notes, 1600) &&
@@ -229,6 +245,7 @@ function valid(d) {
             text(r.name, 220) &&
             text(r.ref) &&
             costKeys.every((k) => r[k] === undefined || text(r[k], 17)) &&
+            (typeof Texts === 'undefined' || Texts.validDetail(r)) &&
             units.includes(r.unit) &&
             vat.includes(r.tax) &&
             typeof r.option === 'boolean' &&
@@ -268,7 +285,7 @@ function storeDoc() {
       tell('Des devis ont changé dans un autre onglet. Exportez vos modifications puis rechargez.');
       throw Error();
     }
-    const next = Sales.serialize();
+    const next = Sales.storage();
     if (!privateTrial && next !== previousSave) localStorage.setItem(storageKey, next);
     previousSave = next;
     storageOK = true;
@@ -302,20 +319,32 @@ function remember(recheck = true) {
   editing = false;
 }
 function linkedChange(patch) {
-  if (patch.ref !== doc.ref && Sales.supply().advanceRefs?.has(doc.ref)) return true;
+  const book = Sales.snapshot();
+  if (patch.ref !== doc.ref && (Sales.supply().advanceRefs?.has(doc.ref) ||
+      book.versions.has(doc.ref) || book.successors.has(doc.ref) || doc.corrects)) return true;
+  if (book.advancesOf(doc.ref).length &&
+      ['client', 'business', 'clientAddress'].some(k => (patch[k] || '') !== (doc[k] || '')))
+    return true;
+  if ((doc.tracking?.sent || doc.tracking?.refused || Sales.supply().touches?.has('quote:' + doc.ref)) &&
+      ['date', 'ref', 'client', 'business', 'clientAddress'].some(k => (patch[k] || '') !== (doc[k] || '')))
+    return true;
   return (
     Sales.supply().sources.has(doc.ref) &&
     ['ref', 'client', 'business'].some((k) => patch[k] !== doc[k])
   );
 }
 const linkedMessage =
-  'Ce devis est lié à une fiche client, à une préparation d’acompte ou à une commande. Dupliquez-le pour changer la référence, le client ou l’entreprise.';
+  'Ce devis a un suivi, un acompte ou une pièce liée. Créez un nouvel indice pour modifier son identité ou sa date.';
 function rewind(redo) {
   const from = redo ? future : past;
   if (!from.length) return;
   if (linkedChange(from.at(-1))) return tell(linkedMessage);
   (redo ? past : future).push(clone(doc));
-  doc = docs[0] = from.pop();
+  const previous = from.pop();
+  // Annuler un poste ne doit jamais effacer un envoi ou rétablir un ancien refus.
+  if (doc.tracking) previous.tracking = clone(doc.tracking);
+  else delete previous.tracking;
+  doc = docs[0] = previous;
   collapsed.clear();
   render();
 }
@@ -383,11 +412,20 @@ function headerForm() {
     field('issued', 'Date du devis', doc.date, 'date', false, 'required') +
     field('subject', 'Intitulé du chantier', doc.title, 'text', true, 'required') +
     field('customer', 'Client', doc.client) +
+    field('postal', 'Adresse du client', doc.clientAddress || '') +
+    field('mail', 'E-mail du client', doc.clientEmail || '', 'email') +
+    field('tel', 'Téléphone du client', doc.clientPhone || '', 'tel') +
     field('address', 'Lieu des travaux', doc.site) +
     field('firm', 'Entreprise', doc.business) +
     field('validity', 'Durée de validité', doc.validity || '') +
     field('terms', 'Conditions de règlement', doc.terms || '', 'text', true) +
+    '<div class="full scheduleLine"><span>' +
+    (doc.schedule ? doc.schedule.map((s) => esc(s.label) + ' ' + String(s.bps / 100).replace('.', ',') + ' %').join(' · ') : 'Aucun échéancier de règlement.') +
+    '</span>' +
+    btn('schedule', doc.schedule ? 'Modifier l’échéancier' : 'Créer un échéancier', '', 'btn') +
+    '</div>' +
     '</div><div class="topline"><button class="btn primary" type="submit">Appliquer et ouvrir les lignes</button><span class="error" id="headerror"></span></div></form>';
+  Quotes.assist({ client: 'f-customer', address: 'f-postal', email: 'f-mail', phone: 'f-tel' });
   $('headerForm').onsubmit = (e) => {
     e.preventDefault();
     if (commitHeader()) changeView('lines');
@@ -398,6 +436,13 @@ function changedHeader(q, patch) {
   if (q.business !== patch.business) delete next.letterhead;
   return next;
 }
+// Le papier suit l’entreprise : repris s’il existe déjà, jamais prêté à une autre.
+function adoptPaper(q, business) {
+  if (q.business === business) return;
+  const paper = Letterhead.company(business);
+  if (paper) q.letterhead = paper;
+  else delete q.letterhead;
+}
 function commitHeader() {
   if (view === 'france' && !Sales.locked()) return France.apply();
   if (view !== 'head' || Sales.locked()) return true;
@@ -406,15 +451,22 @@ function commitHeader() {
     'issued',
     'subject',
     'customer',
+    'postal',
+    'mail',
+    'tel',
     'address',
     'firm',
     'validity',
     'terms',
   ].map((k) => $('f-' + k).value.trim());
-  const keys = ['ref', 'date', 'title', 'client', 'site', 'business', 'validity', 'terms'];
+  const keys = ['ref', 'date', 'title', 'client', ...clientKeys, 'site', 'business', 'validity', 'terms'];
   const patch = Object.fromEntries(keys.map((k, i) => [k, vals[i]]));
   if (linkedChange(patch)) {
     $('headerror').textContent = linkedMessage;
+    return false;
+  }
+  if (!validMail(patch.clientEmail)) {
+    $('headerror').textContent = 'Vérifiez l’adresse e-mail du client.';
     return false;
   }
   if (!valid(changedHeader(doc, patch)) || docs.some((d) => d !== doc && d.ref === patch.ref)) {
@@ -423,9 +475,10 @@ function commitHeader() {
   }
   if (keys.some((k) => (doc[k] || '') !== patch[k])) {
     remember(false);
-    if (doc.business !== patch.business) delete doc.letterhead;
+    adoptPaper(doc, patch.business);
     France.updateHeader(doc, patch);
     Object.assign(doc, patch);
+    dropEmpty(doc);
     render();
   } else storeDoc();
   return true;
@@ -470,6 +523,7 @@ function rowBlock(r, a, b, g) {
   let html =
     '<div class="line row' +
     (opt ? ' option' : '') +
+    (Texts.isText(r) ? ' textLine' : '') +
     '"' +
     attrs +
     '>' +
@@ -482,6 +536,7 @@ function rowBlock(r, a, b, g) {
     input('name', 'Désignation') +
     (r.hidden ? '<span class="tag">Masqué</span>' : '') +
     (opt ? '<span class="tag">Option</span>' : '') +
+    (Texts.isText(r) ? '<span class="tag">Texte</span>' : '') +
     '</div>' +
     btn('price', '—', '', 'cost', attrsForPrice + ' id="cost' + amountId + '"') +
     input('q', 'Quantité') +
@@ -507,7 +562,8 @@ function rowBlock(r, a, b, g) {
     amountId +
     '"></div>' +
     btn('menu', '', 'more', 'mini', 'aria-label="Actions ligne ' + number + '"') +
-    '</div>';
+    '</div>' +
+    Texts.preview(r, attrs);
   if (part && r.supplies && r.labour) {
     const components = costKeys.slice(0, 2).map((k, i) => {
       const unitCost = scaled(r[k], 2);
@@ -534,15 +590,22 @@ function rowBlock(r, a, b, g) {
     html += '<div class="varInline" id="varInline'+a+'-'+b+'" '+attrs+'></div>';
   return html;
 }
+function refreshQuoteMeta() {
+  $('meta').textContent = [doc.business, doc.site, dateText(doc.date), Quotes.listState(doc).state]
+    .filter(Boolean)
+    .join('     ·     ');
+}
 function render() {
   editing = false;
   $('title').textContent = doc.title;
   $('ref').textContent = doc.ref;
   $('client').textContent = doc.client ? ' · ' + doc.client : '';
-  $('meta').textContent = [doc.business, doc.site, dateText(doc.date), 'Brouillon']
-    .filter(Boolean)
-    .join('     ·     ');
-  $('count').textContent = docs.length;
+  refreshQuoteMeta();
+  $('count').textContent = docs.filter((q) => !q.direct).length;
+  $('docKind').textContent = doc.direct
+    ? (Sales.snapshot().chains.get(doc.ref)?.final ? 'Facture validée' : 'Facture à valider')
+    : 'Devis';
+  document.body.dataset.doc = doc.direct ? 'invoice' : 'quote';
   Hub.company();
   $('notes').value = doc.notes;
   $('imageState').innerHTML = doc.image
@@ -634,34 +697,23 @@ function markSelection() {
     .querySelector('.line[data-a="' + active[0] + '"][data-b="' + active[1] + '"]')
     ?.classList.add('selected');
 }
-function calculate() {
+// Chiffrage complet d’un devis, sans toucher à l’écran. L’impression d’un autre
+// devis que celui affiché emprunte exactement le même calcul.
+function priced(quote) {
   wasm.reset();
   let issue = '',
     anyOptions = false,
     priceRows = [];
-  doc.groups.forEach((g, a) => {
+  quote.groups.forEach((g, a) => {
     priceRows[a] = [];
     g.rows.forEach((r, b) => {
       const q = scaled(r.q, 3),
         p = scaled(r.price, 2),
         disc = scaled(r.disc, 2),
-        tax = scaled(France.tax(doc, r), 2),
+        tax = scaled(France.tax(quote, r), 2),
         opt = g.option || r.option;
       anyOptions ||= opt;
       const net = wasm.add(q, p, disc, tax, Number(opt));
-      const el = $('amount' + a + '-' + b);
-      if (el) {
-        el.textContent = net < 0n ? '—' : amt(net);
-        for (const [k, v] of Object.entries({
-          q: q <= 0n,
-          price: p < 0n,
-          disc: disc < 0n || disc > 10000n,
-        })) {
-          el.parentElement
-            .querySelector('[data-field=' + k + ']')
-            .setAttribute('aria-invalid', String(v));
-        }
-      }
       if (net < 0n) {
         issue ||=
           'Ligne 1.' +
@@ -675,7 +727,7 @@ function calculate() {
     });
   });
   let deducted = 0n;
-  for (const x of doc.deductions || []) {
+  for (const x of quote.deductions || []) {
     const n = BigInt(x.amount);
     if (wasm.deduct(n, scaled(x.rate, 2)) !== 0n)
       issue ||= 'La moins-value « '+x.reason+' » dépasse le HT retenu au même taux. Ouvrez Options et moins-values pour la corriger.';
@@ -690,24 +742,45 @@ function calculate() {
     ? '<p class="error">' + esc(issue) + '</p>'
     : (deducted ? pair('Avant déductions HT', totals[0][0]+deducted) + pair('Moins-values HT', -deducted, 'varMinus') : '') +
       pair('Total HT', totals[0][0]) +
-      (France.exempt(doc)
-        ? '<span>' + esc(France.vatLabel(doc, '')) + '</span>'
+      (France.exempt(quote)
+        ? '<span>' + esc(France.vatLabel(quote, '')) + '</span>'
         : pair('TVA', totals[0][1])) +
-      pair(France.exempt(doc) ? 'Total à payer' : 'Total TTC', totals[0][2], 'grand') +
+      pair(France.exempt(quote) ? 'Total à payer' : 'Total TTC', totals[0][2], 'grand') +
       (anyOptions
         ? pair(
-            France.exempt(doc) ? 'Options hors total' : 'Options hors total TTC',
+            France.exempt(quote) ? 'Options hors total' : 'Options hors total TTC',
             totals[1][2],
             'extra',
           )
         : '');
-  $('summary').innerHTML = html;
-  lastResult = { issue, html, priceRows, totals, deducted };
+  return { issue, html, priceRows, totals, deducted };
+}
+function calculate() {
+  lastResult = priced(doc);
+  doc.groups.forEach((g, a) =>
+    g.rows.forEach((r, b) => {
+      const el = $('amount' + a + '-' + b);
+      if (!el) return;
+      const net = lastResult.priceRows[a][b],
+        disc = scaled(r.disc, 2);
+      el.textContent = net < 0n ? '—' : amt(net);
+      for (const [k, v] of Object.entries({
+        q: scaled(r.q, 3) <= 0n,
+        price: scaled(r.price, 2) < 0n,
+        disc: disc < 0n || disc > 10000n,
+      })) {
+        el.parentElement
+          .querySelector('[data-field=' + k + ']')
+          .setAttribute('aria-invalid', String(v));
+      }
+    }),
+  );
+  $('summary').innerHTML = lastResult.html;
   Variants.inline(doc);
   summaryCosts();
 }
 function summaryCosts() {
-  const groups = [];
+  const groups = [], portions = [], netRows = lastResult.priceRows.map(row => row.slice());
   const zero = () => ({ s: 0n, l: 0n, f: 0n, net: 0n, unknown: 0 });
   const all = zero();
   const update = (x, c, net) => {
@@ -729,15 +802,31 @@ function summaryCosts() {
     const group = zero();
     groups.push(group);
     g.rows.forEach((r, b) => {
+      if (Texts.isText(r)) return;
       const c = costOf(r);
       const cell = $('cost' + a + '-' + b);
       if (cell) cell.textContent = c ? amt(scaled(r.supplies, 2) + scaled(r.labour, 2)) : '—';
       const net = lastResult.priceRows[a][b];
       if (!r.option || g.option) update(group, c, net);
-      if (!r.option && !g.option) update(all, c, net);
+      if (!r.option && !g.option) {
+        update(all, c, net);
+        if (lastResult.deducted && !lastResult.issue)
+          portions.push({ a, b, tax: France.tax(doc, r), row: { net } });
+      }
     });
     fill(a, group);
   });
+  // Le corps du devis reste au prix du poste. Les récapitulatifs internes
+  // ventilent les moins-values au même centime que la situation de travaux.
+  if (portions.length) {
+    SalesBook.allocate(doc, portions);
+    for (const { a, b, row } of portions) {
+      const after = BigInt(row.net);
+      groups[a].net -= netRows[a][b] - after;
+      netRows[a][b] = after;
+    }
+  }
+  lastResult.netRows = netRows;
   all.net -= lastResult.deducted;
   fill(-1, all);
   lastResult.groups = groups;
@@ -770,7 +859,7 @@ function recapHTML() {
     ? 'Coûts incomplets pour ' +
       all.unknown +
       ' ligne(s). Renseignez les prix pour connaître la marge.'
-    : 'Marge nette calculée sur la vente HT après remises. Les frais sont inclus dans le revient.';
+    : 'Marge sur la vente HT après remises et moins-values. Les frais sont inclus dans le revient.';
   return (
     grid(
       ['Tranche', 'Déboursé', 'Frais', 'Revient', 'Vente HT', 'Marge', 'Marge nette'],
@@ -884,8 +973,9 @@ function study() {
   const rows = [];
   doc.groups.forEach((g, a) =>
     g.rows.forEach((r, b) => {
+      if (Texts.isText(r)) return;
       const c = costOf(r),
-        net = lastResult.priceRows[a][b];
+        net = lastResult.netRows[a][b];
       rows.push([
         btn(
           'priceRow',
@@ -917,7 +1007,7 @@ function study() {
           x.unknown && i !== 4 ? '—' : monetary(v),
         ),
       ]) +
-      '<small>Les options sont exclues du total. Un tiret indique un coût incomplet.</small>',
+      '<small>Ventes après remises et moins-values. Les options sont exclues du total. Un tiret indique un coût incomplet.</small>',
     '',
     '',
     true,
@@ -1007,6 +1097,8 @@ function show(title, body, action = '', label = '', wide = false) {
         '</div>'
       : '');
   modal.showModal();
+  // Un dialogue remplacé garde sinon le défilement du précédent.
+  modal.scrollTop = 0;
 }
 function field(key, label, val = '', type = 'text', full = false, extra = '') {
   return (
@@ -1025,62 +1117,74 @@ function field(key, label, val = '', type = 'text', full = false, extra = '') {
     '></label>'
   );
 }
-function nextRef() {
+function nextRef(prefix = 'DV') {
   let i = 1,
     s;
   do {
-    s = 'DV-' + day().slice(0, 4) + '-' + String(i++).padStart(3, '0');
+    s = prefix + '-' + day().slice(0, 4) + '-' + String(i++).padStart(3, '0');
   } while (docs.some((d) => d.ref === s));
   return s;
 }
 function info(newDoc) {
   const fresh = newDoc === 'fresh';
+  // FAC-020 · Une facture sans devis se prépare avec les mêmes lignes, puis se valide.
+  const direct = newDoc === 'invoice';
   const x = newDoc
     ? {
         ...blank(),
-        ref: fresh ? 'DV-' + day().slice(0, 4) + '-001' : nextRef(),
+        ref: fresh ? 'DV-' + day().slice(0, 4) + '-001' : nextRef(direct ? 'BF' : 'DV'),
         business: fresh ? '' : doc.business,
         title: '',
+        ...(direct ? { direct: true } : {}),
       }
     : doc;
   show(
-    fresh ? 'Créer mon dossier local' : newDoc ? 'Nouveau devis' : 'Informations du devis',
+    fresh ? 'Créer mon dossier local' : direct ? 'Nouvelle facture' : newDoc ? 'Nouveau devis' : 'Informations du devis',
     (fresh
       ? '<p>La création ouvre un nouveau dossier sur cet appareil et ferme la démo. Les essais temporaires seront perdus.</p>'
       : '') +
       '<form class="fields" id="form">' +
       field('title', 'Intitulé du chantier', x.title, 'text', true, 'required') +
-      field('ref', 'Référence', x.ref, 'text', false, 'required') +
+      field('ref', direct ? 'Numéro provisoire' : 'Référence', x.ref, 'text', false, 'required') +
       field('date', 'Date', x.date, 'date', false, 'required') +
       field('client', 'Client', x.client) +
-      field('site', 'Lieu des travaux', x.site) +
+      field('clientAddress', 'Adresse du client', x.clientAddress || '') +
+      field('clientEmail', 'E-mail du client', x.clientEmail || '', 'email') +
+      field('clientPhone', 'Téléphone du client', x.clientPhone || '', 'tel') +
+      field('site', 'Lieu des travaux', x.site, 'text', true) +
       field('business', 'Votre entreprise', x.business, 'text', true) +
       '<p id="formError" class="full error"></p></form>',
     'submit',
-    newDoc ? 'Créer le devis' : 'Enregistrer',
+    direct ? 'Saisir les lignes' : newDoc ? 'Créer le devis' : 'Enregistrer',
   );
   $('form').onsubmit = (e) => {
     e.preventDefault();
     let data = {};
-    for (const name of ['title', 'ref', 'date', 'client', 'site', 'business'])
+    for (const name of ['title', 'ref', 'date', 'client', ...clientKeys, 'site', 'business'])
       data[name] = $('f-' + name).value.trim();
+    if (!validMail(data.clientEmail))
+      return ($('formError').textContent = 'Vérifiez l’adresse e-mail du client.');
+    if (newDoc) dropEmpty(data);
     if (!data.title || !data.ref || !valid(changedHeader(x, data)))
       return ($('formError').textContent = 'Vérifiez le titre, la référence et la date.');
     if (fresh) return Hub.start({ ...x, ...data });
     if (!newDoc && linkedChange(data)) return ($('formError').textContent = linkedMessage);
     if (docs.some((d) => d.ref === data.ref && (newDoc || d !== doc)))
       return ($('formError').textContent = 'Cette référence existe déjà.');
-    if (newDoc && x.business === data.business && doc.letterhead) x.letterhead = clone(doc.letterhead);
+    const paper = newDoc ? Letterhead.company(data.business) : null;
+    if (paper) x.letterhead = paper;
     if (newDoc) useDoc({ ...x, ...data });
     else {
       remember(false);
-      if (doc.business !== data.business) delete doc.letterhead;
+      adoptPaper(doc, data.business);
       France.updateHeader(doc, data);
       Object.assign(doc, data);
+      dropEmpty(doc);
       closePanel();
       render();
     }
   };
+  Quotes.assist({ client: 'f-client', address: 'f-clientAddress', email: 'f-clientEmail', phone: 'f-clientPhone' });
   $('f-title').focus();
 }
 function add(r, a = active[0], pos, focus = 'name') {
@@ -1094,6 +1198,8 @@ function add(r, a = active[0], pos, focus = 'name') {
   foldedRoot = false;
   collapsed.delete(a);
   const b = pos ?? g.rows.length;
+  // Une ligne vierge reprend le taux de la précédente : un chantier change rarement de TVA.
+  if (!r.ref && !r.name && g.rows[b - 1]) r.tax = g.rows[b - 1].tax;
   g.rows.splice(b, 0, r);
   active = [a, b];
   closePanel();
@@ -1238,6 +1344,8 @@ function menu(el, lot) {
       (doc.groups.length > 1 ? action('gdelete', 'Supprimer le lot', 'trash', 'danger') : '')
     : action('after', 'Insérer après · F9', 'plus') +
       action('duplicate', 'Dupliquer la ligne', 'copy') +
+      (Texts.isText(v) ? '' : action('detail', v.detail ? 'Modifier le descriptif' : 'Ajouter un descriptif', 'edit')) +
+      action('textLine', 'Insérer un texte après', 'file') +
       action('newVariant', 'Proposer une variante', 'layers') +
       action('toggle', v.option ? 'Inclure dans le devis' : 'Passer en option', 'layers') +
       action('hide', v.hidden ? 'Afficher à l’impression' : 'Masquer à l’impression', 'eye') +
@@ -1265,7 +1373,10 @@ function printError() {
 function preview() {
   const error = printError();
   if (error) return tell(error);
-  show('Aperçu du devis', sheet(), 'print', 'Imprimer / PDF', true);
+  // Inviter à régler le papier une seule fois. Ce bandeau reste hors de l’impression.
+  const invite = doc.letterhead || Sales.locked() ? '' : '<div class="lh-invite"><span>Ajoutez votre logo, vos couleurs et vos coordonnées.</span>' +
+    btn('template', 'Créer mon papier à en-tête', 'edit', 'btn primary') + '</div>';
+  show(doc.direct ? 'Aperçu de la facture' : 'Aperçu du devis', invite + sheet(), 'print', 'Imprimer / PDF', true);
 }
 function save() {
   const blob = new Blob([JSON.stringify({ format: France.format(doc), doc })], {
@@ -1276,9 +1387,6 @@ function save() {
   link.download = doc.ref.replace(/[^A-Za-z0-9._-]/g, '-') + '.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-}
-function list() {
-  Workspaces.quotes();
 }
 // Modifier en place pour conserver le focus et ne pas perdre le prochain clic.
 function refreshLine(a, b) {
@@ -1353,6 +1461,15 @@ function act(k, el) {
   if (k !== 'nav') toggleMenu(false);
   if (Hub.handle(k, el) || Sites.handle(k, el) || Planning.handle(k, el)) return;
   if (
+    QuotePricing.handle(k, el) ||
+    Markets.handle(k, el) ||
+    MarketStatement.handle(k, el) ||
+    Choices.handle(k, el) ||
+    Collection.handle(k, el) ||
+    FollowUp.handle(k, el) ||
+    Revision.handle(k, el) ||
+    Texts.handle(k, el) ||
+    Quotes.handle(k, el) ||
     Advances.handle(k, el) ||
     ClosingUI.handle(k, el) ||
     GeneralUI.handle(k, el) ||
@@ -1378,18 +1495,18 @@ function act(k, el) {
     CatalogUI.handle(k, el)
   )
     return;
-  if (Sales.handle(k, el)) return;
+  if (Versions.handle(k, el) || Sales.handle(k, el)) return;
   if (k === 'varPreview') return preview();
   if (k === 'varLine') return Variants.handle(k, el);
-  if (Sales.protect(k)) return tell('Ce devis est verrouillé. Dupliquez-le pour le modifier.');
-  if (Variants.handle(k, el)) return;
+  if (Sales.protect(k)) return tell('Ce devis est verrouillé. Le bandeau au-dessus des lignes permet de le modifier.');
+  if (Reuse.handle(k, el) || Variants.handle(k, el)) return;
   switch (k) {
     case 'frApply':
       return changeView('lines');
     case 'tab':
       return changeView(el.dataset.view);
     case 'copyQuote':
-      return useDoc(France.copy(doc, nextRef(), day()));
+      return useDoc(France.copy(doc, nextRef(doc.direct ? 'BF' : 'DV'), day()));
     case 'findNext':
       return findLine();
     case 'validate': {
@@ -1490,10 +1607,10 @@ function act(k, el) {
     case 'nav':
       toggleMenu(!$('side').classList.contains('open'));
       return;
-    case 'documents':
-      return list();
     case 'new':
       return info(true);
+    case 'newInvoice':
+      return info('invoice');
     case 'info':
       return info(false);
     case 'submit':
@@ -1806,6 +1923,11 @@ document.addEventListener('keydown', (e) => {
     if (commitHeader()) save();
     return;
   }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'z' &&
+      !e.target.closest('input,textarea,select,[contenteditable]')) {
+    e.preventDefault();
+    return act(e.shiftKey ? 'redo' : 'undo');
+  }
   if (e.target === $('find') && e.key === 'Enter') {
     e.preventDefault();
     return findLine();
@@ -1909,8 +2031,43 @@ $('loadimage').onchange = async (e) => {
     tell('Choisissez une image PNG ou JPEG de 650 Ko maximum.');
   }
 };
+// Le navigateur propose le titre de la fenêtre comme nom du PDF. Prendre celui de la pièce.
+let windowTitle = '';
 window.addEventListener('beforeprint', () => {
   if (!wasm) return;
+  fillPaper();
+  const file = $('paper').querySelector('[data-file]')?.dataset.file;
+  if (!file) return;
+  windowTitle ||= document.title;
+  document.title = file;
+});
+window.addEventListener('afterprint', () => {
+  if (windowTitle) document.title = windowTitle;
+  windowTitle = '';
+});
+let pendingPrint = null;
+function sheetOf(quote) {
+  const result = priced(quote);
+  return result.issue ? esc(result.issue) : Letterhead.sheet(quote, result);
+}
+function fillPaper() {
+  if (pendingPrint) {
+    $('paper').innerHTML = pendingPrint();
+    return;
+  }
+  // L’impression native (⌘P / Ctrl+P) doit suivre le document affiché,
+  // même si une autre facture est sélectionnée derrière le dialogue.
+  const market = modal.open && modal.querySelector('.msPaper');
+  if (market) {
+    $('paper').innerHTML = market.outerHTML;
+    return;
+  }
+  const editor = modal.open && $('adEditor');
+  if (editor && !editor.hidden) {
+    try { $('paper').innerHTML = editor.project(); }
+    catch (e) { $('paper').textContent = 'Projet d’avenant incomplet. ' + e.message; }
+    return;
+  }
   const labels = CatalogUI.printContent();
   if (labels) {
     $('paper').innerHTML = labels;
@@ -1925,7 +2082,7 @@ window.addEventListener('beforeprint', () => {
   $('paper').innerHTML = commitHeader()
     ? esc(printError()) || sheet()
     : 'En-tête incomplet ou référence déjà utilisée.';
-});
+}
 async function start() {
   if (privateTrial) {
     document.title = 'BatiCraft · Essai privé';

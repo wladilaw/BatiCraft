@@ -309,5 +309,5 @@ const Advances = (() => {
     }catch(err){error(err);}
     return true;
   }
-  return {verify,projection,handle,refresh,mount,attach};
+  return {pending,verify,projection,handle,refresh,mount,attach};
 })();

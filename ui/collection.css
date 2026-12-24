@@ -1,0 +1,116 @@
+#modal.collectDialog {
+  width: min(940px, 96vw);
+}
+.collectFields, .collectCols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 230px);
+  gap: 16px;
+}
+.collectCols {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 1px solid var(--line);
+  padding-block: 14px;
+  margin: 4px 0 14px;
+}
+.collectBar, .collectWrap .collectConfirm {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.collectBar b {
+  margin-right: auto;
+}
+.collectWrap .collectConfirm {
+  flex-wrap: nowrap;
+  margin: 4px 0 14px;
+}
+#collectList {
+  max-height: 270px;
+  overflow: auto;
+  margin-top: 10px;
+}
+#collectList label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 10px 4px;
+  line-height: 1.5;
+}
+#collectList label:has(input:disabled) {
+  color: #64737a;
+  background: #f0f3f5;
+}
+#collectList label:has(input:disabled) input {
+  visibility: hidden;
+}
+#collectList small, .collectBar small {
+  font-size: 12px;
+  font-weight: normal;
+  color: #52636c;
+}
+.collectWrap input[type=checkbox] {
+  margin: 2px 0 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: #075b3c;
+}
+#collectTotal {
+  color: #075b3c;
+  background: #e8f4ee;
+  border-radius: 6px;
+  padding: 10px;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: right;
+}
+#collectError:not(:empty) {
+  color: #992e17;
+  margin-top: 8px;
+}
+.collectionPaper > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 2pt solid var(--lh-tone, #075b3c);
+  padding-bottom: 8pt;
+}
+.collectionPaper > div b, .collectionPaper h2 {
+  color: var(--lh-tone, #075b3c);
+  font-size: 16pt;
+}
+.collectionPaper table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12pt;
+}
+.collectionPaper :is(th,td) {
+  padding: 6pt;
+  text-align: left;
+  border-bottom: 1pt solid #d5ddda;
+  font-size: 10pt;
+}
+.collectionPaper :is(th,td):last-child, .collectionPaper > strong {
+  text-align: right;
+}
+.collectionPaper > strong {
+  display: block;
+  padding: 8pt 6pt;
+  color: var(--lh-tone, #075b3c);
+  break-before: avoid;
+}
+.collectionPaper tr {
+  break-inside: avoid;
+}
+.collectionPaper {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .collectCols, .collectFields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}

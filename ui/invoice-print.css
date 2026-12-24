@@ -1,10 +1,4 @@
-.billpaper {
-  --bp-line: #cfdad8;
-  --bp-accent: #105d50;
-  --bp-muted: #526376;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.35;
-}
+/* Pièces de vente. L’en-tête, les lignes et le pied communs sont dans letterhead.css. */
 .billpaper dl,
 .billpaper dd {
   margin: 0;
@@ -14,141 +8,114 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 12px;
+  gap: 1em;
 }
 .billpaper caption,
 .billpaper .bp-caption {
+  padding-bottom: 0.3em;
   text-align: left;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-size: 0.93em;
   font-weight: 650;
-  font-size: 10px;
-  color: var(--bp-muted);
+  color: var(--lh-ink);
+  break-after: avoid;
+}
+.billpaper .bp-caption {
+  margin-top: 1.1em;
+}
+.billpaper .bp-bank {
+  margin: 0;
+  font-size: 0.93em;
 }
 .billpaper .bp-note,
 .billpaper .bp-item {
-  margin: 14px 0;
-  border-left: 3px solid var(--bp-accent);
-  padding-left: 10px;
+  margin: 1em 0;
+  border-left: 0.25em solid var(--lh-tone);
+  padding-left: 0.8em;
   white-space: pre-line;
   break-inside: avoid;
 }
 .billpaper .bp-item {
-  font-size: 15px;
-  padding-block: 4px;
-}
-.billpaper table th,
-.billpaper table td {
-  width: auto;
-  padding: 6px 4px;
-  vertical-align: top;
-  border-bottom-color: var(--bp-line);
-}
-.billpaper table th:first-child,
-.billpaper table td:first-child,
-.billpaper table th:last-child,
-.billpaper table td:last-child {
-  width: auto;
-}
-.billpaper table thead th {
-  color: var(--bp-accent);
-  border-bottom: 1.5px solid var(--bp-accent);
-  font-size: 11px;
-  vertical-align: bottom;
-}
-.billpaper .bp-lines col:nth-child(1) { width: 35%; }
-.billpaper .bp-lines col:nth-child(2) { width: 13%; }
-.billpaper .bp-lines col:nth-child(3) { width: 15%; }
-.billpaper .bp-lines col:nth-child(4) { width: 11%; }
-.billpaper .bp-lines col:nth-child(5) { width: 9%; }
-.billpaper .bp-lines col:nth-child(6) { width: 17%; }
-.billpaper .bp-lines .sub th {
-  background: #eef4f3;
-  color: #203c39;
-  text-align: left;
-}
-.billpaper .bp-lines small {
-  display: block;
-  margin-top: 2px;
-  color: var(--bp-muted);
-  font-size: 10px;
+  padding: 0.4em 1em 0.4em 0.8em;
+  font-size: 1.1em;
 }
 .billpaper .bp-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
-  gap: 22px;
-  margin: 20px 0 16px;
+  grid-template-columns: minmax(0, 1fr) 43%;
+  gap: 2.4em;
+  margin: 1.4em 0 1.2em;
   break-inside: avoid;
 }
-.billpaper .bp-tax {
+.billpaper .bp-tax,
+.billpaper .bp-schedule {
   margin: 0;
+  table-layout: auto;
 }
-.billpaper .bp-tax th,
-.billpaper .bp-tax td {
-  font-size: 11px;
-  padding-inline: 2px;
+.billpaper .bp-schedule {
+  margin-top: 1.2em;
+  break-inside: avoid;
 }
-.billpaper .bp-tax th:first-child,
-.billpaper .bp-tax td:first-child {
-  width: 18%;
+.lh-page :is(.bp-tax, .bp-schedule) :is(th, td) {
+  width: auto;
+  padding: 0.4em 0 0.4em 1em;
+  font-size: 0.93em;
+  font-weight: 400;
+  vertical-align: top;
+  border-bottom-color: var(--lh-line);
 }
-.billpaper .bp-caption {
-  margin-top: 12px;
+.lh-page :is(.bp-tax, .bp-schedule) :is(th, td):first-child {
+  padding-left: 0;
+}
+.lh-page .bp-schedule :is(th, td):last-child {
+  padding-right: calc(1em / 0.93);
+}
+.lh-page :is(.bp-tax, .bp-schedule) thead th {
+  color: var(--lh-muted);
+  border-bottom: 1px solid var(--lh-ink);
 }
 .billpaper .bp-amounts > div {
-  padding: 4px 0;
-  font-size: 12px;
+  padding: 0.3em 1em;
   break-inside: avoid;
+}
+.billpaper .bp-caption + .bp-amounts > div {
+  padding-inline: 0;
+  font-size: 0.93em;
+}
+.billpaper .bp-amounts dt {
+  color: var(--lh-muted);
 }
 .billpaper .bp-amounts dd {
   text-align: right;
 }
-.billpaper .bp-amounts .bp-strong,
-.billpaper .bp-amounts .bp-final {
+.billpaper .bp-amounts .bp-strong {
+  margin-top: 0.2em;
   font-weight: 650;
-  border-top: 1px solid var(--bp-line);
-  margin-top: 3px;
-  padding-top: 7px;
+  border-top: 1px solid var(--lh-line);
 }
+.billpaper .bp-amounts .bp-strong dt {
+  color: var(--lh-ink);
+}
+/* Le retrait suit la taille du texte : les montants restent alignés */
 .billpaper .bp-amounts .bp-final {
-  color: var(--bp-accent);
-  border-color: currentColor;
-  font-size: 15px;
+  margin: 0.3em 0;
+  padding: 0.5em calc(1em / 1.36);
+  font-size: 1.36em;
+  font-weight: 700;
+  color: #fff;
+  background: var(--lh-tone);
 }
-.billpaper caption,
-.billpaper .bp-caption {
-  break-after: avoid;
+.billpaper .bp-amounts .bp-final dt {
+  color: inherit;
 }
-.billpaper .bp-schedule {
-  break-inside: avoid;
-}
-.billpaper footer {
-  margin-top: 16px;
-  break-inside: avoid;
+.lh-style-plain .bp-amounts .bp-final {
+  color: var(--lh-ink);
+  background: none;
+  border-block: 0.12em solid var(--lh-ink);
 }
 @media screen and (max-width: 680px) {
   .billpaper .bp-summary {
     display: block;
   }
   .billpaper .bp-amounts {
-    margin-top: 12px;
-  }
-  .billpaper .bp-lines th,
-  .billpaper .bp-lines td {
-    padding-inline: 1px;
-    font-size: 10px;
-  }
-}
-@media print {
-  .billpaper {
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-    font-size: 9pt;
-  }
-  .billpaper .bp-lines th,
-  .billpaper .bp-lines td,
-  .billpaper .bp-schedule td {
-    padding-block: 4px;
-    font-size: 8.5pt;
+    margin-top: 1em;
   }
 }

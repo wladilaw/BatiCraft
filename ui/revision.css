@@ -1,0 +1,45 @@
+/* DEV-020. Lecture côte à côte des versions de prix. */
+dialog.revDialog { width:min(940px,96vw) }
+#revView, #revCreate { overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+#revView small, #revCreate small, #revView .revMeta { display:block; font-size:12px; color:var(--muted) }
+#revCreate .revPair, #revView .revPickers {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin:16px 0;
+}
+#revCreate .revPair>div { padding:12px; background:var(--wash); border-radius:8px }
+#revCreate .revPair>div+div { background:#e4f5ef; color:#00533c }
+#revCreate .revPair b { display:block; margin-top:4px }
+#revConfirm { display:block; margin:16px 0 0 auto }
+#revView .revPickers { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:end }
+#revView label { font-size:12px; font-weight:600 }
+#revView select { display:block; margin-top:4px; font-size:13px; font-weight:400; text-overflow:ellipsis }
+#revView .revTotals { border:1px solid var(--line); border-radius:9px; overflow:hidden }
+#revView .revTotals>div {
+  display:grid; grid-template-columns:1.35fr 1fr 1fr 1fr; gap:8px; align-items:center;
+  text-align:right; padding:8px 14px; background:#fff;
+}
+#revView .revTotals>div+div { border-top:1px solid var(--line) }
+#revView .revTotals>div>:first-child { text-align:left }
+#revView .revTotals>div:first-child { color:#fff; background:var(--nav); font-size:12px }
+#revView .revTotals .rev-gross { color:#00573d; background:#e5f6ef; font-weight:650 }
+#revView .revTotals :is(.rev-optional,.rev-deducted) { font-size:13px; color:var(--muted) }
+#revView .revFilters, .revFooter { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin:20px 0 0 }
+#revCount { font-size:13px; color:var(--muted); padding-bottom:8px }
+#revView [data-act=revOpen] { margin-left:auto; max-width:100%; white-space:normal; overflow-wrap:anywhere }
+#revList { list-style:none; margin:12px 0 0; padding:0 }
+#revList li { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(120px,0.46fr); gap:16px;
+  padding:13px 0; border-top:1px solid var(--line); font-size:13px }
+#revList li>div>span { display:block; margin-top:3px }
+#revList .revImpact { text-align:right; color:var(--accent); align-self:center }
+#revList .revImpact span { color:var(--ink); font-size:12px }
+#revMore { text-align:center }
+@media screen and (max-width:650px) {
+  dialog.revDialog .content { padding:12px }
+  #revView .revPickers { grid-template-columns:minmax(0,1fr); gap:8px }
+  #revView .revPickers button { justify-self:start }
+  #revView .revTotals>div { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; padding:8px; font-size:12px }
+  #revView .revTotals>div>:first-child { grid-column:1/-1; font-weight:600 }
+  #revView .revTotals :is(.rev-optional,.rev-deducted) { font-size:12px }
+  #revList li { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  #revList .revImpact { grid-column:1/-1; display:flex; justify-content:space-between; gap:6px; text-align:left }
+  #revView [data-act=revOpen] { margin-left:0 }
+}

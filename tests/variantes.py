@@ -67,8 +67,11 @@ def check_variants(browser, url, errors, requests):
         assert 'Couvertines en tuiles' in quote.locator('.lh-choices').inner_text()
         assert 'hydrofuge' in quote.locator('.lh-extra').inner_text()
         assert '−100,00€' in compact('#modal .lh-deduction')
+        # Cadrer la feuille entière sans superposer les commandes du dialogue.
+        page.set_viewport_size({'width': 1440, 'height': 1600})
         page.mouse.move(1, 1)
         quote.screenshot(path=Path(__file__).resolve().parents[1] / 'target' / 'atelier.png')
+        page.set_viewport_size({'width': 1440, 'height': 1150})
         close()
         run('varPick')
         assert '2664,00€' in compact('#varCalc')

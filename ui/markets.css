@@ -1,0 +1,45 @@
+/* FAC-017, FAC-020 · Choix des devis et lecture du marché */
+dialog.mkDialog { width:min(820px,96vw); overflow-wrap:anywhere; overscroll-behavior:contain }
+.mkDialog .mkFields { grid-template-columns:minmax(125px,1fr) 3fr; margin-bottom:14px }
+.mkDialog .mkBar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:16px 0 8px }
+.mkBar input { min-width:140px; flex:1 }
+.mkList,.mkChoices { overflow:auto; max-height:43vh; border:1px solid var(--line); border-radius:8px }
+.mkChoices { max-height:35vh }
+.mkList,.mkEmpty { margin-top:14px }
+.mkChoices label:not([hidden]),.mkOpen {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:12px;
+  border-bottom:1px solid var(--line);
+  cursor:pointer;
+  font-size:13px;
+}
+.mkOpen { justify-content:space-between; width:100%; text-align:left; white-space:normal; overflow-wrap:anywhere }
+.mkOpen span:last-child,.mkChoices strong { white-space:nowrap; text-align:right; font-weight:650 }
+.mkChoices label:last-of-type,.mkOpen:last-child { border-bottom:0 }
+.mkChoices label:has(:checked) { background:#edf8f3 }
+.mkChoices label:has(:disabled) { color:var(--muted); background:#f6f7f9; cursor:default }
+.mkOpen:hover,.mkChoices label:has(:enabled):hover { background:#f0f5fb }
+.mkChoices input { width:17px; height:17px; margin:0; accent-color:var(--accent); flex-shrink:0 }
+.mkChoices span { flex:1 }
+.mkDialog small { display:block; font-size:12px; color:var(--muted); font-weight:450 }
+.mkDialog .mkReason { color:#844607 }
+#mkError:empty { display:none }
+#mkSummary,.mkEmpty,#mkEmpty { padding:12px; background:var(--wash); color:var(--nav) }
+#mkSummary { margin-top:10px; text-align:right; font-weight:650; color:#15563e; background:#edf8f3; border-radius:6px }
+.mkPaper .mkLink { display:block; margin-top:.4em; font-size:12px }
+.mkPaper .msTable td { overflow-wrap:anywhere }
+@media screen and (max-width:660px) {
+  #modal.mkDialog .content:not(:has(.msPaper)),.mkDialog .dialogbar,.mkDialog .actions { padding:12px }
+  .mkDialog .dialogbar h2 { font-size:16px }
+  .mkDialog .mkFields { grid-template-columns:1fr }
+  .mkDialog .actions .btn,.mkDialog .mkBar .btn { padding:7px; height:auto; white-space:normal }
+  .mkChoices label:not([hidden]),.mkOpen { flex-wrap:wrap; gap:8px }
+  .mkChoices span { min-width:60% }
+}
+@media print {
+  .mkPaper .mkLink { display:none !important }
+  .page.mkPaper table :is(th,td) { font-size:8.5pt; padding:.4em }
+  .mkPaper .msTable caption { break-after:avoid }
+}

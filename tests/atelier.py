@@ -38,9 +38,30 @@ from immobilisations import check_assets
 from controle_tva import check_vat_control
 from cloture import check_closing
 from entetes import check_letterhead
+from invoice_batch import check_invoice_batch
+from revision import check_revision
+from reuse import check_reuse
+from follow_up import check_follow_up
+from choices import check_choices
+from collection import check_collection
+from situation_lines import check_situation_lines
+from addenda import check_addenda
+from reductions import check_reductions
+from allowance_cap import check_allowance_cap
+from quote_allowances import check_quote_allowances
+from reduction_source import check_reduction_source
+from post_replacement import check_post_replacement
+from markets import check_markets
+from statement_market import check_statement_market
+from quote_pricing import check_quote_pricing
 from variantes import check_variants
 from moins_facture import check_invoice_deduction
 from acomptes_attente import check_advances
+from papier import check_paper
+from corrections import check_corrections
+from suivi import check_follow
+from textes import check_texts
+from facture_directe import check_direct
 
 TARGET = Path(__file__).resolve().parents[1] / 'target'
 URL = (TARGET / 'BatiCraft.html').as_uri()
@@ -119,7 +140,12 @@ def check(browser):
     requests = []
     # Chaque parcours possède un contexte isolé. Afficher tous les échecs du lot.
     failures = []
-    for scenario in (check_letterhead, check_invoice_deduction, check_advances,
+    for scenario in (check_allowance_cap, check_quote_allowances, check_reduction_source, check_post_replacement,
+                     check_markets, check_reductions, check_addenda, check_statement_market, check_quote_pricing,
+                     check_situation_lines, check_choices, check_collection,
+                     check_follow_up, check_invoice_batch, check_revision, check_reuse,
+                     check_letterhead, check_paper, check_corrections, check_follow, check_texts, check_direct,
+                     check_invoice_deduction, check_advances,
                      check_closing, check_variants, check_assets, check_vat_control,
                      check_general, check_matching, check_statements, check_fec, check_ttc,
                      check_cabinet, check_reconcile, check_journals, check_measures, check_einvoice, check_folders,

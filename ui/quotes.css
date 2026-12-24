@@ -1,0 +1,39 @@
+/* DEV-022 / DEV-023 · Liste, suivi et envoi des devis */
+#sales .quoteFilters { display:grid;grid-template-columns:minmax(160px,2fr) repeat(5,minmax(125px,1fr));align-items:end }
+#sales .quoteFilters label { min-width:0 }
+#sales .quoteFilters input { max-width:100% }
+#results .fuHint { display:block;margin-top:3px }
+#results .fuDue { color:#9c321c;font-weight:600 }
+#results td:last-child { white-space:normal }
+#quoteTotals b { white-space:nowrap }
+#results td { vertical-align:middle }
+#results :is(td,th):nth-last-child(-n+2) { text-align:left }
+.quoteActions { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 12px;min-width:176px;max-width:245px;margin-left:auto }
+.quoteHead { display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600 }
+.quoteSteps { margin:0 0 18px;padding:0;list-style:none;border-top:1px solid var(--line) }
+.quoteSteps li { display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid var(--line) }
+.quoteSteps b { font-weight:400;color:var(--muted) }
+.btn.danger { color:#a5281b;border-color:#e2b6b0 }
+.mailModal { width:min(680px,96vw) }
+.mailForm { display:grid;gap:12px }
+.mailForm textarea { width:100%;font:inherit;line-height:1.5;resize:vertical }
+.mailSteps { display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:10px 26px;margin:18px 0 0;padding:0 0 0 20px }
+.mailSteps small { display:block;max-width:210px;margin-top:6px;color:var(--muted) }
+@media (max-width:1230px) {
+  #sales .quoteFilters { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}
+@media (max-width:740px) {
+  #sales .quoteFilters { grid-template-columns:repeat(2,minmax(0,1fr));gap:7px }
+  #sales .quoteFilters input { padding-inline:3px }
+  #sales:has(.quoteFilters) { overflow:auto }
+  #sales:has(.quoteFilters)>* { flex-shrink:0 }
+  #sales:has(.quoteFilters) #results { flex:none;height:clamp(245px,50vh,550px) }
+  #quoteTotals span { display:flex;flex:1 0 100%;justify-content:space-between;gap:6px }
+}
+@media (max-width:680px) {
+  .quoteFilters,.mailSteps { grid-template-columns:minmax(0,1fr) }
+}
+/* FAC-020 · Une facture en préparation n’a ni accord, ni acompte, ni situation */
+body[data-doc=invoice] #quoteCommands :is([data-act=advances],[data-act=agreement],[data-act=quoteFollow],[data-act=quoteMail],
+  [data-act=quotePricing],[data-act=clientChoices],[data-act=followQuote],[data-act=reviseQuote],[data-act=compareQuote],[data-act=progressStudy],[data-act=delivery]),body[data-doc=invoice] #head .scheduleLine { display:none }
+.quoteDash { grid-template-columns:repeat(auto-fit,minmax(260px,1fr)) }

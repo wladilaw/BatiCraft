@@ -1,0 +1,58 @@
+/* FAC-020 · Même récapitulatif à l'écran et sur papier. */
+#modal.msDialog { width: min(990px, 96vw) }
+#modal.msDialog .content { padding: 0 }
+#modal.msDialog .msPaper { padding: 28px 36px }
+.msPaper .msCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: 1.15em;
+  background: var(--lh-soft);
+  break-inside: avoid;
+}
+.msCards > div {
+  padding: .8em 1em;
+  color: var(--lh-tone);
+  min-width: 0;
+}
+.msCards strong { display: block; font-size: 1.38em; line-height: 1.3; margin-top: .22em }
+.msCards > div:last-child { background: var(--lh-tone); color: white }
+.msPaper p { font-size: .94em; margin: .75em 0; color: var(--lh-muted); break-inside: avoid }
+.msPaper p.msAlert { padding: .65em .9em; border-left: 3px solid #925122; color: #73350d; background: #fff6ed }
+.msPaper table { width: 100%; margin: 0; table-layout: auto }
+.msPaper .msTable { margin: 1.3em 0 }
+.msPaper caption {
+  padding: 0 0 .4em;
+  text-align: left;
+  font-size: 1.12em;
+  font-weight: 650;
+  color: var(--lh-tone);
+  break-after: avoid;
+}
+.page.msPaper table :is(th,td) {
+  padding: .52em .6em;
+  border-bottom: 1px solid var(--lh-line);
+  vertical-align: middle;
+  width: auto;
+  font-size: .95em;
+  font-variant-numeric: tabular-nums;
+}
+.msPaper thead th { background: var(--lh-soft); color: var(--lh-tone); font-size: .88em }
+.msPaper tbody th { font-weight: 600 }
+.msPaper tbody td:last-child { font-weight: 600 }
+.msTable tbody td { hyphens: auto }
+@media screen {
+  .msTable { max-width: 100%; overflow-x: auto }
+  .msPaper table { min-width: 560px }
+  .msPaper td { min-width: 6.5em }
+}
+@media screen and (max-width: 650px) {
+  #modal.msDialog .msPaper { padding: 16px }
+  .msPaper .msCards { grid-template-columns: 1fr }
+  .msCards > div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .3em }
+  .msCards strong { font-size: 1.2em; margin: 0 }
+}
+@media print {
+  .msPaper .msTable { overflow: visible }
+  .msPaper table :is(th,td) { font-size: 8.5pt; padding: .4em }
+  .msPaper table thead th { font-size: 8pt }
+}
